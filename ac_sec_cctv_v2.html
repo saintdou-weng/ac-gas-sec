@@ -192,7 +192,8 @@
     <div class="card">
       <h3>💾 <span data-zh="資料工具" data-en="Data Tools" data-km="ឧបករណ៍">資料工具</span></h3>
       <div class="row">
-        <button class="btn" onclick="cctvPhotoChart()">🖼️ <span data-zh="匯入照片表 Excel" data-en="Import photo chart" data-km="នាំចូលតារាងរូបថត">匯入照片表 Excel</span></button>
+        <button class="btn" onclick="cctvPhotoChart()">🖼️ <span data-zh="匯入照片（Excel／PDF／Word／zip／JPG／msg）" data-en="Import photos (Excel/PDF/Word/zip/JPG/msg)" data-km="នាំចូលរូបថត">匯入照片（Excel／PDF／Word／zip／JPG／msg）</span></button>
+        <button class="btn" onclick="cctvExportPhotos()">⬇ <span data-zh="匯出照片 ZIP" data-en="Export photos ZIP" data-km="នាំចេញរូបថត ZIP">匯出照片 ZIP</span></button>
         <button class="btn" onclick="impCamJson()">🎥 <span data-zh="匯入相機清單 JSON（vrt_cameras）" data-en="Import cameras JSON" data-km="នាំចូល JSON">匯入相機清單 JSON（vrt_cameras）</span></button>
         <button class="btn gh" onclick="impExcel()">📥 <span data-zh="匯入 Excel" data-en="Import Excel" data-km="នាំចូល">匯入 Excel</span></button>
         <button class="btn gh" onclick="migrateOld()">♻️ <span data-zh="轉入舊 security.html 資料" data-en="Migrate old data" data-km="នាំចូលចាស់">轉入舊 security.html 資料</span></button>
@@ -506,15 +507,16 @@ function cctvCardPhotos(c) {
   h = '<div class="cmp-cmp">' + fig('📷 ' + t('攝影機照（標準）', 'Camera photo', 'រូបថតកាមេរ៉ា'), own.length ? own.length + ' ' + t('張', 'photo(s)', 'រូប') : t('還沒放', 'None yet', 'មិនទាន់មាន'), own[0], t('還沒有攝影機照', 'No camera photo yet', 'មិនទាន់មានរូបថត')) +
     fig('⛔ ' + t('最近異常當天照片', 'Latest abnormal-day photo', 'រូបថតថ្ងៃមិនប្រក្រតីចុងក្រោយ'), last ? last.date + ' ' + statLabel(last.s, lang) : t('沒有', 'None', 'គ្មាន'), last && last.photos[0], t('異常當天的巡檢照片會出現在這裡', 'Photos from an abnormal day show here', 'រូបថតថ្ងៃមិនប្រក្រតី')) + '</div>';
   h += '<div class="cmp-phsec"><h5>📷 ' + SEC.esc(t('攝影機照（主檔）', 'Camera photos', 'រូបថតកាមេរ៉ា')) + '<small>' + own.length + '/4</small></h5>' + (own.length ? cctvPhGrid(own) : '') +
-    (own.length < 4 ? '<button type="button" class="cmp-addph" data-cctv-camphoto="' + SEC.esc(c.id) + '">📷 ' + SEC.esc(t('加攝影機照', 'Add camera photo', 'បន្ថែមរូបថត')) + '</button>' : '') + '</div>';
+    '<button type="button" class="cmp-addph" data-cctv-camphoto="' + SEC.esc(c.id) + '">📷 ' + SEC.esc(t('加攝影機照（新的當主照片）', 'Add photo (becomes main)', 'បន្ថែមរូបថត')) + '</button>' +
+    '<button type="button" class="cmp-addph" data-cctv-phstd="' + SEC.esc(c.id) + '">🖼 ' + SEC.esc(t('照片管理', 'Manage photos', 'គ្រប់គ្រងរូប')) + ((c.photoHist || []).length ? ' · 🕘 ' + c.photoHist.length : '') + '</button></div>';
   bad.slice(0, 12).forEach(function (x) { h += '<div class="cmp-phsec"><h5>⛔ ' + SEC.esc(x.date) + ' ' + SEC.esc(statLabel(x.s, lang)) + '<small>' + SEC.esc(x.by || '') + '</small></h5>' + cctvPhGrid(x.photos) + '</div>'; });
   return h;
 }
 document.addEventListener('click', function (ev) {
   var b = ev.target.closest && ev.target.closest('[data-cctv-camphoto]'); if (!b) return;
   var c = DB.filter(function (x) { return String(x.id) === b.getAttribute('data-cctv-camphoto'); })[0]; if (!c) return;
-  var arr = Array.isArray(c.photos) ? c.photos : (c.photos = []); if (arr.length >= 4) return;
-  SEC.pickPhoto(function (d) { if (arr.length < 4) arr.push(d); c.updatedAt = new Date().toISOString(); save(); renderList(); renderBoard(); SEC.Compact.rerender(); SEC.scheduleAutoCloudSync(TOOL, 'cctv-camera-photo', c.code || c.id); SEC.toast('📷 ' + t('已加攝影機照', 'Camera photo added', 'បានបន្ថែមរូបថត'), 'ok'); }, 760, 4 - arr.length);
+  var arr = Array.isArray(c.photos) ? c.photos : (c.photos = []); if (!window.VRTPhotoStd && arr.length >= 4) return;
+  SEC.pickPhoto(function (d) { if (window.VRTPhotoStd) VRTPhotoStd.add(c, d, { max:4, stage:'photo' }); else if (arr.length < 4) arr.push(d); c.updatedAt = new Date().toISOString(); save(); renderList(); renderBoard(); SEC.Compact.rerender(); SEC.scheduleAutoCloudSync(TOOL, 'cctv-camera-photo', c.code || c.id); SEC.toast('📷 ' + t('已加攝影機照', 'Camera photo added', 'បានបន្ថែមរូបថត'), 'ok'); }, 760, window.VRTPhotoStd ? 1 : 4 - arr.length);
 });
 if (SEC.Compact) window.CCTV_COMPACT = SEC.Compact.attach({ card:'#p-list .card', table:'#p-list table', cols:{ title:[0,1], sub:[2,3,4], right:[8], actions:10 },
   /* 2026-11-22 詳細卡表頭固定留攝影機照位置（學 PSJHR 員工頁），點了放大；沒照片點虛線框跳到照片分頁加 */
@@ -1859,12 +1861,20 @@ window.addEventListener('load', function () { setTimeout(function () { SEC.start
 </script>
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
 <script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js" defer></script>
-<script src="./shared/vrt-photo-import-v1.js?v=20261119a"></script>
-<script src="./shared/sec-photo-chart.js?v=20261119a"></script>
+<script src="./shared/vrt-photo-import-v1.js?v=20261129a"></script>
+<script src="./shared/vrt-photo-std-v1.js?v=20261129a"></script>
+<script src="./shared/sec-photo-chart.js?v=20261129a"></script>
 <script>
 /* 2026-11-19 照片表（編號＋貼上的照片）→ 每支攝影機的 ⭐ 攝影機照 */
+/* 2026-11-29 Paul：照片標準（新照片當主照片、舊的退到以前的標準照、可設回、一次刪一張、匯入匯出） */
+function cctvManagePhotos(id){var c=DB.filter(function(x){return String(x.id)===String(id);})[0];if(!c||!window.VRTPhotoStd)return;
+  VRTPhotoStd.manage(c,{title:t('攝影機照片','Camera photos','រូបថតកាមេរ៉ា'),code:c.code||c.id,L:t,max:4,compress:function(f){return new Promise(function(res){SEC.compressImage(f,760,res);});},
+    onChange:function(){c.updatedAt=new Date().toISOString();save();renderList();renderBoard();SEC.Compact.rerender();SEC.scheduleAutoCloudSync(TOOL,'cctv-camera-photo',c.code||c.id);},onImport:cctvPhotoChart});}
+document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('[data-cctv-phstd]');if(b)cctvManagePhotos(b.getAttribute('data-cctv-phstd'));});
+async function cctvExportPhotos(){if(!window.VRTPhotoStd)return;var list=DB.filter(function(c){return c&&!c._deleted&&((c.photos||[]).length||(c.photoHist||[]).length);}).map(function(c){return{code:c.code||c.id,item:c};});
+  SEC.toast('⏳ '+t('打包照片…','Packing photos…','កំពុងវេចខ្ចប់…'),'info',2500);var r=await VRTPhotoStd.exportZip(list,'CCTV_photos_'+SEC.ymd());SEC.toast(r.n?'✅ '+t('已匯出 '+r.n+' 張','Exported '+r.n+' photos','បាននាំចេញ '+r.n):'⚠ '+t('沒有照片','No photos','គ្មានរូប'),r.n?'ok':'warn');}
 function cctvPhotoChart(){SEC.PhotoChart.open({L:t,title:t('CCTV 照片表匯入','CCTV photo chart','នាំចូលរូបថត CCTV'),items:function(){return DB;},keyOf:function(c){return c.code;},labelOf:function(c){return c.name||'';},maxW:760,
-  apply:function(c,d){var ph=Array.isArray(c.photos)?c.photos:[];if(ph[0]===d)return false;c.photos=[d].concat(ph.filter(function(p){return p!==d;})).slice(0,4);c.updatedAt=new Date().toISOString();if(SEC.clearDeleted)SEC.clearDeleted(TOOL,c);return true;},
+  apply:function(c,d,x){x=x||{};var ok=window.VRTPhotoStd?VRTPhotoStd.add(c,d,{max:4,stage:x.stage,old:x.old}):(function(){var ph=Array.isArray(c.photos)?c.photos:[];if(ph[0]===d)return false;c.photos=[d].concat(ph.filter(function(p){return p!==d;})).slice(0,4);return true;})();if(!ok)return false;c.updatedAt=new Date().toISOString();if(SEC.clearDeleted)SEC.clearDeleted(TOOL,c);return true;},
   done:async function(n){if(!n)return;ensureCctvSyncKeys();await save();renderAll();SEC.scheduleAutoCloudSync(TOOL,'cctv-photo-chart',n+' photos');}});}
 </script>
 </body>

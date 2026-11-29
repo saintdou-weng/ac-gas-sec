@@ -309,7 +309,8 @@
     <div class="card">
       <h3>💾 <span data-zh="資料工具" data-en="Data Tools" data-km="ឧបករណ៍ទិន្នន័យ">資料工具</span></h3>
       <div class="row">
-        <button class="btn" onclick="firePhotoChart()">🖼️ <span data-zh="匯入照片表 Excel" data-en="Import photo chart" data-km="នាំចូលតារាងរូបថត">匯入照片表 Excel</span></button>
+        <button class="btn" onclick="firePhotoChart()">🖼️ <span data-zh="匯入照片（Excel／PDF／Word／zip／JPG／msg）" data-en="Import photos (Excel/PDF/Word/zip/JPG/msg)" data-km="នាំចូលរូបថត">匯入照片（Excel／PDF／Word／zip／JPG／msg）</span></button>
+        <button class="btn" onclick="fireExportPhotos()">⬇ <span data-zh="匯出照片 ZIP" data-en="Export photos ZIP" data-km="នាំចេញរូបថត ZIP">匯出照片 ZIP</span></button>
         <button class="btn" onclick="impExcel()">📥 <span data-zh="匯入設備清單 Excel" data-en="Import equipment" data-km="នាំចូលឧបករណ៍">匯入設備清單 Excel</span></button>
         <button class="btn gh" onclick="impHistExcel()">📜 <span data-zh="匯入歷史月檢表" data-en="Import past monthly checks" data-km="នាំចូលការត្រួតពិនិត្យចាស់">匯入歷史月檢表</span></button>
         <button class="btn" onclick="applyFireSeed(true)">🔄 <span data-zh="套用附件 Excel 基準" data-en="Apply supplied Excel baseline" data-km="អនុវត្តមូលដ្ឋាន Excel">套用附件 Excel 基準</span></button>
@@ -547,7 +548,7 @@ function applyFireSeed(rebuild) {
   FIRE_SEED.forEach(function (s, i) {
     var k = fireSeedKey(s), e = oldByKey[k], pos = fireSeedPosition(s, i), row;
     row = Object.assign({}, s, { id:e && e.id || fireStableId(s), _recordKey:e && e._recordKey || '', x:e && e.x != null ? e.x : pos.x, y:e && e.y != null ? e.y : pos.y, updatedAt:now });
-    ['photos','expiryDate','replacementDate','serviceDate','remark','cycle','manual'].forEach(function (key) {
+    ['photos','photoHist','photoStage','expiryDate','replacementDate','serviceDate','remark','cycle','manual'].forEach(function (key) {
       if (e && e[key] !== '' && e[key] !== null && e[key] !== undefined &&
           (s[key] === '' || s[key] === null || s[key] === undefined)) row[key] = e[key];
     });
@@ -694,7 +695,8 @@ function fireCardPhotos(e) {
   h += '<div class="cmp-cmp">' + fig('🧯 ' + L('設備照（標準）', 'Equipment photo', 'រូបថតឧបករណ៍'), own.length ? own.length + ' ' + L('張', 'photo(s)', 'រូប') : L('還沒放', 'None yet', 'មិនទាន់មាន'), own[0], L('還沒有設備照', 'No equipment photo yet', 'មិនទាន់មានរូបថត')) +
     fig('🆕 ' + L('最新巡檢照', 'Latest inspection photo', 'រូបថតត្រួតពិនិត្យចុងក្រោយ'), last ? last.date + (last.result === 'fault' ? ' ⛔' : last.result === 'ok' ? ' ✅' : '') + (last.by ? ' · ' + last.by : '') : L('還沒拍', 'None yet', 'មិនទាន់មាន'), last && last.photos[0], L('巡檢時按 📷 拍照，就會出現在這裡', 'Tap 📷 during an inspection and it shows here', 'ចុច 📷 ពេលត្រួតពិនិត្យ')) + '</div>';
   h += '<div class="cmp-phsec"><h5>🧯 ' + SEC.esc(L('設備照（主檔）', 'Equipment photos', 'រូបថតឧបករណ៍')) + '<small>' + own.length + '/4</small></h5>' + (own.length ? firePhGrid(own) : '') +
-    (own.length < 4 ? '<button type="button" class="cmp-addph" data-fire-eqphoto="' + SEC.esc(e.id) + '">📷 ' + SEC.esc(L('加設備照', 'Add equipment photo', 'បន្ថែមរូបថតឧបករណ៍')) + '</button>' : '') + '</div>';
+    '<button type="button" class="cmp-addph" data-fire-eqphoto="' + SEC.esc(e.id) + '">📷 ' + SEC.esc(L('加設備照（新的當主照片）', 'Add photo (becomes main)', 'បន្ថែមរូបថត')) + '</button>' +
+    '<button type="button" class="cmp-addph" data-fire-phstd="' + SEC.esc(e.id) + '">🖼 ' + SEC.esc(L('照片管理', 'Manage photos', 'គ្រប់គ្រងរូប')) + ((e.photoHist || []).length ? ' · 🕘 ' + e.photoHist.length : '') + '</button></div>';
   hist.forEach(function (x, i) {
     h += '<div class="cmp-phsec"><h5>' + (i ? '🗓 ' : '🆕 ' + SEC.esc(L('最新巡檢照', 'Latest inspection', 'ត្រួតពិនិត្យចុងក្រោយ')) + ' · ') + SEC.esc(x.date) + (x.result === 'fault' ? ' ⛔' : x.result === 'ok' ? ' ✅' : '') + '<small>' + SEC.esc(x.by || '') + '</small></h5>' + (x.note ? '<div class="h3" style="font-size:12px;color:var(--ink2);margin-top:2px">' + SEC.esc(x.note) + '</div>' : '') + firePhGrid(x.photos) + '</div>';
   });
@@ -703,9 +705,18 @@ function fireCardPhotos(e) {
 document.addEventListener('click', function (ev) {
   var b = ev.target.closest && ev.target.closest('[data-fire-eqphoto]'); if (!b) return;
   var e = DB.filter(function (x) { return x.id === b.getAttribute('data-fire-eqphoto'); })[0]; if (!e) return;
-  var arr = Array.isArray(e.photos) ? e.photos : (e.photos = []); if (arr.length >= 4) return;
-  SEC.pickPhoto(function (d) { if (arr.length < 4) arr.push(d); e.updatedAt = new Date().toISOString(); save(); renderList(); if (typeof renderInsp === 'function') renderInsp(); SEC.Compact.rerender(); SEC.scheduleAutoCloudSync(TOOL, 'fire-equipment-photo', e.code || e.id); SEC.toast('📷 ' + L('已加設備照', 'Equipment photo added', 'បានបន្ថែមរូបថត'), 'ok'); }, 760, 4 - arr.length);
+  var arr = Array.isArray(e.photos) ? e.photos : (e.photos = []); if (!window.VRTPhotoStd && arr.length >= 4) return;
+  SEC.pickPhoto(function (d) { if (window.VRTPhotoStd) VRTPhotoStd.add(e, d, { max:4, stage:'photo' }); else if (arr.length < 4) arr.push(d); e.updatedAt = new Date().toISOString(); save(); renderList(); if (typeof renderInsp === 'function') renderInsp(); SEC.Compact.rerender(); SEC.scheduleAutoCloudSync(TOOL, 'fire-equipment-photo', e.code || e.id); SEC.toast('📷 ' + L('已加設備照', 'Equipment photo added', 'បានបន្ថែមរូបថត'), 'ok'); }, 760, window.VRTPhotoStd ? 1 : 4 - arr.length);
 });
+/* 2026-11-29 Paul：照片標準（新照片當主照片、舊的退到以前的標準照、可設回、一次刪一張、匯入匯出） */
+function fireManagePhotos(id) {
+  var e = DB.filter(function (x) { return x.id === id; })[0]; if (!e || !window.VRTPhotoStd) return;
+  VRTPhotoStd.manage(e, { title:L('消防設備照片', 'Fire equipment photos', 'រូបថតឧបករណ៍'), code:e.code || e.id, L:L, max:4,
+    compress:function (f) { return new Promise(function (res) { SEC.compressImage(f, 760, res); }); },
+    onChange:function () { e.updatedAt = new Date().toISOString(); save(); renderList(); if (typeof renderInsp === 'function') renderInsp(); SEC.Compact.rerender(); SEC.scheduleAutoCloudSync(TOOL, 'fire-equipment-photo', e.code || e.id); },
+    onImport:firePhotoChart });
+}
+document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-fire-phstd]'); if (b) fireManagePhotos(b.getAttribute('data-fire-phstd')); });
 /* 2026-11-11 巡檢卡：點上面的編號／設備名 → 開這台設備的詳細卡（歷史紀錄） */
 function fireOpenDeviceCard(id, tab) {
   if (!window.FIRE_COMPACT) return;
@@ -2153,12 +2164,15 @@ setTimeout(function(){applyFireLanguage();fireQrStart();},0);
 </script>
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
 <script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js" defer></script>
-<script src="./shared/vrt-photo-import-v1.js?v=20261119a"></script>
-<script src="./shared/sec-photo-chart.js?v=20261119a"></script>
+<script src="./shared/vrt-photo-import-v1.js?v=20261129a"></script>
+<script src="./shared/vrt-photo-std-v1.js?v=20261129a"></script>
+<script src="./shared/sec-photo-chart.js?v=20261129a"></script>
 <script>
 /* 2026-11-19 照片表（編號＋貼上的照片）→ 每個設備的 ⭐ 標準照 */
+async function fireExportPhotos(){if(!window.VRTPhotoStd)return;var list=DB.filter(function(e){return e&&!e._deleted&&((e.photos||[]).length||(e.photoHist||[]).length);}).map(function(e){return{code:e.code||e.id,item:e};});
+  SEC.toast('⏳ '+L('打包照片…','Packing photos…','កំពុងវេចខ្ចប់…'),'info',2500);var r=await VRTPhotoStd.exportZip(list,'Fire_photos_'+SEC.ymd());SEC.toast(r.n?'✅ '+L('已匯出 '+r.n+' 張','Exported '+r.n+' photos','បាននាំចេញ '+r.n):'⚠ '+L('沒有照片','No photos','គ្មានរូប'),r.n?'ok':'warn');}
 function firePhotoChart(){SEC.PhotoChart.open({L:L,title:L('消防設備照片表匯入','Fire equipment photo chart','នាំចូលរូបថតឧបករណ៍'),items:function(){return DB;},keyOf:function(e){return e.code;},labelOf:function(e){var ty=TYPES[e.type]||{};return (ty.icon||'')+' '+(ty.zh||e.type||'')+' · '+(e.loc||'');},maxW:760,
-  apply:function(e,d){var ph=Array.isArray(e.photos)?e.photos:[];if(ph[0]===d)return false;e.photos=[d].concat(ph.filter(function(p){return p!==d;})).slice(0,4);e.updatedAt=new Date().toISOString();if(SEC.clearDeleted)SEC.clearDeleted(TOOL,e);return true;},
+  apply:function(e,d,x){x=x||{};var ok=window.VRTPhotoStd?VRTPhotoStd.add(e,d,{max:4,stage:x.stage,old:x.old}):(function(){var ph=Array.isArray(e.photos)?e.photos:[];if(ph[0]===d)return false;e.photos=[d].concat(ph.filter(function(p){return p!==d;})).slice(0,4);return true;})();if(!ok)return false;e.updatedAt=new Date().toISOString();if(SEC.clearDeleted)SEC.clearDeleted(TOOL,e);return true;},
   done:async function(n){if(!n)return;ensureFireSyncKeys();await save();renderAll();SEC.scheduleAutoCloudSync(TOOL,'fire-photo-chart',n+' photos');}});}
 </script>
 </body>

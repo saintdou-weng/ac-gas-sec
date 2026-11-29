@@ -11,7 +11,23 @@
   function esc(s) { return SEC.esc ? SEC.esc(s) : String(s); }
   var CODE_HEAD = /編號|编号|工號|工号|code|\bid\b|id\s*no|លេខកូដ|អត្តលេខ/i;
   function toData(blob, maxW) { return new Promise(function (res) { try { SEC.compressImage(blob, maxW || 760, res); } catch (e) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.readAsDataURL(blob); } }); }
-  function pickFile() { return new Promise(function (res) { var i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.xlsm'; i.onchange = function () { res(i.files && i.files[0]); }; i.click(); }); }
+  function pickFile() { return new Promise(function (res) { var i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.xlsx,.xlsm,.pdf,.docx,.zip,.msg,.eml,image/*'; i.onchange = function () { res(i.files && i.files.length ? [].slice.call(i.files) : null); }; i.click(); }); }
+  /* 11/29 Paul：照片匯入要吃 zip／Excel／PDF／Word／JPG／msg。單張 JPG 用檔名當編號（匯出的「編號_2」「編號_old1」也認得） */
+  function baseCode(nm) { return String(nm || '').replace(/\.[a-z0-9]+$/i, '').replace(/_(old)?\d+$/i, ''); }
+  async function readAll(files, log) {
+    var P = g.VRTPhotoImport, list = P.expandFiles ? await P.expandFiles(files, log) : files, out = [];
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i], nm = f.name || '';
+      try {
+        if (/\.(xlsx|xlsm)$/i.test(nm)) out = out.concat(await P.readXlsx(f, log));
+        else if (/\.pdf$/i.test(nm) && P.readPdf) out = out.concat(await P.readPdf(f, log));
+        else if (/\.docx$/i.test(nm) && P.readDocx) out = out.concat(await P.readDocx(f, log));
+        else if (/^image\//.test(f.type || '') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(nm)) { var c = baseCode(nm); out.push({ blob: f, texts: [c], cells: [{ col: 0, text: c, head: 'code' }], src: nm, old: /_old\d+\.[a-z0-9]+$/i.test(nm) }); }
+        else log('⚠ ' + nm);
+      } catch (e) { log('⚠ ' + nm + '：' + (e.message || e)); }
+    }
+    return out;
+  }
   function css() {
     if (document.getElementById('spc-css')) return; var s = document.createElement('style'); s.id = 'spc-css';
     s.textContent = '.spc-bg{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:10px}' +
@@ -26,19 +42,20 @@
   async function open(o) {
     var L = o.L || function (zh) { return zh; };
     if (!g.VRTPhotoImport || !g.VRTPhotoImport.readXlsx) { SEC.toast('⚠ ' + L('照片表讀取元件沒有載入', 'Photo chart reader not loaded', 'មិនទាន់ផ្ទុក'), 'warn'); return; }
-    var file = await pickFile(); if (!file) return;
+    var file = o.files || await pickFile(); if (!file) return;
     SEC.toast('⏳ ' + L('讀取照片表…', 'Reading photo chart…', 'កំពុងអាន…'), 'info', 2500);
     var logs = [], recs;
-    try { recs = await g.VRTPhotoImport.readXlsx(file, function (m) { logs.push(m); }); } catch (e) { SEC.toast('⚠ ' + esc(e.message || e), 'warn', 6000); return; }
+    try { recs = await readAll(file, function (m) { logs.push(m); }); } catch (e) { SEC.toast('⚠ ' + esc(e.message || e), 'warn', 6000); return; }
     var map = {}; (o.items() || []).forEach(function (it) { if (!it || it._deleted) return; var k = norm(o.keyOf(it)); if (k) (map[k] = map[k] || []).push(it); });
     var rows = [], seen = {};
     recs.forEach(function (r) {
       var cells = r.cells || [], hit = null, raw = '';
-      cells.filter(function (c) { return CODE_HEAD.test(c.head || ''); }).concat(cells).some(function (c) { var k = norm(c.text); if (map[k]) { hit = k; raw = c.text; return true; } return false; });
+      if (!cells.length) cells = (r.texts || []).map(function (t, i) { return { col: i, text: t, head: '' }; });
+      cells.filter(function (c) { return CODE_HEAD.test(c.head || ''); }).concat(cells).some(function (c) { var k = norm(c.text); if (map[k]) { hit = k; raw = c.text; return true; } return String(c.text || '').split(/[\s,，;；:：()（）]+/).some(function (t) { var kk = norm(t); if (kk.length > 1 && map[kk]) { hit = kk; raw = t; return true; } return false; }); });
       if (!raw) { var c0 = cells.filter(function (c) { return CODE_HEAD.test(c.head || ''); })[0]; raw = c0 ? c0.text : (r.texts || [])[1] || ''; }
-      rows.push({ rec: r, key: hit, raw: raw, dup: hit && seen[hit] ? true : false }); if (hit) seen[hit] = 1;
+      rows.push({ rec: r, key: hit, raw: raw, dup: hit && seen[hit] && !r.old ? true : false }); if (hit && !r.old) seen[hit] = 1;
     });
-    if (!rows.length) { SEC.toast('⚠ ' + L('Excel 裡沒有找到照片（請確認照片貼在 Excel 裡，不是連結）', 'No pictures found in the Excel file', 'រកមិនឃើញរូបថត'), 'warn', 6000); return; }
+    if (!rows.length) { SEC.toast('⚠ ' + L('檔案裡沒有找到照片（Excel 請確認照片是貼進去的，不是連結）', 'No pictures found in the file(s)', 'រកមិនឃើញរូបថត'), 'warn', 6000); return; }
     for (var i = 0; i < rows.length; i++) { rows[i].url = URL.createObjectURL(rows[i].rec.blob); }
     css(); var bg = document.createElement('div'); bg.className = 'spc-bg';
     var ok = rows.filter(function (r) { return r.key && !r.dup; }).length;
@@ -60,8 +77,8 @@
       var btn = this; btn.disabled = true; btn.textContent = '⏳';
       var picks = [].slice.call(bg.querySelectorAll('input[data-i]:checked')).map(function (x) { return rows[+x.getAttribute('data-i')]; }), n = 0, same = 0;
       for (var k = 0; k < picks.length; k++) {
-        var r = picks[k], d = await toData(r.rec.blob, o.maxW);
-        map[r.key].forEach(function (it) { var ch = o.apply(it, d); if (ch === false) same++; else n++; });
+        var r = picks[k], d = await toData(r.rec.blob, o.maxW), st = g.VRTPhotoStd ? await g.VRTPhotoStd.detect(d) : 'photo';
+        map[r.key].forEach(function (it) { var ch = o.apply(it, d, { stage: st, old: !!r.rec.old }); if (ch === false) same++; else n++; });
       }
       close();
       try { await o.done(n); } catch (e) { SEC.toast('⚠ ' + esc(e.message || e), 'warn', 6000); return; }
