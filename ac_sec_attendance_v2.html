@@ -310,6 +310,9 @@ function manageAttendancePeople(){
 SEC.registerAutoUploader('personnel',SEC.Personnel.upload);
 SEC.registerAutoDownloader('personnel',SEC.Personnel.pull);
 window.addEventListener('sec-personnel-updated',function(){SEC.Personnel.read().then(function(d){ALL_STAFF=d.db;renderAll();});});
+/* 2026-11-29 Paul：保安出勤卡片要有保安照片 → 照片從 SEC 保安名冊（同一份 personnel 雲端資料）用工號／姓名對 */
+window.rkPhoto=function(q){var N=function(v){return String(v==null?'':v).toLowerCase().replace(/[\s.\-_·]/g,'')},K=function(v){return String(v==null?'':v).replace(/\D/g,'').replace(/^0+/,'')},L=(ALL_STAFF||[]).filter(function(r){return r&&r.photo});if(!L.length)return '';
+  var hit=null;(q||[]).some(function(x){var s=String(x||'').replace(/\s*·\s*[A-Z]$/,'').trim();if(!s)return false;var k=K(s);hit=(k&&k.length>=3&&L.filter(function(r){return K(r.empId)===k})[0])||L.filter(function(r){return N(r.name)&&N(r.name)===N(s)})[0]||null;return !!hit});return hit?hit.photo:''};
 
 async function load() {
   ATT = await SEC.dbGet(LS, {});
