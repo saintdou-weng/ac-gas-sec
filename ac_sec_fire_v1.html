@@ -425,7 +425,7 @@ var TYPES = {
   light: { icon:'💡', zh:'緊急照明', en:'Emergency Light',km:'ភ្លើងបន្ទាន់', color:'#eab308' },
   kit  : { icon:'🩹', zh:'急救箱',   en:'First Aid',      km:'ប្រអប់សង្គ្រោះបឋម', color:'#ec4899' },
   cctv : { icon:'📷', zh:'攝影機',   en:'Camera',         km:'កាមេរ៉ា', color:'#7c3aed' },
-  hose : { icon:'🚰', zh:'消防水帶', en:'Fire Hose',       km:'ទុយោពន្លត់អគ្គិភ័យ', color:'#0ea5e9' },
+  hose : { icon:'🌀', zh:'消防水帶', en:'Fire Hose',       km:'ទុយោពន្លត់អគ្គិភ័យ', color:'#0ea5e9' },
   smoke: { icon:'🚨', zh:'煙霧探測器', en:'Smoke Detector', km:'ឧបករណ៍ចាប់ផ្សែង', color:'#8b5cf6' },
   other: { icon:'📦', zh:'其他',     en:'Other',          km:'ផ្សេងៗ', color:'#64748b' },
 };
@@ -454,6 +454,7 @@ async function load() {
   CHIP = await SEC.dbGet(LS_CHIP, {});
   CHIP_REV = String(await SEC.dbGet(LS_CHIP_REV, '') || '');
   if (!Array.isArray(DB)) DB = [];
+  var _qfix=0;try{_qfix=fireFixQuestions();}catch(e){}if(_qfix){SEC.dbPut(LS,DB);setTimeout(function(){try{SEC.scheduleAutoCloudSync(TOOL,'fire-name-fix','');}catch(e){}},3000);}
   if (!Array.isArray(HIST)) HIST = [];
   HIST = HIST.filter(function (h) { return h && h.date; }).map(function (h) {
     var o = Object.assign({}, h);
@@ -475,7 +476,27 @@ async function load() {
 function ensureFireSyncKeys() {
   var n=0; DB.forEach(function(e,i){if(e&&!e._recordKey){e._recordKey=SEC.recordKey(TOOL,e,i);n++;}}); return n;
 }
-function save() { SEC.AssetChanges.refreshStates(TOOL,DB); ensureFireSyncKeys();return Promise.all([SEC.dbPut(LS, DB),SEC.dbPut(LSH, HIST),SEC.dbPut(LS_ASSET,ASSET_CHANGES)]); }
+/* 2026-11-29 Paul：「名稱要正確，不是問卷」— 月檢表的檢查問句被當成設備匯入（編號＝整句英文）。
+   自動改成正式編號（同類別現有字頭接著編）＋中文名稱，原句留在備註；id 不變，巡檢歷史不受影響。 */
+var FIRE_Q_NAMES=[[/safety exit|exit sign|exits? (are|is)? ?marked/i,'逃生出口標示','Exit signs'],[/exit door|unlock|obstruct|block/i,'逃生通道暢通','Exit route clear'],[/evacuation (map|plan)|route map/i,'疏散路線圖','Evacuation map'],
+  [/drill/i,'消防演練','Fire drill'],[/emergency light/i,'緊急照明','Emergency light'],[/extinguisher/i,'滅火器','Extinguisher'],[/hose|reel/i,'消防水帶','Fire hose'],[/hydrant/i,'消防栓','Hydrant'],
+  [/alarm|bell/i,'火警警報','Fire alarm'],[/smoke|detector/i,'煙霧探測器','Smoke detector'],[/first aid|medical/i,'急救箱','First aid kit'],[/assembly|muster/i,'集合點','Assembly point'],[/train/i,'消防訓練','Fire training']];
+var FIRE_Q_PREFIX={ext:'FE',hyd:'HY',alarm:'AL',exit:'EX',light:'EL',kit:'FA',cctv:'CM',hose:'HR',smoke:'SD',other:'OT'};
+function fireIsQuestion(e){var c=String(e&&e.code||'');return /\?/.test(c)||(c.length>18&&(c.match(/\s/g)||[]).length>=2);}
+function fireFixQuestions(){
+  var bad=DB.filter(function(e){return e&&!e._deleted&&fireIsQuestion(e);});if(!bad.length)return 0;
+  var used={};DB.forEach(function(e){if(e&&e.code)used[String(e.code).toUpperCase()]=1;});
+  bad.forEach(function(e){
+    var q=String(e.code).trim(),nm=null;FIRE_Q_NAMES.some(function(r){if(r[0].test(q)){nm=r;return true;}return false;});
+    var pre=FIRE_Q_PREFIX[e.type]||'OT',n=1,code;do{code=pre+(n<10?'0':'')+n;n++;}while(used[code]);used[code]=1;
+    e.qText=q;e.code=code;e.name=nm?nm[1]:(fireTypeLabel(e.type)+'檢查項目');e.nameEn=nm?nm[2]:'';
+    if(!e.loc||String(e.loc).trim()===q)e.loc=e.name;
+    if(String(e.remark||'').indexOf(q)<0)e.remark=(e.remark?e.remark+' · ':'')+'月檢表題目：'+q;
+    e.updatedAt=new Date().toISOString();
+  });
+  return bad.length;
+}
+function save() { try{if(fireFixQuestions())setTimeout(function(){try{SEC.scheduleAutoCloudSync(TOOL,'fire-name-fix','');}catch(e){}},500);}catch(e){} SEC.AssetChanges.refreshStates(TOOL,DB); ensureFireSyncKeys();return Promise.all([SEC.dbPut(LS, DB),SEC.dbPut(LSH, HIST),SEC.dbPut(LS_ASSET,ASSET_CHANGES)]); }
 
 function fireStableText(v) { return String(v || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''); }
 function fireStableId(e) {
@@ -880,7 +901,7 @@ function fireApplyInspection(e, date, result, by, note, photos) {
   e.status = result === 'fault' ? 'fault' : 'ok';
   e.inspector = by || e.inspector || '';
   if (note) e.remark = note;
-  if (Array.isArray(photos) && photos.length) e.photos = photos.slice(0, 4);
+  /* 11/29 Paul：巡檢照片只進每月紀錄（HIST），不改設備的標準照；標準照只能在設備頁換 */
   e.updatedAt = new Date().toISOString();
   return true;
 }
@@ -1087,7 +1108,8 @@ function paintFireInspCount() {
    列表／卡片可切換（記在這台裝置），預設列表。 */
 function fireInspView() { try { return localStorage.getItem('ac_sec_fire_insp_view') || 'list'; } catch (e) { return 'list'; } }
 function setFireInspView(v) { try { localStorage.setItem('ac_sec_fire_insp_view', v); } catch (e) {} renderInsp(); }
-var FIRE_OPEN_ROWS = {}, FIRE_OPEN_GROUPS = {};
+var FIRE_OPEN_ROWS = {}, FIRE_OPEN_GROUPS = {}, FIRE_INSP_TYPE = '';
+document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-ftype]'); if (!b) return; FIRE_INSP_TYPE = b.getAttribute('data-ftype') || ''; renderInsp(); });
 function fireInspToggleHtml() {
   var v = fireInspView(), b = function (k, t) { return '<button type="button" class="btn sm ' + (v === k ? '' : 'gh') + '" onclick="setFireInspView(\'' + k + '\')">' + t + '</button>'; };
   return '<div style="display:flex;justify-content:flex-end;gap:6px;margin:0 0 8px">' + b('list', '📋 ' + SEC.esc(L('列表', 'List', 'បញ្ជី'))) + b('grid', '🔲 ' + SEC.esc(L('卡片', 'Cards', 'កាត'))) + '</div>';
@@ -1096,7 +1118,14 @@ function renderInspList(l, map, list, box) {
   var groups = {}, order = [];
   list.forEach(function (e) { var k = TYPES[e.type] ? e.type : 'other'; if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(e); });
   order.sort(function (a, b) { return Object.keys(TYPES).indexOf(a) - Object.keys(TYPES).indexOf(b); });
-  var html = fireInspToggleHtml() + order.map(function (k) {
+  /* 11/29 Paul：檢查也要分類好篩選 — 上面一排類別小卡（圖示＋數量），點一下只看那一類 */
+  if (FIRE_INSP_TYPE && !groups[FIRE_INSP_TYPE]) FIRE_INSP_TYPE = '';
+  var chips = order.length > 1 ? '<div class="fil-chips" style="display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px">' + ['' ].concat(order).map(function (k) {
+    var T = TYPES[k], n = k ? groups[k].length : list.length, on = FIRE_INSP_TYPE === k;
+    return '<button type="button" class="btn sm ' + (on ? '' : 'gh') + '" data-ftype="' + k + '" style="flex:none' + (k && on ? ';background:' + T.color + ';border-color:' + T.color : '') + '">' + (k ? T.icon + ' ' + SEC.esc(fireTypeLabel(k)) : '📋 ' + SEC.esc(L('全部', 'All', 'ទាំងអស់'))) + ' <b>' + n + '</b></button>';
+  }).join('') + '</div>' : '';
+  if (FIRE_INSP_TYPE) order = [FIRE_INSP_TYPE];
+  var html = fireInspToggleHtml() + chips + order.map(function (k) {
     var T = TYPES[k], arr = groups[k], done = 0, bad = 0;
     arr.forEach(function (e) { var v = fireInspValue(e, map), r = v.r || v.result || ''; if (r) done++; if (r === 'fault') bad++; });
     var closed = FIRE_OPEN_GROUPS[k] === false;
@@ -2090,7 +2119,7 @@ function qrFireBuild(){
     var o=Object.assign({},e,{updatedAt:at});
     /* 補登較舊日期時不把「上次巡檢」倒退。 */
     if(String(date)>=String(e.last||'')){o.last=date;o.status=r==='fault'?'fault':'ok';o.inspector=by;if(n)o.remark=n;}
-    if(photos.length)o.photos=photos;
+    /* 11/29：巡檢照片只留在這次紀錄 items[].photos，不覆蓋標準照 */
     out.push(o);
     items.push({id:e.id,code:e.code,type:e.type,factory:e.factory,zone:e.zone,loc:e.loc,result:r==='fault'?'fault':'ok',note:n,photos:photos});
   });
