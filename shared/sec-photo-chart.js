@@ -6,9 +6,12 @@
    ・照片只存在 AC Security 自己的雲端，不和生產／總務／人事共用。 */
 (function (g) {
   'use strict';
-  var SEC = g.SEC; if (!SEC || SEC.PhotoChart) return;
+  /* 11/29：沒有 SEC 的平台（GASCheck、GA-EXP）也能用 → window.VRTPhotoChart */
+  var SEC = g.SEC || {}; if (SEC.PhotoChart || (!g.SEC && g.VRTPhotoChart)) return;
+  if (!SEC.toast) SEC.toast = function (m) { try { if (g.toast) return g.toast(String(m).replace(/<[^>]+>/g, '')); } catch (e) {} try { console.log(m); } catch (e) {} };
+  if (!SEC.compressImage) SEC.compressImage = function (f, w, cb) { (g.VRTPhotoStd ? g.VRTPhotoStd.compress(f, w || 1024, 0.82) : Promise.reject(new Error('no compressor'))).then(cb, function () { var r = new FileReader(); r.onload = function () { cb(r.result); }; r.readAsDataURL(f); }); };
   function norm(s) { return String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
-  function esc(s) { return SEC.esc ? SEC.esc(s) : String(s); }
+  function esc(s) { return SEC.esc ? SEC.esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var CODE_HEAD = /編號|编号|工號|工号|code|\bid\b|id\s*no|លេខកូដ|អត្តលេខ/i;
   function toData(blob, maxW) { return new Promise(function (res) { try { SEC.compressImage(blob, maxW || 760, res); } catch (e) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.readAsDataURL(blob); } }); }
   function pickFile() { return new Promise(function (res) { var i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.xlsx,.xlsm,.pdf,.docx,.zip,.msg,.eml,image/*'; i.onchange = function () { res(i.files && i.files.length ? [].slice.call(i.files) : null); }; i.click(); }); }
@@ -85,5 +88,6 @@
       SEC.toast('✅ ' + L('已放入 ' + n + ' 張照片' + (same ? '（' + same + ' 張一樣，略過）' : '') + '，正在上傳雲端', n + ' photos added' + (same ? ' (' + same + ' unchanged)' : '') + ' — uploading', 'បានដាក់ ' + n + ' រូប'), 'ok', 6000);
     };
   }
-  SEC.PhotoChart = { open: open, norm: norm };
+  if (g.SEC) SEC.PhotoChart = { open: open, norm: norm };
+  g.VRTPhotoChart = { open: open, norm: norm };
 })(window);
