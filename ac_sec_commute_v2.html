@@ -46,6 +46,7 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 
   <!-- ═══ 車輛派遣 ═══ -->
   <div class="page" id="p-car">
+    <div id="carPTab"></div>
     <div class="grid g4" style="margin-bottom:12px">
       <div class="kpi"><div class="v" id="ck1">0</div><div class="l" data-zh="派遣次數" data-en="Trips" data-km="ដំណើរ">派遣次數</div></div>
       <div class="kpi"><div class="v" id="ck2">0</div><div class="l" data-zh="總里程 KM" data-en="Total KM" data-km="គីឡូម៉ែត្រសរុប">總里程 KM</div></div>
@@ -134,6 +135,7 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 
   <!-- ═══ 車輛出入閘 ═══ -->
   <div class="page" id="p-gate" style="display:none">
+    <div id="gatePTab"></div>
     <div class="grid g4" style="margin-bottom:12px">
       <div class="kpi"><div class="v" id="gk1">0</div><div class="l" data-zh="出入次數" data-en="Gate logs" data-km="ចំនួនចេញចូល">出入次數</div></div>
       <div class="kpi"><div class="v" id="gk2">0</div><div class="l" data-zh="車輛數" data-en="Vehicles" data-km="រថយន្ត">車輛數</div></div>
@@ -166,6 +168,7 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 
   <!-- ═══ 遲到登記 ═══ -->
   <div class="page" id="p-late" style="display:none">
+    <div id="latePTab"></div>
     <div class="grid g4" style="margin-bottom:12px">
       <div class="kpi err"><div class="v" id="lk1">0</div><div class="l" data-zh="遲到人次" data-en="Late count" data-km="ចំនួនមកយឺត">遲到人次</div></div>
       <div class="kpi"><div class="v" id="lk2">0</div><div class="l" data-zh="不重複人數" data-en="Unique staff" data-km="បុគ្គលិកមិនស្ទួន">不重複人數</div></div>
@@ -269,7 +272,7 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 <div id="toastwrap"></div>
 <script src="./shared/shuttle-history.js?v=20261126b"></script>
 <script src="./shared/sec-core.js?v=20261123b"></script>
-<script src="./shared/sec-period-table.js?v=20261201a"></script>
+<script src="./shared/sec-period-table.js?v=20261201b"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
 <script src="./shared/ac-tg-chart.js?v=20261112a"></script>
 <script src="./shared/sec-import-hub.js?v=20261022a"></script>
@@ -514,16 +517,40 @@ function renderAll() { renderCar(); renderBike(); renderShuttle(); renderGate();
 /* 2026-11-26 日週月年期間總表（學 sewing）：摩托車 A／B 棟、交通車 上班／下班 */
 function commutePeriodTables() {
   if (!SEC.periodTable) return;
+  /* 2026-12-01 Paul：通勤的月／年要跟 sewing、貨櫃一樣：每月一列 → 點月份看圖表＋明細 → 點一筆看那台車（或那個人）的全部歷史 */
+  var sum = function (k) { return function (a) { return a.reduce(function (s, r) { return s + (+r[k] || 0); }, 0); }; };
+  var uniq = function (k) { return function (a) { var o = {}; a.forEach(function (r) { if (r[k]) o[String(r[k]).toUpperCase()] = 1; }); return Object.keys(o).length; }; };
+  var hist = function (src, key, label, cols) { return function (r, nav) { var v = String(r[key] || '').toUpperCase(); if (!v) return; var rows = live(src).filter(function (x) { return String(x[key] || '').toUpperCase() === v; }).sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    var M = {}; rows.forEach(function (x) { var m = String(x.date || '').slice(0, 7); M[m] = (M[m] || 0) + 1; });
+    nav.push(label + ' ' + (r[key] || ''), '<div class="dk"><div><b>' + rows.length + '</b><small>' + SEC.esc(L('全部次數', 'All records', 'សរុប')) + '</small></div><div><b>' + Object.keys(M).length + '</b><small>' + SEC.esc(L('有紀錄的月份', 'Months', 'ខែ')) + '</small></div></div>' +
+      '<p class="dn">' + Object.keys(M).sort().reverse().slice(0, 24).map(function (m) { return SEC.esc(m) + '：' + M[m]; }).join('　') + '</p>' + SEC.drillTable(rows.slice(0, 400), cols, false)); }; };
+  var gateCols = [{ zh:'日期', en:'Date', km:'កាលបរិច្ឆេទ', v:function (r) { return r.date; } }, { zh:'車牌', en:'Plate', km:'ស្លាកលេខ', v:function (r) { return r.plate; } }, { zh:'司機', en:'Driver', km:'អ្នកបើកបរ', v:function (r) { return r.driver; } }, { zh:'進', en:'In', km:'ចូល', v:function (r) { return r.inTime; } }, { zh:'出', en:'Out', km:'ចេញ', v:function (r) { return r.outTime; } }, { zh:'人數', en:'Pax', km:'អ្នក', v:function (r) { return r.pax; } }, { zh:'事由', en:'Reason', km:'មូលហេតុ', v:function (r) { return r.reason; } }];
+  SEC.periodTable('gatePTab', { per:PER, rows:live(GATE), date:function (r) { return r.date; }, title:{ zh:'車輛出入閘', en:'Gate log', km:'ច្រកចេញចូល' }, metrics:[
+    { zh:'出入次數', en:'Logs', km:'ចំនួន', color:'#0f766e', v:function (a) { return a.length; } },
+    { zh:'車輛數', en:'Vehicles', km:'រថយន្ត', color:'#2563eb', total:false, v:uniq('plate') },
+    { zh:'乘客人次', en:'Pax', km:'អ្នកដំណើរ', color:'#d97706', v:sum('pax') },
+    { zh:'里程 KM', en:'KM', km:'គីឡូ', color:'#7c3aed', v:sum('km') }], bar:[0],
+    list:{ cols:gateCols, open:hist(GATE, 'plate', '🚛', gateCols) } });
+  var carCols = [{ zh:'日期', en:'Date', km:'កាលបរិច្ឆេទ', v:function (r) { return r.date; } }, { zh:'車牌', en:'Plate', km:'ស្លាកលេខ', v:function (r) { return r.plate; } }, { zh:'司機', en:'Driver', km:'អ្នកបើកបរ', v:function (r) { return r.driver; } }, { zh:'類別', en:'Type', km:'ប្រភេទ', v:function (r) { return r.category || r.type; } }, { zh:'出', en:'Out', km:'ចេញ', v:function (r) { return r.outTime; } }, { zh:'回', en:'In', km:'ចូល', v:function (r) { return r.inTime; } }, { zh:'KM', en:'KM', km:'គីឡូ', v:function (r) { return r.km; } }, { zh:'事由', en:'Reason', km:'មូលហេតុ', v:function (r) { return r.reason; } }];
+  SEC.periodTable('carPTab', { per:PER, rows:live(CAR), date:function (r) { return r.date; }, title:{ zh:'車輛派遣', en:'Vehicle trips', km:'ដំណើរ' }, metrics:[
+    { zh:'派遣次數', en:'Trips', km:'ដំណើរ', color:'#0f766e', v:function (a) { return a.length; } },
+    { zh:'里程 KM', en:'KM', km:'គីឡូ', color:'#7c3aed', v:sum('km') },
+    { zh:'司機', en:'Drivers', km:'អ្នកបើកបរ', color:'#2563eb', total:false, v:uniq('driver') }], bar:[0],
+    list:{ cols:carCols, open:hist(CAR, 'plate', '🚐', carCols) } });
+  var lateCols = [{ zh:'日期', en:'Date', km:'កាលបរិច្ឆេទ', v:function (r) { return r.date; } }, { zh:'工號', en:'ID', km:'លេខ', v:function (r) { return r.empId; } }, { zh:'姓名', en:'Name', km:'ឈ្មោះ', v:function (r) { return r.name; } }, { zh:'部門', en:'Dept', km:'ផ្នែក', v:function (r) { return r.dept; } }];
+  SEC.periodTable('latePTab', { per:PER, rows:live(LATE), date:function (r) { return r.date; }, title:{ zh:'遲到', en:'Come late', km:'មកយឺត' }, metrics:[
+    { zh:'遲到人次', en:'Late', km:'ចំនួន', color:'#dc2626', v:function (a) { return a.length; } },
+    { zh:'不重複人數', en:'Staff', km:'បុគ្គលិក', color:'#2563eb', total:false, v:uniq('empId') }], bar:[0],
+    list:{ cols:lateCols, open:hist(LATE, 'empId', '⏰', lateCols) } });
   SEC.periodTable('bikePTab', { per:PER, rows:live(BIKE), date:function (r) { return r.date; }, metrics:[
     { zh:'A 棟', en:'Bldg A', km:'អាគារ A', color:'#2563eb', v:function (a) { return a.reduce(function (s, r) { return s + (+r.a || 0); }, 0); } },
     { zh:'B 棟', en:'Bldg B', km:'អាគារ B', color:'#ea580c', v:function (a) { return a.reduce(function (s, r) { return s + (+r.b || 0); }, 0); } },
     { zh:'合計', en:'Total', km:'សរុប', color:'#0f766e', v:function (a) { return a.reduce(function (s, r) { return s + (+r.total || ((+r.a || 0) + (+r.b || 0))); }, 0); } },
     { zh:'每日平均', en:'Avg/day', km:'មធ្យម/ថ្ងៃ', total:false, v:function (a) { var d = {}; a.forEach(function (r) { d[r.date] = 1; }); var n = Object.keys(d).length || 1; return Math.round(a.reduce(function (s, r) { return s + (+r.total || ((+r.a || 0) + (+r.b || 0))); }, 0) / n); } }], bar:[0, 1] });
-  if (PER.mode === 'month') { var h = document.getElementById('shuttlePTab'); if (h) h.innerHTML = ''; return; }
   SEC.periodTable('shuttlePTab', { per:PER, rows:shuttleDaily(live(SHUTTLE)), date:function (r) { return r.date; }, metrics:[
     { zh:'☀️ 上班', en:'☀️ AM', km:'☀️ ព្រឹក', color:'#d97706', v:function (a) { return a.reduce(function (s, r) { return s + (+r.am || 0); }, 0); } },
     { zh:'🌙 下班', en:'🌙 PM', km:'🌙 ល្ងាច', color:'#4f46e5', v:function (a) { return a.reduce(function (s, r) { return s + (+r.pm || 0); }, 0); } },
-    { zh:'車趟', en:'Trips', km:'ជើង', color:'#475569', v:function (a) { return a.length; } }], bar:[0, 1] });
+    { zh:'車趟', en:'Trips', km:'ជើង', color:'#475569', v:function (a) { return a.length; } }], bar:[0, 1], title:{ zh:'交通車人數', en:'Shuttle riders', km:'អ្នកជិះ' } });
 }
 function emptyRow(cols, zh, en, km) { return '<tr><td colspan="' + cols + '" class="empty">' + SEC.esc(L(zh, en, km)) + '</td></tr>'; }
 function rowActions(kind, r) {
