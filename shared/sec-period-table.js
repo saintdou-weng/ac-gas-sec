@@ -46,7 +46,8 @@
       '#sec-drill table{width:100%;border-collapse:collapse;font-size:12.5px}#sec-drill th{text-align:left;font-size:11px;color:var(--ink2,#64748b);padding:5px;border-bottom:2px solid var(--line,#e2e8f0);white-space:nowrap}#sec-drill td{padding:6px 5px;border-bottom:1px solid var(--line,#eef2f6);vertical-align:top}' +
       '#sec-drill tr.go{cursor:pointer}#sec-drill tr.go:hover td{background:rgba(59,130,246,.07)}#sec-drill .ch{display:flex;align-items:flex-end;gap:2px;height:90px;margin:4px 0 2px;padding:0 2px;border-bottom:1px solid var(--line,#e2e8f0)}' +
       '#sec-drill .ch i{flex:1;background:#3b82f6;border-radius:3px 3px 0 0;min-height:2px;position:relative}#sec-drill .ch i.z{background:#e2e8f0}#sec-drill .cl{display:flex;justify-content:space-between;font-size:10px;color:var(--ink2,#64748b);margin-bottom:8px}' +
-      '#sec-drill .dn{font-size:11.5px;color:var(--ink2,#64748b);margin:6px 0}';
+      '#sec-drill .dn{font-size:11.5px;color:var(--ink2,#64748b);margin:6px 0}' +
+      '#sec-drill .sq{padding-bottom:14px;margin-bottom:10px;border-bottom:2px dashed var(--line,#cbd5e1)}#sec-drill .sqh{font-size:12px;font-weight:700;color:#2563eb;margin:4px 0 8px}#sec-drill .squp{width:100%;border:1px dashed var(--line,#cbd5e1);background:transparent;border-radius:10px;padding:8px;margin-bottom:8px;color:var(--ink2,#64748b);cursor:pointer}#sec-drill .sqend{text-align:center;color:var(--ink2,#94a3b8);font-size:12px;padding:10px}';
     document.head.appendChild(st);
   }
   function drShow() {
@@ -57,6 +58,22 @@
     DR.el.innerHTML = '<div class="db"><div class="dh">' + (DR.stack.length > 1 ? '<button data-db title="' + esc(L('回上一層', 'Back', 'ថយក្រោយ')) + '">↩</button>' : '') + '<b>' + esc(top.title) + '</b><small style="color:var(--ink2,#64748b)">' + DR.stack.length + '/' + Math.max(3, DR.stack.length) + '</small><button data-dx>✕</button></div><div class="dc">' + top.html + '</div></div>';
     DR.el.style.display = 'flex';
     if (top.bind) try { top.bind(DR.el.querySelector('.dc')); } catch (e) { console.warn(e); }
+  }
+  /* 2026-12-01 Paul：要可以「連續下滑」→ 打開一筆後，往下滑會接著出現下一筆（▼ 2/N …），往上可以看前面的，像重點卡片那樣 */
+  function drillSeq(items, idx, view) {
+    var N = items.length, lo = idx, hi = idx - 1;
+    function sec(i) { var v = view(items[i], i) || {}; var d = document.createElement('section'); d.className = 'sq'; d.dataset.i = i;
+      d.innerHTML = '<div class="sqh">' + (i === idx ? '' : '▼ ') + (i + 1) + ' / ' + N + ' · ' + esc(v.title || '') + '</div>' + (v.html || ''); if (v.bind) try { v.bind(d); } catch (e) { console.warn(e); } return d; }
+    var top = view(items[idx], idx) || {};
+    DR.stack.push({ title:top.title || '', html:'<div class="sqwrap"><button type="button" class="squp" style="display:none"></button><div class="sqlist"></div><div class="sqend"></div></div>', bind:function (box) {
+      var list = box.querySelector('.sqlist'), up = box.querySelector('.squp'), end = box.querySelector('.sqend'), scroller = box;
+      function more() { if (hi >= N - 1) { end.textContent = '— ' + L('已經是最後一筆', 'End of list', 'ចប់') + ' —'; return; } hi++; list.appendChild(sec(hi)); }
+      function less() { if (lo <= 0) return; var h0 = scroller.scrollHeight; lo--; list.insertBefore(sec(lo), list.firstChild); scroller.scrollTop += scroller.scrollHeight - h0; paintUp(); }
+      function paintUp() { if (lo > 0) { up.style.display = ''; up.textContent = '▲ ' + L('往上看前面 ' + lo + ' 筆', 'Earlier: ' + lo, 'មុន ' + lo); } else up.style.display = 'none'; }
+      up.onclick = less; more(); more(); paintUp();
+      scroller.addEventListener('scroll', function () { if (scroller.scrollTop + scroller.clientHeight > scroller.scrollHeight - 300) more(); var hd = DR.el && DR.el.querySelector('.dh b'); var cur = [].slice.call(list.children).filter(function (s) { return s.offsetTop - scroller.scrollTop < 80; }).pop(); if (hd && cur) { var v = view(items[+cur.dataset.i], +cur.dataset.i) || {}; hd.textContent = (+cur.dataset.i + 1) + '/' + N + ' · ' + (v.title || ''); } }, { passive:true });
+    } });
+    drShow();
   }
   function drClose() { DR.stack = []; if (DR.el) DR.el.style.display = 'none'; }
   function drillPush(title, html, bind) { DR.stack.push({ title:title, html:html, bind:bind }); drShow(); }
@@ -86,7 +103,7 @@
       '<p class="dn">' + esc(open ? L('點一筆看那一筆的明細，再往下看歷史。', 'Tap a row for its detail, then its history.', 'ចុចជួរដើម្បីមើលលម្អិត') : L('這是這期間的全部紀錄。', 'All records in this period.', '')) + '</p>' +
       '<button type="button" data-jump style="border:1px solid var(--line,#e2e8f0);background:var(--card,#fff);border-radius:10px;padding:6px 12px;cursor:pointer">📅 ' + esc(L('把整頁切到這個期間', 'Switch the page to this period', 'ប្តូរទំព័រទៅរយៈពេលនេះ')) + '</button>';
     drillPush((o.title ? L(o.title.zh, o.title.en, o.title.km) + ' · ' : '') + gp.label, html, function (box) {
-      box.querySelectorAll('tr.go').forEach(function (tr) { tr.onclick = function () { open(rows[+tr.dataset.ri], { push:drillPush, back:function () { DR.stack.pop(); drShow(); }, close:drClose }); }; });
+      box.querySelectorAll('tr.go').forEach(function (tr) { tr.onclick = function () { open(rows[+tr.dataset.ri], { push:drillPush, seq:drillSeq, back:function () { DR.stack.pop(); drShow(); }, close:drClose }, { rows:rows, idx:+tr.dataset.ri }); }; });
       var j = box.querySelector('[data-jump]'); if (j) j.onclick = function () { drClose(); jump(o, gp); };
     });
   }
@@ -143,5 +160,5 @@
       };
     });
   }
-  S.periodTable = periodTable; S.drillPush = drillPush; S.drillClose = drClose; S.drillTable = listTable;
+  S.periodTable = periodTable; S.drillPush = drillPush; S.drillSeq = drillSeq; S.drillClose = drClose; S.drillTable = listTable;
 })(window);

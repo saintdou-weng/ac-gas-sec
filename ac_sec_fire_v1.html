@@ -367,7 +367,7 @@
 
 <div id="toastwrap"></div>
 <script src="./shared/sec-core.js?v=20261123b"></script>
-<script src="./shared/sec-period-table.js?v=20261201a"></script>
+<script src="./shared/sec-period-table.js?v=20261201c"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
 <script src="./shared/ac-tg-chart.js?v=20261106d"></script>
 <script src="./shared/sec-compact.js?v=20261126a"></script>
@@ -1306,6 +1306,12 @@ function fireMergedHist(rows){
     x.badList=x.items.filter(function(i){return i.result==='fault';}).map(function(i){return (i.code||'')+(i.note?' '+i.note:'');}).concat([].concat.apply([],x.legacy.map(function(h){return h.badList||[];})));
     x.dupBatches=x.ids.length;return x;}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
 }
+function fireDeviceView(id,code,nav){
+  var e=DB.filter(function(q){return q.id===id;})[0]||DB.filter(function(q){return code&&String(q.code||'').toUpperCase()===String(code).toUpperCase();})[0];
+  if(!e)return {title:code||'',html:'<p class="dn">'+SEC.esc(L('設備清單裡找不到這台','Not in the equipment list',''))+'</p>'};
+  var T=TYPES[e.type]||TYPES.other;
+  return {title:T.icon+' '+(e.code||'')+' · '+L('歷史紀錄','History','ប្រវត្តិ'),html:'<p style="margin:0 0 6px">'+SEC.esc(fireTypeLabel(e.type))+' · '+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(e.loc):'')+' · '+SEC.esc(L('主檔','Master','មេ'))+' '+stLabel(statusOf(e))+'</p>'+fireCardHistory(e,false)+'<p style="margin-top:8px"><button type="button" class="btn sm gh" data-opencard>🧯 '+SEC.esc(L('打開設備卡（照片、編輯）','Open equipment card (photos, edit)',''))+'</button></p>',bind:function(box){var b=box.querySelector('[data-opencard]');if(b)b.onclick=function(){nav.close();fireOpenDeviceCard(e.id,'hist');};}};
+}
 function fireDrillDevice(id,code,nav){
   var e=DB.filter(function(q){return q.id===id;})[0]||DB.filter(function(q){return code&&String(q.code||'').toUpperCase()===String(code).toUpperCase();})[0];
   if(!e){SEC.toast(L('設備清單裡找不到這台','Not in the equipment list','រកមិនឃើញ'),'warn');return;}
@@ -1315,7 +1321,7 @@ function fireDrillDevice(id,code,nav){
     '<p style="margin-top:8px"><button type="button" class="btn sm gh" data-opencard>🧯 '+SEC.esc(L('打開設備卡（照片、編輯）','Open equipment card (photos, edit)','បើកកាតឧបករណ៍'))+'</button></p>',
     function(box){var b=box.querySelector('[data-opencard]');if(b)b.onclick=function(){nav.close();fireOpenDeviceCard(e.id,'hist');};});
 }
-function fireDrillBatch(h,nav){
+function fireBatchView(h,nav){
   var items=(h.items||[]).slice().sort(function(a,b){return (a.result==='fault'?0:1)-(b.result==='fault'?0:1)||String(a.code||'').localeCompare(String(b.code||''),undefined,{numeric:true});});
   var cols=[{zh:'編號',en:'Code',km:'លេខ',v:function(x){return x.code;}},{zh:'設備',en:'Type',km:'ប្រភេទ',v:function(x){return fireTypeLabel(x.type);}},{zh:'區域／位置',en:'Zone / place',km:'តំបន់',v:function(x){return zoneName(x.zone)+(x.loc?' · '+x.loc:'');}},
     {zh:'結果',en:'Result',km:'លទ្ធផល',html:1,v:function(x){return x.result==='fault'?'<span class="tag err">⛔ '+SEC.esc(L('異常','Fault','ខូច'))+'</span>':'<span class="tag ok">✅ '+SEC.esc(L('正常','Normal','ធម្មតា'))+'</span>';}},{zh:'原因／備註',en:'Note',km:'កំណត់ចំណាំ',v:function(x){return x.note;}}];
@@ -1324,8 +1330,9 @@ function fireDrillBatch(h,nav){
     (h.photos&&h.photos.length?firePhGrid(h.photos):'')+
     (items.length?SEC.drillTable(items,cols,true):'<p class="dn">'+SEC.esc(L('這筆是舊的匯入紀錄，只有總數，沒有逐台明細。異常：','Legacy import — totals only. Faults: ',''))+SEC.esc((h.badList||[]).join('; ')||'—')+'</p>')+
     '<p class="dn">'+SEC.esc(L('點一台看它的全部檢查歷史。','Tap an item for its full history.',''))+'</p>';
-  nav.push('📋 '+h.date+' · '+(h.by||'—'),html,function(box){box.querySelectorAll('tr.go').forEach(function(tr){tr.onclick=function(){var x=items[+tr.dataset.ri];fireDrillDevice(x.id,x.code,nav);};});});
+  return {title:'📋 '+h.date+' · '+(h.by||'—'),html:html,bind:function(box){box.querySelectorAll('tr.go').forEach(function(tr){tr.onclick=function(){var i=+tr.dataset.ri;if(nav.seq)nav.seq(items,i,function(x){return fireDeviceView(x.id,x.code,nav);});else fireDrillDevice(items[i].id,items[i].code,nav);};});}};
 }
+function fireDrillBatch(h,nav,ctx){var list=ctx&&ctx.rows||window.FIRE_MERGED||[h],idx=Math.max(0,list.indexOf(h));if(nav.seq)return nav.seq(list,idx,function(x){return fireBatchView(x,nav);});var v=fireBatchView(h,nav);nav.push(v.title,v.html,v.bind);}
 var FIRE_FORM_OPEN=false;
 function fireMonthMode(){return PER&&(PER.mode==='month'||PER.mode==='year');}
 function firePaintFormToggle(){
@@ -1360,8 +1367,8 @@ function renderHist() {
       {zh:'異常',en:'Faults',km:'ខូច',color:'#dc2626',v:function(a){return a.reduce(function(s,h){return s+(+h.bad||0);},0);}}],
     bar:[2,3], onPick:function(){ renderAll(); }, title:{zh:'消防巡檢',en:'Fire inspections',km:'ការត្រួតពិនិត្យ'},
     list:{ cols:[{zh:'日期',en:'Date',km:'កាលបរិច្ឆេទ',v:function(h){return h.date;}},{zh:'巡檢人',en:'Inspector',km:'អ្នកត្រួតពិនិត្យ',v:function(h){return h.by;}},{zh:'受檢',en:'Checked',km:'ពិនិត្យ',v:function(h){return h.n;}},{zh:'正常',en:'Normal',km:'ធម្មតា',v:function(h){return h.ok;}},{zh:'異常',en:'Faults',km:'ខូច',v:function(h){return h.bad;}},{zh:'異常項目',en:'Faulty items',km:'',v:function(h){return (h.badList||[]).slice(0,6).join('; ');}}],
-      open:function(h,nav){ fireDrillBatch(h,nav); } } });
-  tb.onclick=function(ev){if(ev.target.closest('button'))return;var tr=ev.target.closest('tr[data-fmh]');if(!tr||!SEC.drillPush)return;var h=(window.FIRE_MERGED||[])[+tr.dataset.fmh];if(h)fireDrillBatch(h,{push:SEC.drillPush,close:SEC.drillClose});};
+      open:function(h,nav,ctx){ fireDrillBatch(h,nav,ctx); } } });
+  tb.onclick=function(ev){if(ev.target.closest('button'))return;var tr=ev.target.closest('tr[data-fmh]');if(!tr||!SEC.drillPush)return;var h=(window.FIRE_MERGED||[])[+tr.dataset.fmh];if(h)fireDrillBatch(h,{push:SEC.drillPush,seq:SEC.drillSeq,close:SEC.drillClose},{rows:window.FIRE_MERGED,idx:+tr.dataset.fmh});};
   firePaintFormToggle();
   tb.innerHTML=out.length?out.join(''):'<tr><td colspan="7" class="empty">'+SEC.esc(L('所選期間尚無巡檢記錄','No inspection records in the selected period','រយៈពេលនេះមិនទាន់មានកំណត់ត្រាត្រួតពិនិត្យទេ'))+'</td></tr>';
 }
