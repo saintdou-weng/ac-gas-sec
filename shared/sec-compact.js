@@ -288,6 +288,8 @@
   function attach(cfg) {
     injectCss();
     var card = $(cfg.card), table = $(cfg.table); if (!card || !table) return null;
+    /* 2026-12-02 Paul：CCTV 卡片少了歷史——是通用「重點 Key」卡蓋在詳細卡上面；有詳細卡的表格關掉通用卡 */
+    try { table.setAttribute('data-keynote', 'off'); } catch (_) {}
     var tbody = table.tBodies[0], h3 = card.querySelector('h3'), sp = h3 && h3.querySelector('.sp'), cols = cfg.cols || {};
     var kpis = cfg.kpis ? $(cfg.kpis) : null, toolsSrc = cfg.tools ? $(cfg.tools) : null, sel = cfg.select || null;
     var more = null, count = null, selbar = null, on = false, painting = false;
