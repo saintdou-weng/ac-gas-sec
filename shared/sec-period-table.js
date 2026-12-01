@@ -29,6 +29,73 @@
       '@media(max-width:720px){.sptab td.bc{display:none}.sptab th.bc{display:none}}';
     document.head.appendChild(st);
   }
+
+  /* ═══ 2026-12-01 Paul：月／年卡片不能只是一個數字按不動 → 點一列打開「這期間的明細」：
+     第 1 層 圖表（每天／每月）＋明細列表 → 第 2 層 點一筆看那一筆（頁面提供 list.open）→ 第 3 層 頁面再往下（例如設備歷史），
+     每一層都有 ↩ 回上一層。頁面沒給欄位時，自動挑資料裡的欄位列出來。 ═══ */
+  var DR = { el:null, stack:[] };
+  function drCss() {
+    if (document.getElementById('sec-drill-css')) return;
+    var st = document.createElement('style'); st.id = 'sec-drill-css';
+    st.textContent = '#sec-drill{position:fixed;inset:0;z-index:2147482500;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center}' +
+      '#sec-drill .db{background:var(--card,#fff);color:var(--ink,#1e293b);width:min(860px,100%);max-height:92vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.25);animation:secDrUp .22s ease}' +
+      '@media(min-width:760px){#sec-drill{align-items:center}#sec-drill .db{border-radius:16px}}@keyframes secDrUp{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}' +
+      '#sec-drill .dh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line,#e2e8f0)}#sec-drill .dh b{flex:1;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '#sec-drill .dh button{border:1px solid var(--line,#e2e8f0);background:var(--card,#fff);border-radius:10px;min-width:38px;min-height:36px;font-size:15px;cursor:pointer}#sec-drill .dc{overflow:auto;padding:10px 12px 18px}' +
+      '#sec-drill .dk{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;margin-bottom:8px}#sec-drill .dk div{background:var(--bg2,#f1f5f9);border-radius:10px;padding:6px 8px}#sec-drill .dk b{display:block;font-size:18px}#sec-drill .dk small{color:var(--ink2,#64748b)}' +
+      '#sec-drill table{width:100%;border-collapse:collapse;font-size:12.5px}#sec-drill th{text-align:left;font-size:11px;color:var(--ink2,#64748b);padding:5px;border-bottom:2px solid var(--line,#e2e8f0);white-space:nowrap}#sec-drill td{padding:6px 5px;border-bottom:1px solid var(--line,#eef2f6);vertical-align:top}' +
+      '#sec-drill tr.go{cursor:pointer}#sec-drill tr.go:hover td{background:rgba(59,130,246,.07)}#sec-drill .ch{display:flex;align-items:flex-end;gap:2px;height:90px;margin:4px 0 2px;padding:0 2px;border-bottom:1px solid var(--line,#e2e8f0)}' +
+      '#sec-drill .ch i{flex:1;background:#3b82f6;border-radius:3px 3px 0 0;min-height:2px;position:relative}#sec-drill .ch i.z{background:#e2e8f0}#sec-drill .cl{display:flex;justify-content:space-between;font-size:10px;color:var(--ink2,#64748b);margin-bottom:8px}' +
+      '#sec-drill .dn{font-size:11.5px;color:var(--ink2,#64748b);margin:6px 0}';
+    document.head.appendChild(st);
+  }
+  function drShow() {
+    drCss();
+    if (!DR.el) { DR.el = document.createElement('div'); DR.el.id = 'sec-drill'; DR.el.setAttribute('data-keynote', 'off'); document.body.appendChild(DR.el);
+      DR.el.addEventListener('click', function (e) { if (e.target === DR.el) return drClose(); if (e.target.closest('[data-dx]')) return drClose(); if (e.target.closest('[data-db]')) { DR.stack.pop(); return DR.stack.length ? drShow() : drClose(); } }); }
+    var top = DR.stack[DR.stack.length - 1]; if (!top) return drClose();
+    DR.el.innerHTML = '<div class="db"><div class="dh">' + (DR.stack.length > 1 ? '<button data-db title="' + esc(L('回上一層', 'Back', 'ថយក្រោយ')) + '">↩</button>' : '') + '<b>' + esc(top.title) + '</b><small style="color:var(--ink2,#64748b)">' + DR.stack.length + '/' + Math.max(3, DR.stack.length) + '</small><button data-dx>✕</button></div><div class="dc">' + top.html + '</div></div>';
+    DR.el.style.display = 'flex';
+    if (top.bind) try { top.bind(DR.el.querySelector('.dc')); } catch (e) { console.warn(e); }
+  }
+  function drClose() { DR.stack = []; if (DR.el) DR.el.style.display = 'none'; }
+  function drillPush(title, html, bind) { DR.stack.push({ title:title, html:html, bind:bind }); drShow(); }
+  function cell(v) { if (v == null || v === '') return '—'; if (typeof v === 'object') { if (Array.isArray(v)) return esc(v.slice(0, 4).map(function (x) { return typeof x === 'object' ? (x.code || x.name || x.id || '') : x; }).join('、')); return '…'; } return esc(String(v)); }
+  function autoCols(rows, dateOf) {
+    var skip = /^(id|_id|key|_k|sk|_deleted|updatedAt|createdAt|syncedAt|photos?|photoHist|history|items|_rev|_ts|seedVersion|importKey)$/i, cnt = {};
+    rows.slice(0, 80).forEach(function (r) { Object.keys(r).forEach(function (k) { var v = r[k]; if (!skip.test(k) && v != null && v !== '' && typeof v !== 'object') cnt[k] = (cnt[k] || 0) + 1; }); });
+    var ks = Object.keys(cnt).filter(function (k) { return k !== 'date'; }).sort(function (a, b) { return cnt[b] - cnt[a]; }).slice(0, 6);
+    return [{ zh:'日期', en:'Date', km:'កាលបរិច្ឆេទ', v:function (r) { return String(dateOf(r) || '').slice(0, 16); } }].concat(ks.map(function (k) { return { zh:k, en:k, km:k, v:function (r) { return r[k]; } }; }));
+  }
+  function listTable(rows, cols, open) {
+    return '<div style="overflow-x:auto"><table><thead><tr>' + cols.map(function (c) { return '<th>' + esc(L(c.zh, c.en, c.km)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r, i) { return '<tr' + (open ? ' class="go" data-ri="' + i + '"' : '') + '>' + cols.map(function (c) { var v = c.v(r); return '<td>' + (c.html ? (v == null ? '—' : v) : cell(v)) + '</td>'; }).join('') + (open ? '<td style="color:#94a3b8">›</td>' : '') + '</tr>'; }).join('') + '</tbody></table></div>';
+  }
+  function openPeriod(o, gp, mode, dateOf, ms) {
+    var rows = gp.list.slice().sort(function (a, b) { return String(dateOf(b) || '').localeCompare(String(dateOf(a) || '')); });
+    var lst = o.list || {}, cols = lst.cols || autoCols(rows, dateOf), open = lst.open || null;
+    var kp = '<div class="dk">' + ms.map(function (m, i) { var v = gp.vals[i]; return '<div><b style="color:' + (m.color || 'inherit') + '">' + (v == null ? '—' : (m.fmt ? m.fmt(v) : esc(String(v)))) + '</b><small>' + esc(L(m.zh, m.en, m.km)) + '</small></div>'; }).join('') + '<div><b>' + rows.length + '</b><small>' + esc(L('筆數', 'Records', 'កំណត់ត្រា')) + '</small></div></div>';
+    /* 圖：月＝每天；年＝每月；週＝每天；用第一個指標 */
+    var bk = {}, keys = [], m0 = ms[0];
+    if (mode === 'year') { for (var mm = 1; mm <= 12; mm++) keys.push(gp.k + '-' + p2(mm)); rows.forEach(function (r) { var k = String(dateOf(r)).slice(0, 7); (bk[k] = bk[k] || []).push(r); }); }
+    else if (mode === 'month') { var y = +gp.k.slice(0, 4), mo = +gp.k.slice(5, 7), nd = new Date(y, mo, 0).getDate(); for (var dd = 1; dd <= nd; dd++) keys.push(gp.k + '-' + p2(dd)); rows.forEach(function (r) { var k = String(dateOf(r)).slice(0, 10); (bk[k] = bk[k] || []).push(r); }); }
+    else { keys = [gp.k]; bk[gp.k] = rows; }
+    var vals = keys.map(function (k) { var a = bk[k] || []; return a.length ? (+(m0 ? m0.v(a, gp) : a.length) || 0) : 0; }), mx = Math.max.apply(null, vals) || 1;
+    var chart = keys.length > 1 ? '<div class="ch">' + vals.map(function (v, i) { return '<i class="' + (v ? '' : 'z') + '" style="height:' + Math.max(2, v / mx * 100) + '%" title="' + esc(keys[i] + ' · ' + v) + '"></i>'; }).join('') + '</div><div class="cl"><span>' + esc(keys[0].slice(5)) + '</span><span>' + esc(m0 ? L(m0.zh, m0.en, m0.km) : '') + '</span><span>' + esc(keys[keys.length - 1].slice(5)) + '</span></div>' : '';
+    var html = kp + chart + (rows.length ? listTable(rows, cols, open) : '<p class="dn">' + esc(L('這期間沒有紀錄', 'No records in this period', 'គ្មានកំណត់ត្រា')) + '</p>') +
+      '<p class="dn">' + esc(open ? L('點一筆看那一筆的明細，再往下看歷史。', 'Tap a row for its detail, then its history.', 'ចុចជួរដើម្បីមើលលម្អិត') : L('這是這期間的全部紀錄。', 'All records in this period.', '')) + '</p>' +
+      '<button type="button" data-jump style="border:1px solid var(--line,#e2e8f0);background:var(--card,#fff);border-radius:10px;padding:6px 12px;cursor:pointer">📅 ' + esc(L('把整頁切到這個期間', 'Switch the page to this period', 'ប្តូរទំព័រទៅរយៈពេលនេះ')) + '</button>';
+    drillPush((o.title ? L(o.title.zh, o.title.en, o.title.km) + ' · ' : '') + gp.label, html, function (box) {
+      box.querySelectorAll('tr.go').forEach(function (tr) { tr.onclick = function () { open(rows[+tr.dataset.ri], { push:drillPush, back:function () { DR.stack.pop(); drShow(); }, close:drClose }); }; });
+      var j = box.querySelector('[data-jump]'); if (j) j.onclick = function () { drClose(); jump(o, gp); };
+    });
+  }
+  function jump(o, gp) {
+    var per = o.per; if (!gp || !gp.pick) return; per.mode = gp.pick.m; per.at = gp.pick.at;
+    var nav = document.querySelector('.pnav .pmode button[data-m="' + gp.pick.m + '"]');
+    if (nav) nav.click(); else if (o.onPick) o.onPick(gp);
+    try { (document.querySelector('.pnav') || document.body).scrollIntoView({ block:'start', behavior:'smooth' }); } catch (e) {}
+  }
   function periodTable(host, o) {
     if (typeof host === 'string') host = document.getElementById(host);
     if (!host || !o || !o.per) return;
@@ -44,7 +111,7 @@
       rows.forEach(function (x) { var k = String(dateOf(x)).slice(0, 10); if (idx[k]) idx[k].list.push(x); });
     } else if (mode === 'month') {
       var curM = per.key(), seen = {}; rows.forEach(function (x) { seen[String(dateOf(x)).slice(0, 7)] = 1; }); seen[curM] = 1;
-      Object.keys(seen).sort().reverse().slice(0, o.maxMonths || 24).forEach(function (k) { add(k, k, '', { m:'month', at:new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1) }, k === curM); });
+      Object.keys(seen).sort().reverse().slice(0, o.maxMonths || 120).forEach(function (k) { add(k, k, '', { m:'month', at:new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1) }, k === curM); });
       rows.forEach(function (x) { var k = String(dateOf(x)).slice(0, 7); if (idx[k]) idx[k].list.push(x); });
     } else {
       var curY = per.key(), sy = {}; rows.forEach(function (x) { sy[String(dateOf(x)).slice(0, 4)] = 1; }); sy[curY] = 1;
@@ -57,7 +124,7 @@
     var tot = ms.map(function (m, i) { if (m.total === false) return ''; if (typeof m.total === 'function') return m.total(rows.filter(function (x) { return groups.some(function (gp) { return gp.list.indexOf(x) >= 0; }); })); return groups.reduce(function (a, gp) { return a + (+gp.vals[i] || 0); }, 0); });
     var fmt = function (v, m) { if (v == null || v === '') return '—'; return (m.fmt ? m.fmt(v) : esc(String(v))); };
     var title = o.title ? L(o.title.zh, o.title.en, o.title.km) : (mode === 'week' ? L('本週每天', 'Each day this week', 'រៀងរាល់ថ្ងៃសប្តាហ៍នេះ') : mode === 'month' ? L('月別總表', 'By month', 'តាមខែ') : L('年別總表', 'By year', 'តាមឆ្នាំ'));
-    var hint = mode === 'week' ? L('點一天看當天明細', 'Tap a day for its detail', 'ចុចថ្ងៃដើម្បីមើល') : mode === 'month' ? L('點一個月跳到那個月', 'Tap a month to open it', 'ចុចខែដើម្បីបើក') : L('點一年跳到那一年', 'Tap a year to open it', 'ចុចឆ្នាំដើម្បីបើក');
+    var hint = mode === 'week' ? L('點一天看圖表＋明細', 'Tap a day for chart & detail', 'ចុចថ្ងៃដើម្បីមើល') : mode === 'month' ? L('點一個月看圖表＋明細', 'Tap a month for chart & detail', 'ចុចខែដើម្បីមើល') : L('點一年看圖表＋明細', 'Tap a year for chart & detail', 'ចុចឆ្នាំដើម្បីមើល');
     var head = '<tr><th>' + esc(mode === 'week' ? L('日期', 'Date', 'កាលបរិច្ឆេទ') : mode === 'month' ? L('月份', 'Month', 'ខែ') : L('年', 'Year', 'ឆ្នាំ')) + '</th>' + ms.map(function (m) { return '<th style="color:' + (m.color || 'inherit') + '">' + esc(L(m.zh, m.en, m.km)) + '</th>'; }).join('') + '<th class="bc"></th></tr>';
     var body = groups.map(function (gp, gi) {
       var sum = barIx.reduce(function (a, i) { return a + (+gp.vals[i] || 0); }, 0);
@@ -67,15 +134,14 @@
     }).join('');
     var foot = '<tfoot><tr><td>Σ ' + esc(L('合計', 'Total', 'សរុប')) + '</td>' + ms.map(function (m, i) { return '<td>' + (tot[i] === '' ? '' : fmt(tot[i], m)) + '</td>'; }).join('') + '<td class="bc"></td></tr></tfoot>';
     host.innerHTML = '<div class="sptab"><h4><span>📅 ' + esc(title) + '</span><small style="font-weight:600;color:var(--ink2,#64748b)">' + esc(hint) + '</small></h4><div class="tw" style="overflow-x:auto"><table><thead>' + head + '</thead><tbody>' + body + '</tbody>' + foot + '</table></div></div>';
+    host.setAttribute('data-keynote', 'off');
     host.querySelectorAll('tr.pk').forEach(function (tr) {
       tr.onclick = function () {
-        var gp = groups[+tr.dataset.gi]; if (!gp || !gp.pick) return;
-        per.mode = gp.pick.m; per.at = gp.pick.at;
-        var nav = document.querySelector('.pnav .pmode button[data-m="' + gp.pick.m + '"]');
-        if (nav) nav.click(); else if (o.onPick) o.onPick(gp);
-        try { (document.querySelector('.pnav') || host).scrollIntoView({ block:'start', behavior:'smooth' }); } catch (e) {}
+        var gp = groups[+tr.dataset.gi]; if (!gp) return;
+        if (o.drill === false) return jump(o, gp);
+        openPeriod(o, gp, mode, dateOf, ms);
       };
     });
   }
-  S.periodTable = periodTable;
+  S.periodTable = periodTable; S.drillPush = drillPush; S.drillClose = drClose; S.drillTable = listTable;
 })(window);

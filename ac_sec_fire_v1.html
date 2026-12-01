@@ -231,7 +231,7 @@
         <button class="btn sm err" onclick="deleteFireSelected()">🗑 <span data-zh="刪除所選設備" data-en="Delete selected" data-km="លុបឧបករណ៍ដែលបានជ្រើស">刪除所選設備</span></button>
         <span class="hint" data-zh="設備總表只管理設備標準；巡檢結果請到「巡檢」頁登錄。刪除設備不會刪除既有巡檢歷史。" data-en="The master list manages equipment standards. Record pass/fault results on Inspection. Deleting a device keeps its inspection history." data-km="បញ្ជីមេគ្រប់គ្រងស្តង់ដារឧបករណ៍។ សូមកត់ត្រាលទ្ធផលនៅទំព័រត្រួតពិនិត្យ។ ការលុបឧបករណ៍មិនលុបប្រវត្តិត្រួតពិនិត្យទេ។">設備總表只管理設備標準；巡檢結果請到「巡檢」頁登錄。刪除設備不會刪除既有巡檢歷史。</span>
       </div>
-      <div class="tw"><table class="fire-equipment-table"><thead><tr>
+      <div class="tw"><table class="fire-equipment-table" data-keynote="off"><thead><tr>
         <th><input id="fireSelectAll" type="checkbox" aria-label="Select all" onchange="toggleFireSelectAll(this.checked)"></th>
         <th data-zh="編號" data-en="Code" data-km="លេខ">編號</th>
         <th data-zh="設備" data-en="Equipment" data-km="ឧបករណ៍">設備</th>
@@ -280,9 +280,9 @@
     </div>
     <div class="card">
       <div id="fireHistStats" class="grid g4 fire-period-stats"></div>
-      <div id="firePeriodTable"></div>
+      <div id="fireMonthBar"></div><div id="firePeriodTable"></div>
       <h3>📜 <span data-zh="巡檢歷史" data-en="Inspection History" data-km="ប្រវត្តិត្រួតពិនិត្យ">巡檢歷史</span></h3>
-      <div class="tw"><table><thead><tr><th data-zh="日期" data-en="Date" data-km="កាលបរិច្ឆេទ">日期</th><th data-zh="巡檢人" data-en="Inspector" data-km="អ្នកត្រួតពិនិត្យ">巡檢人</th><th class="num" data-zh="受檢數" data-en="Checked" data-km="បានពិនិត្យ">受檢數</th>
+      <div class="tw" data-keynote="off"><table data-keynote="off"><thead><tr><th data-zh="日期" data-en="Date" data-km="កាលបរិច្ឆេទ">日期</th><th data-zh="巡檢人" data-en="Inspector" data-km="អ្នកត្រួតពិនិត្យ">巡檢人</th><th class="num" data-zh="受檢數" data-en="Checked" data-km="បានពិនិត្យ">受檢數</th>
       <th class="num" data-zh="正常" data-en="Normal" data-km="ធម្មតា">正常</th><th class="num" data-zh="異常" data-en="Abnormal" data-km="មិនប្រក្រតី">異常</th><th data-zh="異常項目" data-en="Abnormal items" data-km="ធាតុមិនប្រក្រតី">異常項目</th><th data-zh="操作" data-en="Actions" data-km="សកម្មភាព">操作</th></tr></thead>
       <tbody id="tbHist"></tbody></table></div>
     </div>
@@ -367,7 +367,7 @@
 
 <div id="toastwrap"></div>
 <script src="./shared/sec-core.js?v=20261123b"></script>
-<script src="./shared/sec-period-table.js?v=20261126a"></script>
+<script src="./shared/sec-period-table.js?v=20261201a"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
 <script src="./shared/ac-tg-chart.js?v=20261106d"></script>
 <script src="./shared/sec-compact.js?v=20261126a"></script>
@@ -1263,6 +1263,48 @@ function deleteFireHistory(id){
   var h=HIST.filter(function(x){return x.id===id;})[0];if(!h||!confirm(L('確定刪除此巡檢批次？設備總表不會回復。','Delete this inspection batch? Equipment master data will not be reverted.','លុបវគ្គត្រួតពិនិត្យនេះមែនទេ? ទិន្នន័យមេមិនត្រូវបានស្តារវិញទេ។')))return;
   SEC.markDeleted('fire-history',h);HIST=HIST.filter(function(x){return x.id!==id;});if(FIRE_HIST_EDIT_ID===id)fireResetInspForm();save();renderAll();SEC.scheduleAutoCloudSync(TOOL,'fire-history-delete',id);SEC.toast('🗑 '+L('已刪除巡檢批次','Inspection batch deleted','បានលុបវគ្គត្រួតពិនិត្យ'),'ok');
 }
+
+/* ═══ 2026-12-01 Paul：同一天同一個巡檢人的多個批次＝同一次巡檢 → 合併顯示，不要看起來重複；
+   點月份 → 圖表＋那個月每次巡檢 → 點一次巡檢 → 每台設備結果 → 點設備 → 這台的全部歷史（三層，可回上一層）。 ═══ */
+function fireMergedHist(rows){
+  var g={},order=[];
+  (rows||[]).forEach(function(h){if(!h||!h.date)return;var k=h.date+'|'+String(h.by||'').trim().toLowerCase();if(!g[k]){g[k]={id:h.id,ids:[],date:h.date,by:h.by||'',items:[],legacy:[],photos:[],updatedAt:''};order.push(k);}var x=g[k];x.ids.push(h.id);if(String(h.updatedAt||'')>x.updatedAt){x.updatedAt=String(h.updatedAt||'');x.id=h.id;}
+    if(Array.isArray(h.items)&&h.items.length)x.items=x.items.concat(h.items);else x.legacy.push(h);(h.photos||[]).forEach(function(p){if(x.photos.length<4)x.photos.push(p);});});
+  return order.map(function(k){var x=g[k],m={};x.items.forEach(function(it){m[fireItemKey(it)]=it;});x.items=Object.keys(m).map(function(q){return m[q];});
+    var ln=x.legacy.reduce(function(a,h){return a+(+h.n||0);},0),lb=x.legacy.reduce(function(a,h){return a+(+h.bad||0);},0);
+    x.bad=x.items.filter(function(i){return i.result==='fault';}).length+lb;x.n=x.items.length+ln;x.ok=x.n-x.bad;
+    x.badList=x.items.filter(function(i){return i.result==='fault';}).map(function(i){return (i.code||'')+(i.note?' '+i.note:'');}).concat([].concat.apply([],x.legacy.map(function(h){return h.badList||[];})));
+    x.dupBatches=x.ids.length;return x;}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
+}
+function fireDrillDevice(id,code,nav){
+  var e=DB.filter(function(q){return q.id===id;})[0]||DB.filter(function(q){return code&&String(q.code||'').toUpperCase()===String(code).toUpperCase();})[0];
+  if(!e){SEC.toast(L('設備清單裡找不到這台','Not in the equipment list','រកមិនឃើញ'),'warn');return;}
+  var T=TYPES[e.type]||TYPES.other;
+  nav.push(T.icon+' '+(e.code||'')+' · '+L('歷史紀錄','History','ប្រវត្តិ'),
+    '<p style="margin:0 0 6px">'+SEC.esc(fireTypeLabel(e.type))+' · '+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(e.loc):'')+' · '+SEC.esc(L('主檔','Master','មេ'))+' '+stLabel(statusOf(e))+'</p>'+fireCardHistory(e,false)+
+    '<p style="margin-top:8px"><button type="button" class="btn sm gh" data-opencard>🧯 '+SEC.esc(L('打開設備卡（照片、編輯）','Open equipment card (photos, edit)','បើកកាតឧបករណ៍'))+'</button></p>',
+    function(box){var b=box.querySelector('[data-opencard]');if(b)b.onclick=function(){nav.close();fireOpenDeviceCard(e.id,'hist');};});
+}
+function fireDrillBatch(h,nav){
+  var items=(h.items||[]).slice().sort(function(a,b){return (a.result==='fault'?0:1)-(b.result==='fault'?0:1)||String(a.code||'').localeCompare(String(b.code||''),undefined,{numeric:true});});
+  var cols=[{zh:'編號',en:'Code',km:'លេខ',v:function(x){return x.code;}},{zh:'設備',en:'Type',km:'ប្រភេទ',v:function(x){return fireTypeLabel(x.type);}},{zh:'區域／位置',en:'Zone / place',km:'តំបន់',v:function(x){return zoneName(x.zone)+(x.loc?' · '+x.loc:'');}},
+    {zh:'結果',en:'Result',km:'លទ្ធផល',html:1,v:function(x){return x.result==='fault'?'<span class="tag err">⛔ '+SEC.esc(L('異常','Fault','ខូច'))+'</span>':'<span class="tag ok">✅ '+SEC.esc(L('正常','Normal','ធម្មតា'))+'</span>';}},{zh:'原因／備註',en:'Note',km:'កំណត់ចំណាំ',v:function(x){return x.note;}}];
+  var html='<div class="dk"><div><b>'+(h.n||0)+'</b><small>'+SEC.esc(L('受檢','Checked','ពិនិត្យ'))+'</small></div><div><b style="color:#16a34a">'+(h.ok||0)+'</b><small>'+SEC.esc(L('正常','Normal','ធម្មតា'))+'</small></div><div><b style="color:#dc2626">'+(h.bad||0)+'</b><small>'+SEC.esc(L('異常','Faults','ខូច'))+'</small></div></div>'+
+    (h.dupBatches>1?'<p class="dn">'+SEC.esc(L('這天這位巡檢人分 '+h.dupBatches+' 次存檔，已合併成一次，同一台只算最新結果。','Saved in '+h.dupBatches+' batches — merged; each item counted once.',''))+'</p>':'')+
+    (h.photos&&h.photos.length?firePhGrid(h.photos):'')+
+    (items.length?SEC.drillTable(items,cols,true):'<p class="dn">'+SEC.esc(L('這筆是舊的匯入紀錄，只有總數，沒有逐台明細。異常：','Legacy import — totals only. Faults: ',''))+SEC.esc((h.badList||[]).join('; ')||'—')+'</p>')+
+    '<p class="dn">'+SEC.esc(L('點一台看它的全部檢查歷史。','Tap an item for its full history.',''))+'</p>';
+  nav.push('📋 '+h.date+' · '+(h.by||'—'),html,function(box){box.querySelectorAll('tr.go').forEach(function(tr){tr.onclick=function(){var x=items[+tr.dataset.ri];fireDrillDevice(x.id,x.code,nav);};});});
+}
+var FIRE_FORM_OPEN=false;
+function fireMonthMode(){return PER&&(PER.mode==='month'||PER.mode==='year');}
+function firePaintFormToggle(){
+  var bar=document.getElementById('fireMonthBar'),list=document.getElementById('tbInsp'),save=document.querySelector('#p-insp .fire-sticky-save'),mm=fireMonthMode(),show=!mm||FIRE_FORM_OPEN;
+  if(list)list.style.display=show?'':'none';if(save)save.style.display=show?'':'none';
+  var hb=document.getElementById('fireFormToggle');
+  if(!hb&&list){hb=document.createElement('div');hb.id='fireFormToggle';hb.style.cssText='margin:8px 0';list.parentNode.insertBefore(hb,list);}
+  if(hb)hb.innerHTML=mm?'<button type="button" class="btn sm '+(FIRE_FORM_OPEN?'gh':'')+'" onclick="FIRE_FORM_OPEN=!FIRE_FORM_OPEN;firePaintFormToggle()">'+(FIRE_FORM_OPEN?'▲ '+SEC.esc(L('收起設備清單','Hide equipment list','បិទ')):'✏️ '+SEC.esc(L('登錄巡檢（展開設備清單）','Record an inspection (show equipment)','កត់ត្រា')))+'</button> <small class="hint">'+SEC.esc(L('月／年只看統計；要登錄再展開。下面月份點一下看那個月的明細。','Month/year shows totals; expand to record. Tap a month below for its detail.',''))+'</small>':'';
+}
 function fireHistoryPeriodRows() { return live(HIST).filter(function(h){return h && h.date && PER.has(h.date);}); }
 function fireHistoryPeriodStats(rows) {
   var s={records:rows.length,checked:0,ok:0,bad:0},latest={},legacy=[];
@@ -1279,13 +1321,18 @@ function renderHist() {
   function kpi(cls,v,zh,en,km){return '<div class="kpi'+(cls?' '+cls:'')+'"><div class="v">'+v+'</div><div class="l">'+SEC.esc(L(zh,en,km))+'</div></div>';}
   if(box) box.innerHTML=kpi('',stats.records,'巡檢批次','Inspection batches','វគ្គត្រួតពិនិត្យ')+kpi('',stats.checked,'受檢設備','Checked equipment','ឧបករណ៍បានត្រួតពិនិត្យ')+kpi('ok',stats.ok,'正常','Normal','ធម្មតា')+kpi('err',stats.bad,'異常','Abnormal','មិនប្រក្រតី');
   var tE=SEC.esc(L('編輯','Edit','កែ')),tD=SEC.esc(L('刪除','Delete','លុប'));
-  var out=rows.slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))||String(b.updatedAt||'').localeCompare(String(a.updatedAt||''));}).slice(0,100).map(function(h){return '<tr'+(h.id===FIRE_HIST_EDIT_ID?' style="background:#fff7e0"':'')+'><td>'+SEC.esc(h.date||'')+'</td><td>'+SEC.esc(h.by||'')+'</td><td class="num">'+(h.n||0)+'</td><td class="num">'+(h.ok||0)+'</td><td class="num">'+(h.bad?'<span class="tag err">'+h.bad+'</span>':'0')+'</td><td class="hint">'+SEC.esc((h.badList||[]).slice(0,8).join('; '))+'</td><td><button class="btn sm gh" title="'+tE+'" onclick="editFireHistory(\''+SEC.esc(h.id)+'\')">✏️</button> <button class="btn sm err" title="'+tD+'" onclick="deleteFireHistory(\''+SEC.esc(h.id)+'\')">🗑</button></td></tr>';});
-  if (SEC.periodTable) SEC.periodTable('firePeriodTable', { per:PER, rows:live(HIST), date:function(h){return h.date;},
+  var MERGED=fireMergedHist(rows);window.FIRE_MERGED=MERGED;
+  var out=MERGED.slice(0,150).map(function(h,hi){return '<tr data-fmh="'+hi+'" style="cursor:pointer'+(h.ids.indexOf(FIRE_HIST_EDIT_ID)>=0?';background:#fff7e0':'')+'"><td>'+SEC.esc(h.date||'')+'</td><td>'+SEC.esc(h.by||'')+'</td><td class="num">'+(h.n||0)+'</td><td class="num">'+(h.ok||0)+'</td><td class="num">'+(h.bad?'<span class="tag err">'+h.bad+'</span>':'0')+'</td><td class="hint">'+SEC.esc((h.badList||[]).slice(0,8).join('; '))+'</td><td><button class="btn sm gh" title="'+tE+'" onclick="editFireHistory(\''+SEC.esc(h.id)+'\')">✏️</button> <button class="btn sm err" title="'+tD+'" onclick="deleteFireHistory(\''+SEC.esc(h.id)+'\')">🗑</button></td></tr>';});
+  if (SEC.periodTable) SEC.periodTable('firePeriodTable', { per:PER, rows:fireMergedHist(live(HIST)), date:function(h){return h.date;},
     metrics:[{zh:'巡檢次數',en:'Batches',km:'វគ្គ',color:'#475569',v:function(a){return a.length;}},
       {zh:'受檢台數',en:'Checked',km:'បានពិនិត្យ',color:'#2563eb',v:function(a){return a.reduce(function(s,h){return s+(+h.n||0);},0);}},
       {zh:'正常',en:'Normal',km:'ធម្មតា',color:'#16a34a',v:function(a){return a.reduce(function(s,h){return s+(+h.ok||0);},0);}},
       {zh:'異常',en:'Faults',km:'ខូច',color:'#dc2626',v:function(a){return a.reduce(function(s,h){return s+(+h.bad||0);},0);}}],
-    bar:[2,3], onPick:function(){ renderAll(); } });
+    bar:[2,3], onPick:function(){ renderAll(); }, title:{zh:'消防巡檢',en:'Fire inspections',km:'ការត្រួតពិនិត្យ'},
+    list:{ cols:[{zh:'日期',en:'Date',km:'កាលបរិច្ឆេទ',v:function(h){return h.date;}},{zh:'巡檢人',en:'Inspector',km:'អ្នកត្រួតពិនិត្យ',v:function(h){return h.by;}},{zh:'受檢',en:'Checked',km:'ពិនិត្យ',v:function(h){return h.n;}},{zh:'正常',en:'Normal',km:'ធម្មតា',v:function(h){return h.ok;}},{zh:'異常',en:'Faults',km:'ខូច',v:function(h){return h.bad;}},{zh:'異常項目',en:'Faulty items',km:'',v:function(h){return (h.badList||[]).slice(0,6).join('; ');}}],
+      open:function(h,nav){ fireDrillBatch(h,nav); } } });
+  tb.onclick=function(ev){if(ev.target.closest('button'))return;var tr=ev.target.closest('tr[data-fmh]');if(!tr||!SEC.drillPush)return;var h=(window.FIRE_MERGED||[])[+tr.dataset.fmh];if(h)fireDrillBatch(h,{push:SEC.drillPush,close:SEC.drillClose});};
+  firePaintFormToggle();
   tb.innerHTML=out.length?out.join(''):'<tr><td colspan="7" class="empty">'+SEC.esc(L('所選期間尚無巡檢記錄','No inspection records in the selected period','រយៈពេលនេះមិនទាន់មានកំណត់ត្រាត្រួតពិនិត្យទេ'))+'</td></tr>';
 }
 
