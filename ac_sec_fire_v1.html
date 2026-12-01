@@ -471,7 +471,36 @@ async function load() {
     applyFireSeed(false);
   }
   if (FIRE_SEED.length) ensureFireSeedHistory();
-  if (ensureFireSyncKeys() || FIRE_SEED.length) save();
+  var _dd=0;try{_dd=fireDedupeHist();}catch(e){console.warn('fire dedupe',e);}
+  if (ensureFireSyncKeys() || FIRE_SEED.length || _dd) save();
+  if (_dd) setTimeout(function(){try{SEC.scheduleAutoCloudSync(TOOL,'fire-history-dedupe',String(_dd));}catch(e){}},2500);
+}
+/* 2026-12-01 Paul：消防有重複資料 → 同一天、同一位巡檢人的多筆巡檢合併成一筆（同一台只留最新結果，照片全部保留），
+   其餘的刪掉（雲端也一起刪）。每次開頁都會檢查，所以以後匯入或同步再出現重複也會自動合併。 */
+function fireDedupeHist(){
+  var g={},removed=0;
+  live(HIST).forEach(function(h){if(!Array.isArray(h.items)||h.items.length<2)return;var m={},o=[];h.items.forEach(function(x){var k=fireItemKey(x);if(m[k]){m[k].photos=(m[k].photos||[]).concat(x.photos||[]).filter(function(p,i,a){return p&&a.indexOf(p)===i;});return;}m[k]=x;o.push(x);});if(o.length<h.items.length){removed+=h.items.length-o.length;h.items=o;h.n=o.length;h.bad=o.filter(function(x){return x.result==='fault';}).length;h.ok=h.n-h.bad;h.updatedAt=new Date().toISOString();}});
+  live(HIST).forEach(function(h){if(!h||!h.date)return;var k=h.date+'|'+String(h.by||'').trim().toLowerCase();(g[k]=g[k]||[]).push(h);});
+  Object.keys(g).forEach(function(k){
+    var arr=g[k];if(arr.length<2)return;
+    var withItems=arr.filter(function(h){return Array.isArray(h.items)&&h.items.length;}),legacy=arr.filter(function(h){return !(Array.isArray(h.items)&&h.items.length);});
+    var drop=[];
+    if(withItems.length>1){
+      withItems.sort(function(a,b){return String(b.updatedAt||'').localeCompare(String(a.updatedAt||''));});
+      var keep=withItems[0],m={},keys=[];
+      withItems.slice().reverse().forEach(function(h){(h.items||[]).forEach(function(x){var kk=fireItemKey(x),old=m[kk];if(old){var ph=(old.photos||[]).concat(x.photos||[]).filter(function(p,i,a){return p&&a.indexOf(p)===i;});x=Object.assign({},x,{photos:ph});}m[kk]=x;});if(h.importKey&&keys.indexOf(h.importKey)<0)keys.push(h.importKey);(h.importKeys||[]).forEach(function(q){if(keys.indexOf(q)<0)keys.push(q);});});
+      var photos=[];withItems.forEach(function(h){(h.photos||[]).forEach(function(p){if(p&&photos.indexOf(p)<0)photos.push(p);});});
+      keep.items=Object.keys(m).map(function(q){return m[q];});keep.photos=photos;if(keys.length)keep.importKeys=keys;
+      keep.n=keep.items.length;keep.bad=keep.items.filter(function(x){return x.result==='fault';}).length;keep.ok=keep.n-keep.bad;
+      keep.badList=keep.items.filter(function(x){return x.result==='fault';}).map(function(x){return (x.code||'')+(x.note?' '+x.note:'');});keep.updatedAt=new Date().toISOString();
+      drop=drop.concat(withItems.slice(1));
+    }
+    /* 舊匯入只有總數的：內容完全一樣的才刪，只留一筆 */
+    var seen={};legacy.forEach(function(h){var sig=[h.n,h.ok,h.bad,(h.badList||[]).join(';')].join('|');if(seen[sig])drop.push(h);else seen[sig]=1;});
+    drop.forEach(function(h){try{SEC.markDeleted('fire-history',h);}catch(e){}removed++;});
+    var ids=drop.map(function(h){return h.id;});HIST=HIST.filter(function(h){return ids.indexOf(h.id)<0;});
+  });
+  return removed;
 }
 function ensureFireSyncKeys() {
   var n=0; DB.forEach(function(e,i){if(e&&!e._recordKey){e._recordKey=SEC.recordKey(TOOL,e,i);n++;}}); return n;
@@ -550,7 +579,7 @@ function ensureFireSeedHistory() {
   });
   Object.keys(groups).forEach(function (k) {
     var importKey = 'seed|' + FIRE_SEED_VERSION + '|' + k, g = groups[k];
-    if (!HIST.some(function (h) { return h.importKey === importKey; })) {
+    if (!HIST.some(function (h) { return h.importKey === importKey || (Array.isArray(h.importKeys) && h.importKeys.indexOf(importKey) >= 0); })) {
       g.id = 'HS' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
       g.importKey = importKey; g.seedVersion = FIRE_SEED_VERSION; HIST.unshift(g);
     }
@@ -688,6 +717,7 @@ function fireDeviceHistory(e) {
       out.push({ date:h.date, by:h.by || '', result:x.result || '', note:x.note || '', due:x.due || '', done:x.done || '', photos:Array.isArray(x.photos) ? x.photos.slice(0, 4) : [] });
     });
   });
+  var seen = {}; out = out.filter(function (x) { var k = [x.date, String(x.by).toLowerCase(), x.result, x.note].join('|'); if (seen[k]) { if (x.photos.length) seen[k].photos = seen[k].photos.concat(x.photos); return false; } seen[k] = x; return true; });
   return out.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
 }
 function fireDevicePhotoCount(e) { if (!e) return 0; return (Array.isArray(e.photos) ? e.photos.length : 0) + fireDeviceHistory(e).reduce(function (n, x) { return n + x.photos.length; }, 0); }
