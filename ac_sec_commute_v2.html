@@ -25,6 +25,10 @@
 label.req::after{content:' *';color:#dc2626;font-weight:800}
 .bad{border-color:#dc2626!important;background:#fff1f2!important}
 .edit-banner{border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:10px;padding:8px 11px;margin-bottom:10px;font-weight:700}
+/* 2026-12-02 上方精簡：分頁一行可左右滑，字小一點 */
+#tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}#tabs::-webkit-scrollbar{display:none}
+#tabs .tab{flex:0 0 auto;padding:6px 10px;font-size:13px;white-space:nowrap}
+.cm-emb{width:100%;height:calc(100vh - 150px);min-height:520px;border:0;border-radius:12px;background:#fff}
 </style>
 </head>
 <body>
@@ -36,6 +40,8 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
   <button class="tab"    data-p="shuttle" data-zh="🚌 交通車人數" data-en="🚌 Shuttle riders" data-km="🚌 អ្នកជិះឡានបុគ្គលិក">🚌 交通車人數</button>
   <button class="tab"    data-p="gate" data-zh="🚛 車輛出入閘" data-en="🚛 Gate Log"   data-km="🚛 ច្រកចេញចូល">🚛 車輛出入閘</button>
   <button class="tab"    data-p="late" data-zh="⏰ 遲到登記" data-en="⏰ Come Late" data-km="⏰ មកយឺត">⏰ 遲到登記</button>
+  <button class="tab"    data-p="trip" data-zh="🛣 行車紀錄" data-en="🛣 Trip log" data-km="🛣 កំណត់ត្រាដំណើរ">🛣 行車紀錄</button>
+  <button class="tab"    data-p="etc" data-zh="💳 ETC 通行費" data-en="💳 ETC tolls" data-km="💳 ថ្លៃផ្លូវ ETC">💳 ETC 通行費</button>
   <button class="tab"    data-p="photo" data-zh="📷 照片" data-en="📷 Photos" data-km="📷 រូបថត">📷 照片</button>
   <button class="tab"    data-p="ana"  data-zh="📊 統計分析" data-en="📊 Analytics" data-km="📊 វិភាគ">📊 統計分析</button>
   <button class="tab"    data-p="data" data-zh="💾 資料管理" data-en="💾 Data"      data-km="💾 ទិន្នន័យ">💾 資料管理</button>
@@ -203,6 +209,9 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
   </div>
 
   <!-- ═══ 統計 ═══ -->
+  <!-- 2026-12-02 Paul 第 8 項：GA-EXP 的「行車紀錄」和「ETC 通行費」搬到通勤這裡；資料仍是同一份（GA-EXP 雲端），GA-EXP 舊入口也還能開 -->
+  <div class="page" id="p-trip" style="display:none"><iframe class="cm-emb" data-src="../ac-ga-exp/transportation.html?embed=1&v=20261202" title="Trip log"></iframe></div>
+  <div class="page" id="p-etc" style="display:none"><iframe class="cm-emb" data-src="../ac-ga-exp/etc.html?embed=1&v=20261202" title="ETC"></iframe></div>
   <div class="page" id="p-photo" style="display:none"><div class="card"><div id="gal-photo"></div></div></div>
   <div class="page" id="p-ana" style="display:none">
     <div class="grid g2">
@@ -418,7 +427,8 @@ document.getElementById('tabs').addEventListener('click', function (e) {
   b.classList.add('on');
   document.querySelectorAll('.page').forEach(function (p) { p.style.display = 'none'; });
   document.getElementById('p-' + b.dataset.p).style.display = '';
-  document.getElementById('pnavHost').style.display = (b.dataset.p === 'data' || b.dataset.p === 'photo') ? 'none' : '';
+  document.getElementById('pnavHost').style.display = /^(data|photo|trip|etc)$/.test(b.dataset.p) ? 'none' : '';
+  if (/^(trip|etc)$/.test(b.dataset.p)) { var fr = document.querySelector('#p-' + b.dataset.p + ' iframe'); if (fr && !fr.src) fr.src = fr.dataset.src; try { history.replaceState(null, '', '?tab=' + b.dataset.p); } catch (_) {} return; }
   renderAll();
   if (b.dataset.p === 'photo' && window.CM_GAL) CM_GAL.refresh();
 });
@@ -2088,5 +2098,6 @@ if (SEC.Compact) {
 </script>
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
 <script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js" defer></script>
+<script>(function(){var m=location.search.match(/[?&]tab=([a-z]+)/);if(!m)return;var t=document.querySelector('#tabs .tab[data-p="'+m[1]+'"]');if(t)setTimeout(function(){t.click()},300)})();</script>
 </body>
 </html>
