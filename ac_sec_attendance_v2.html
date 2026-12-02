@@ -1438,6 +1438,8 @@ function attPersonOpen(k){
  '.apc-ts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.apc-t{background:var(--card,#fff);border:1px solid var(--line,#e2e8f0);border-radius:12px;padding:8px;text-align:center}.apc-t b{display:block;font-size:20px}.apc-t small{font-size:11px;color:var(--ink2,#64748b)}'+
  '.apc-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:8px}.apc-cal em{font-style:normal;text-align:center;font-size:11px;color:var(--ink2,#64748b)}.apc-cal i{font-style:normal;min-height:38px;border-radius:8px;background:var(--card,#fff);border:1px solid var(--line,#e2e8f0);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px}.apc-cal i:empty{background:transparent;border:0}.apc-cal i small{font-weight:800}'+
  '.apc-ms{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}.apc-ms button{border:1.5px solid var(--line,#e2e8f0);background:var(--card,#fff);border-radius:12px;padding:8px;text-align:left;cursor:pointer;font:inherit;display:flex;flex-direction:column;gap:2px}.apc-ms button.on{border-color:#2563eb}.apc-ms small{color:var(--ink2,#64748b);font-size:11px}';document.head.appendChild(st);})();
+/* ?person=KEY（從保安費用卡片過來）→ 直接開那個人的出勤卡 */
+(function(){var m=location.search.match(/[?&]person=([^&]+)/);if(!m)return;var k=decodeURIComponent(m[1]);var tries=0;(function go(){if(typeof STAFF!=='undefined'&&STAFF.length){attPersonOpen(k);return;}if(++tries<40)setTimeout(go,500);})();})();
 document.addEventListener('click',function(e){
   var tr=e.target.closest('#tbSum tr, #gridT tbody tr');if(!tr)return;
   if(e.target.closest('#gridT .cell, button, a, input, select'))return;

@@ -1100,13 +1100,41 @@ SEC.registerAutoDownloader(TOOL, function (opts) { return doDownload(opts); });
 window.addEventListener('load', function () { setTimeout(function () { SEC.startAutoCloudSync(TOOL); }, 350); });
 </script>
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
+<script src="./shared/sec-personnel.js?v=20261126b"></script>
 <script src="./shared/sec-compact.js?v=20261202a"></script>
 <script>
 /* 2026-11-22 Paul：keynote 點了要有反應——費用清單點一列開詳細卡（表格與勾選送核可不變）（單據照片放表頭、📷 照片分頁、◀ ▶ 換筆），按鈕還是原本那顆 */
 if (SEC.Compact) {
   var exRec = function (tr) { var b = tr && tr.querySelector('[onclick^="editExpense("]'), m = b && String(b.getAttribute('onclick')).match(/'([^']*)'/); var id = m ? m[1] : ''; return DB.filter(function (x) { return x.id === id; })[0] || null; };
   SEC.Compact.attach({ card:'#p-list .card', table:'#p-list table', kpis:'#p-list .grid.g4', cols:{ check:0, title:[3], sub:[2,1,4,5], right:[7,8], actions:9 }, phoneList:false,
-    photos:function (tr) { var r = exRec(tr); return r && Array.isArray(r.photos) ? r.photos.filter(Boolean) : []; }, photoDate:function (tr) { var r = exRec(tr); return r ? r.date : ''; } });
+    /* 2026-12-02 Paul：保安費用的卡片要連到保安人員——照片、資料、歷年考勤 */
+    photos:function (tr) { var r = exRec(tr), a = r && Array.isArray(r.photos) ? r.photos.filter(Boolean) : []; if (!a.length) { var g = exGuard(r); if (g && g.photo) a = [g.photo]; } return a; }, photoDate:function (tr) { var r = exRec(tr); return r ? r.date : ''; },
+    tabs:[{ key:'guard', label:function () { return '👮 ' + t('保安人員・考勤', 'Guard & attendance', 'សន្តិសុខ'); }, count:function (tr) { return exGuard(exRec(tr)) ? 1 : 0; }, render:function (tr) { return exGuardHtml(exRec(tr)); } }] });
+}
+var EXG = null, EXA = null;
+function exNorm(v) { return String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9\u1780-\u17ff]+/g, ''); }
+function exLoadGuards() { if (EXG) return; EXG = []; EXA = {}; try { if (SEC.Personnel && SEC.Personnel.read) SEC.Personnel.read().then(function (d) { EXG = SEC.Personnel.list(d.db || [], new Date().toISOString().slice(0, 7), true); }); } catch (_) {} try { SEC.dbGet('ac_sec_att_db', {}).then(function (a) { EXA = a || {}; }); } catch (_) {} }
+function exGuard(r) {
+  if (!r || !EXG || !EXG.length) return null;
+  var txt = [r.item, r.name, r.person, r.staff, r.note, r.remark].filter(Boolean).join(' ');
+  if (!/secur|guard|保安|សន្តិសុខ/i.test(txt + ' ' + (r.category || ''))) return null;
+  var n = exNorm(txt), best = null;
+  EXG.forEach(function (g) { var a = exNorm(g.name); if (a && a.length >= 4 && n.indexOf(a) >= 0 && (!best || a.length > exNorm(best.name).length)) best = g; if (!best && g.empId && n.indexOf(exNorm(g.empId)) >= 0) best = g; });
+  return best;
+}
+function exGuardHtml(r) {
+  var g = exGuard(r); if (!g) return '<p class="hint">' + t('找不到對應的保安人員（名字要跟保安人員資料一樣）。', 'No matching guard found.', 'រកមិនឃើញ') + '</p>';
+  var k = String(g._attKey || g.empId || g.name || g.id), hrs = { W:12, O:18, R:0, L:0, A:0, H:0 };
+  var ms = Object.keys(EXA || {}).filter(function (m) { return EXA[m] && EXA[m][k]; }).sort().reverse();
+  var rows = ms.map(function (m) { var c = { W:0, O:0, R:0, L:0, A:0, H:0 }, h = 0; Object.keys(EXA[m][k]).forEach(function (d) { var v = EXA[m][k][d]; if (c[v] != null) { c[v]++; h += hrs[v]; } }); var w = c.W + c.O, b = c.L + c.A; return '<tr><td><b>' + SEC.esc(m) + '</b></td><td>' + w + '</td><td>' + c.O + '</td><td>' + c.R + '</td><td>' + c.L + '</td><td>' + c.A + '</td><td>' + h + '</td><td>' + (w + b ? Math.round(w / (w + b) * 100) + '%' : '—') + '</td></tr>'; }).join('');
+  return '<div style="display:flex;gap:12px;align-items:center;margin:4px 0 10px">' + (g.photo ? '<img src="' + SEC.esc(g.photo) + '" style="width:76px;height:96px;object-fit:cover;border-radius:12px">' : '<span style="font-size:40px">👮</span>') +
+    '<div><b style="font-size:16px">' + SEC.esc(g.name || '') + '</b><div class="hint">' + SEC.esc([g.empId, g.position, g.shift ? t('班別 ', 'Shift ', 'វេន ') + g.shift : '', g.post, g.phone, g.company].filter(Boolean).join(' · ')) + '</div>' +
+    '<a class="btn" style="margin-top:6px;display:inline-block" href="ac_sec_attendance_v2.html?person=' + encodeURIComponent(k) + '" target="_blank" rel="noopener">🕐 ' + t('開保安出勤卡（月曆＋每月歷史）', 'Open attendance card', 'បើកកាតវត្តមាន') + ' ↗</a></div></div>' +
+    '<h4 style="margin:6px 0">🗓 ' + t('歷年考勤（每月）', 'Attendance by month', 'វត្តមានប្រចាំខែ') + '</h4>' +
+    (rows ? '<div class="tw"><table><thead><tr><th>' + t('月份', 'Month', 'ខែ') + '</th><th>' + t('出勤', 'Work', 'ធ្វើការ') + '</th><th>' + t('加班', 'OT', 'ថែម') + '</th><th>' + t('例休', 'Rest', 'សម្រាក') + '</th><th>' + t('請假', 'Leave', 'ច្បាប់') + '</th><th>' + t('曠職', 'Absent', 'អវត្តមាន') + '</th><th>' + t('工時', 'Hours', 'ម៉ោង') + '</th><th>' + t('出勤率', 'Rate', 'អត្រា') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">' + t('保安出勤還沒有這個人的紀錄。', 'No attendance yet.', '') + '</p>');
+}
+try { exLoadGuards(); } catch (_) {}
+if (false) {
 }
 
 /* 2026-11-26 日週月年期間總表（學 sewing，一體適用）：每次 renderAll 後畫 */
