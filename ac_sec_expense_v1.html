@@ -1111,7 +1111,7 @@ if (SEC.Compact) {
     photos:function (tr) { var r = exRec(tr), a = r && Array.isArray(r.photos) ? r.photos.filter(Boolean) : []; if (!a.length) { var g = exGuard(r); if (g && g.photo) a = [g.photo]; } return a; }, photoDate:function (tr) { var r = exRec(tr); return r ? r.date : ''; },
     tabs:[{ key:'guard', label:function () { return '👮 ' + t('保安人員・考勤', 'Guard & attendance', 'សន្តិសុខ'); }, count:function (tr) { return exGuard(exRec(tr)) ? 1 : 0; }, render:function (tr) { return exGuardHtml(exRec(tr)); } }] });
 }
-function t(zh,en,km){var l=(SEC.lang&&SEC.lang())||'zh';return l==='en'?en:l==='km'?(km||en):zh;}
+function t(zh,en,km){return SEC.L(zh,en,km);}
 var EXG = null, EXA = null;
 function exNorm(v) { return String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9\u1780-\u17ff]+/g, ''); }
 function exLoadGuards() { if (EXG) return; EXG = []; EXA = {}; try { if (SEC.Personnel && SEC.Personnel.read) SEC.Personnel.read().then(function (d) { EXG = SEC.Personnel.list(d.db || [], new Date().toISOString().slice(0, 7), true); }); } catch (_) {} try { SEC.dbGet('ac_sec_att_db', {}).then(function (a) { EXA = a || {}; }); } catch (_) {} }
