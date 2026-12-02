@@ -57,7 +57,7 @@ function loadHR() {
   if (HR) return Promise.resolve(HR);
   return new Promise(function (res) {
     if (window.VRTPeople) return res(window.VRTPeople.loadHR().then(function (h) { HR = h; return h; }).catch(function () { return null; }));
-    var s = document.createElement('script'); s.src = '../vrt-prod/vrt-people-v1.js?v=2.0.6';
+    var s = document.createElement('script'); s.src = '../vrt-prod/vrt-people-v1.js?v=2.1.0';
     s.onload = function () { window.VRTPeople.loadHR().then(function (h) { HR = h; res(h); }).catch(function () { res(null); }); };
     s.onerror = function () { res(null); }; document.head.appendChild(s);
   });
