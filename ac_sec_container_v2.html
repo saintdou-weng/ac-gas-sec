@@ -92,12 +92,12 @@
 
     <div class="page" id="p-tk-board">
       <div class="grid g4" style="margin-bottom:12px">
-        <div class="kpi"><div class="v" id="tk1">0</div><div class="l" data-zh="進出總數" data-en="Total" data-km="សរុប">進出總數</div></div>
+        <div class="kpi"><div class="v" id="tk1">0</div><div class="l" data-zh="期間涉及車次" data-en="Visits in period" data-km="ចំនួនរថយន្តក្នុងរយៈពេល">期間涉及車次</div></div>
         <div class="kpi ok"><div class="v" id="tk2">0</div><div class="l" data-zh="🟢 進口" data-en="🟢 Import" data-km="🟢 នាំចូល">🟢 進口</div></div>
         <div class="kpi err"><div class="v" id="tk3">0</div><div class="l" data-zh="🔴 出口" data-en="🔴 Export" data-km="🔴 នាំចេញ">🔴 出口</div></div>
         <div class="kpi"><div class="v" id="tk4">0</div><div class="l" data-zh="貨櫃車公司" data-en="Companies" data-km="ក្រុមហ៊ុន">貨櫃車公司</div></div>
       </div>
-      <div class="card">
+      <p class="hint" data-zh="本期清單含入廠或出廠日期落在所選期間的車次；同期每筆只計一次。進出口是貨物方向。" data-en="Includes visits entering or exiting in the selected period, once per period. Import/export is cargo direction." data-km="រាប់រថយន្តចូល ឬចេញក្នុងរយៈពេលដែលបានជ្រើស ម្តងក្នុងមួយរយៈពេល។">本期清單含入廠或出廠日期落在所選期間的車次；同期每筆只計一次。進出口是貨物方向。</p><div class="card">
         <h3>🚛 <span data-zh="貨櫃車進出登記" data-en="Container Truck Register" data-km="បញ្ជីចេញចូលរថយន្តកុងតឺន័រ">貨櫃車進出登記</span>
           <span class="sp">
             <select id="tkFie" style="width:auto" onchange="renderTk()"><option value="" data-zh="全部" data-en="All" data-km="ទាំងអស់">全部</option><option value="imp" data-zh="🟢 進口" data-en="🟢 Import" data-km="🟢 នាំចូល">🟢 進口</option><option value="exp" data-zh="🔴 出口" data-en="🔴 Export" data-km="🔴 នាំចេញ">🔴 出口</option></select>
@@ -107,14 +107,14 @@
             <button class="btn sm gh" onclick="tkExp()">📊 Excel</button>
           </span></h3>
         <div class="tw"><table><thead><tr>
-          <th data-zh="日期" data-en="Date" data-km="កាលបរិច្ឆេទ">日期</th>
+          <th data-zh="入廠日期" data-en="Entry date" data-km="កាលបរិច្ឆេទចូល">入廠日期</th>
           <th data-zh="司機" data-en="Driver" data-km="អ្នកបើកបរ">司機</th>
           <th data-zh="貨櫃號" data-en="Container" data-km="កុងតឺន័រ">貨櫃號</th>
           <th data-zh="車牌" data-en="Truck" data-km="ស្លាកលេខ">車牌</th>
           <th data-zh="公司" data-en="Company" data-km="ក្រុមហ៊ុន">公司</th>
           <th data-zh="進/出口" data-en="I/E" data-km="ចូល/ចេញ">進/出口</th>
           <th data-zh="入廠" data-en="In" data-km="ចូល">入廠</th>
-          <th data-zh="出廠" data-en="Out" data-km="ចេញ">出廠</th>
+          <th data-zh="出廠日期及時間" data-en="Exit date & time" data-km="ថ្ងៃ និងម៉ោងចេញ">出廠日期及時間</th>
           <th data-zh="照片" data-en="Photos" data-km="រូបថត">照片</th>
           <th></th></tr></thead><tbody id="tbTk"></tbody></table></div>
         <p class="hint" id="tkMore" style="margin-top:8px"></p>
@@ -324,7 +324,7 @@
 <div class="mb">
 <div class="edit-banner" id="tkEditBanner" hidden>✏️ <span id="tkEditText"></span></div>
 <div class="grid g2">
-  <div class="f"><label class="req" data-zh="日期" data-en="Date" data-km="កាលបរិច្ឆេទ">日期</label><input type="date" id="t_date"></div>
+  <div class="f"><label class="req" data-zh="入廠日期" data-en="Entry date" data-km="កាលបរិច្ឆេទចូល">入廠日期</label><input type="date" id="t_date" onchange="truckFillExitDate('t',false)"></div>
   <div class="f"><label class="req" data-zh="方向" data-en="Direction" data-km="ទិសដៅ">方向</label><select id="t_ie"><option value="imp" data-zh="🟢 進口" data-en="🟢 Import" data-km="🟢 នាំចូល">🟢 進口</option><option value="exp" data-zh="🔴 出口" data-en="🔴 Export" data-km="🔴 នាំចេញ">🔴 出口</option></select></div>
   <div class="f"><label data-zh="司機" data-en="Driver" data-km="អ្នកបើកបរ">司機</label><input id="t_name"></div>
   <div class="f"><label data-zh="駕駛證" data-en="Licence" data-km="ប័ណ្ណបើកបរ">駕駛證</label><input id="t_licence"></div>
@@ -335,7 +335,7 @@
   <div class="f"><label data-zh="來賓證" data-en="Visitor ID" data-km="កាតភ្ញៀវ">來賓證</label><input id="t_visitorId"></div>
   <div class="f"><label data-zh="入廠時間" data-en="Time In" data-km="ម៉ោងចូល">入廠時間</label><input type="time" id="t_timeIn"></div>
   <div class="f"><label data-zh="門衛(入)" data-en="Guard (in)" data-km="សន្តិសុខ (ចូល)">門衛(入)</label><input id="t_signIn"></div>
-  <div class="f"><label data-zh="出廠時間" data-en="Time Out" data-km="ម៉ោងចេញ">出廠時間</label><input type="time" id="t_timeOut"></div>
+  <div class="f"><label data-zh="出廠日期" data-en="Exit date" data-km="កាលបរិច្ឆេទចេញ">出廠日期</label><input type="date" id="t_exitDate"><button type="button" class="btn sm gh" onclick="truckFillExitDate('t',true)" data-zh="同入廠日" data-en="Same as entry" data-km="ថ្ងៃដូចថ្ងៃចូល">同入廠日</button><p class="hint" data-zh="跨日填實際出廠日期；未出廠留空。" data-en="Enter actual exit date if later; leave blank until exit." data-km="បញ្ចូលថ្ងៃចេញពិតប្រាកដ ឬទុកទទេបើមិនទាន់ចេញ។">跨日填實際出廠日期；未出廠留空。</p></div><div class="f"><label data-zh="出廠時間" data-en="Time Out" data-km="ម៉ោងចេញ">出廠時間</label><input type="time" id="t_timeOut" onchange="this.dataset.raw='';truckFillExitDate('t',false)"></div>
   <div class="f"><label data-zh="門衛(出)" data-en="Guard (out)" data-km="សន្តិសុខ (ចេញ)">門衛(出)</label><input id="t_signOut"></div>
   <div class="f" style="grid-column:1/-1"><label data-zh="備註" data-en="Remark" data-km="កំណត់ចំណាំ">備註</label><input id="t_remark"></div>
   <div class="f" style="grid-column:1/-1"><label data-zh="Telegram 即時通知方式" data-en="Telegram live update mode" data-km="របៀបជូនដំណឹង Telegram">Telegram 即時通知方式</label>
@@ -597,7 +597,7 @@ SEC.registerReport(TOOL, { title:{ zh:'貨櫃出入', en:'Container', km:'ចេ
     var rows = D.tk.map(function (r) {
       var dir = r.isImport && r.isExport ? t('進口＋出口', 'Import + Export', 'នាំចូល + នាំចេញ') : r.isImport ? t('進口', 'Import', 'នាំចូល') : r.isExport ? t('出口', 'Export', 'នាំចេញ') : '';
       var stay = containerTimeIssue(r) ? t('⚠ 出廠早於進廠', '⚠ out before in', '⚠ ចេញមុនចូល') : !r.timeOut ? t('未出廠', 'still inside', 'នៅក្នុងរោងចក្រ') : (G.dur(containerStayMins(r)) || '');
-      return [r.date, r.containerNo || '', containerReportSizeText(containerSizeOf(r)), dir, [r.truckNo, r.name, r.company].filter(Boolean).join(' · '), G.time(r.timeIn) || '', G.time(r.timeOut) || (r.timeOut ? String(r.timeOut) : ''), stay, r.remark || ''];
+      return [r.date, r.containerNo || '', containerReportSizeText(containerSizeOf(r)), dir, [r.truckNo, r.name, r.company].filter(Boolean).join(' · '), G.time(r.timeIn) || '', r.timeOut ? truckExitText(r) : '', stay, r.remark || ''];
     });
     return { widths:[1050, 1450, 700, 950, 1900, 750, 750, 1000, 1150], head:[['日期', 'Date', 'កាលបរិច្ឆេទ'], ['貨櫃號', 'Container No.', 'លេខកុងតឺន័រ'], ['櫃型', 'Size', 'ទំហំ'], ['方向', 'Direction', 'ទិស'], ['車牌／司機／公司', 'Truck / Driver / Company', 'រថយន្ត / អ្នកបើកបរ / ក្រុមហ៊ុន'], ['進廠', 'In', 'ចូល'], ['出廠', 'Out', 'ចេញ'], ['在廠時間', 'Stay', 'រយៈពេលក្នុងរោងចក្រ'], ['備註', 'Remark', 'កំណត់ចំណាំ']], rows:rows };
   },
@@ -638,11 +638,42 @@ function paintEditBanners() {
 }
 
 /* ═══════════════════ 貨櫃車 ═══════════════════ */
+/* Preserve date as entry date / sync key. exitDate stores actual exit day. */
+function truckDateDay(v){
+ var x=String(v||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(x))return null;
+ var n=Date.parse(x+'T00:00:00Z');return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===x?n/86400000:null;
+}
+function truckClock(v){var t=String(v||'');return /^([01]\d|2[0-3]):[0-5]\d$/.test(t)?+t.slice(0,2)*60+ +t.slice(3,5):null;}
+function truckExitDate(r){
+ if(r.exitDate)return r.exitDate;
+ var i=truckClock(r.timeIn),o=truckClock(r.timeOut);
+ return o!==null&&i!==null&&o>=i&&truckDateDay(r.date)!==null?r.date:'';
+}
+function truckStay(r){
+ var a=truckDateDay(r.date),b=truckDateDay(truckExitDate(r)),i=truckClock(r.timeIn),o=truckClock(r.timeOut);
+ if(a===null||b===null||i===null||o===null)return null;return (b-a)*1440+o-i;
+}
+function truckDateProblem(r){
+ if(!r.exitDate&&!r.timeOut)return false;
+ var a=truckDateDay(r.date),b=truckDateDay(truckExitDate(r)),o=truckClock(r.timeOut),i=truckClock(r.timeIn);
+ return a===null||b===null||b<a||o===null||(i!==null&&b===a&&o<i);
+}
+function truckPeriodRows(p){return live(TK).filter(function(r){return p.has(r.date)||(!truckDateProblem(r)&&truckExitDate(r)&&p.has(truckExitDate(r)));});}
+function truckExitText(r){
+ if(!r.timeOut&&!r.exitDate)return '—';var date=truckExitDate(r);
+ return (date||L('日期待核對','Date unconfirmed','កាលបរិច្ឆេទមិនទាន់បញ្ជាក់'))+' '+(r.timeOut||'—')+(truckDateProblem(r)?' ⚠':'');
+}
+function truckFillExitDate(prefix,force){
+ var a=document.getElementById(prefix==='t'?'t_date':'qct_date'),b=document.getElementById(prefix==='t'?'t_exitDate':'qct_exitDate'),o=document.getElementById(prefix==='t'?'t_timeOut':'qct_out');
+ if(!a||!b||!o)return;b.min=a.value||'';
+ if(force)b.value=a.value;else if(o.value&&!b.value&&a.value===SEC.ymd())b.value=a.value;
+}
+
 function ieTags(r) {
   return (r.isImport ? '<span class="tag ok">🟢 ' + SEC.esc(L('進', 'IMP', 'ចូល')) + '</span>' : '') + (r.isExport ? '<span class="tag err">🔴 ' + SEC.esc(L('出', 'EXP', 'ចេញ')) + '</span>' : '');
 }
 function renderTk() {
-  var list = inPer(TK);
+  var list = truckPeriodRows(PER);
   var fie = document.getElementById('tkFie').value;
   var q = (document.getElementById('tkQ').value || '').toLowerCase();
   if (fie === 'imp') list = list.filter(function (r) { return r.isImport; });
@@ -650,7 +681,7 @@ function renderTk() {
   if (q) list = list.filter(function (r) {
     return (r.containerNo || '').toLowerCase().indexOf(q) >= 0 || (r.name || '').toLowerCase().indexOf(q) >= 0;
   });
-  var all = inPer(TK);
+  var all = truckPeriodRows(PER);
   var co = {}; all.forEach(function (r) { if (r.company) co[r.company] = 1; });
   document.getElementById('tk1').textContent = all.length;
   document.getElementById('tk2').textContent = all.filter(function (r) { return r.isImport; }).length;
@@ -664,7 +695,7 @@ function renderTk() {
       '<td><code style="font-size:11px">' + SEC.esc(r.containerNo || '') + '</code></td>' +
       '<td>' + SEC.esc(r.truckNo || '') + '</td><td>' + SEC.esc(r.company || '') + '</td>' +
       '<td>' + ieTags(r) + '</td>' +
-      '<td>' + SEC.esc(r.timeIn || '') + '</td><td>' + SEC.esc(r.timeOut || '') + '</td>' +
+      '<td>' + SEC.esc(r.timeIn || '') + '</td><td>' + SEC.esc(truckExitText(r)) + '</td>' +
       '<td>' + (ph ? '📷 ' + ph : '') + '</td>' +
       '<td><button class="btn sm gh" title="' + tEdit + '" onclick="tkAdd(\'' + SEC.esc(r.id) + '\')">✏️</button> <button class="btn sm qr-mini" title="' + tQr + '" onclick="showContainerQr(\'truck\',\'' + SEC.esc(r.id) + '\')">🔳</button></td></tr>';
   }).join('') : '<tr><td colspan="10" class="empty">' + SEC.esc(SEC.T().noData) + '</td></tr>';
@@ -672,7 +703,7 @@ function renderTk() {
   var dl = Object.keys(co).sort().map(function (k) { return '<option value="' + SEC.esc(k) + '">'; }).join('');
   document.getElementById('coList').innerHTML = dl;
 }
-var TF = ['date','name','licence','containerNo','size','truckNo','company','visitorId','timeIn','signIn','timeOut','signOut','remark'];
+var TF = ['date','exitDate','name','licence','containerNo','size','truckNo','company','visitorId','timeIn','signIn','timeOut','signOut','remark'];
 function tkAdd(id) {
   TK_EDIT = id || '';
   var r = id ? TK.filter(function (x) { return x.id === id; })[0] : null;
@@ -683,6 +714,7 @@ function tkAdd(id) {
     var el = document.getElementById('t_' + f);
     if (f === 'timeIn' || f === 'timeOut') setTimeInput(el, r[f] || ''); else el.value = r[f] || '';
   });
+  document.getElementById('t_exitDate').value=truckExitDate(r);
   TK_ENTRY_PHOTOS = truckEntryPhotos(r).slice(0, 4);
   TK_EXIT_PHOTOS = truckExitPhotos(r).slice(0, 4);
   document.getElementById('t_notifyMode').value = r.notifyMode || 'live';
@@ -694,6 +726,7 @@ function tkAdd(id) {
     document.getElementById('t_signIn').value = SEC.getCfg().operator || '';
   }
   document.getElementById('tkDelBtn').style.display = TK_EDIT ? '' : 'none';   /* 新增時不顯示刪除 */
+  truckFillExitDate('t',false);
   paintEditBanners();
   SEC.openModal('mTk');
 }
@@ -720,7 +753,7 @@ function truckLiveHash(o, phase) {
   /* Protocol marker invalidates receipts made by the older text-only exit path,
      so opening that saved record and pressing Save once can repair its photos. */
   return JSON.stringify(['container-live-photo-20260904c',phase,o.date,o.name,o.containerNo,o.truckNo,o.company,o.timeIn,o.timeOut,o.signIn,o.signOut,o.remark,
-    photoSig(truckEntryPhotos(o)),photoSig(truckExitPhotos(o))]);
+    photoSig(truckEntryPhotos(o)),photoSig(truckExitPhotos(o))].concat(o.exitDate&&o.exitDate!==o.date?[o.exitDate]:[]));
 }
 async function sendTruckLiveUpdate(o, phase) {
   var hash = truckLiveHash(o, phase);
@@ -752,6 +785,14 @@ function tkValidate() {
   var ok = markInvalid(document.getElementById('t_date'), !document.getElementById('t_date').value);
   ok = markInvalid(document.getElementById('t_containerNo'), !document.getElementById('t_containerNo').value.trim()) && ok;
   if (!ok) { firstInvalidFocus(m); SEC.toast('⚠ ' + L('請填寫紅色 * 必填欄位（日期、貨櫃號）', 'Fill in the required fields marked * (date, container no.)', 'សូមបំពេញប្រអប់ចាំបាច់ * (កាលបរិច្ឆេទ លេខកុងតឺន័រ)'), 'warn'); }
+  if(ok){
+    truckFillExitDate('t',false);
+    var r={date:document.getElementById('t_date').value,exitDate:document.getElementById('t_exitDate').value,timeIn:readTimeInput(document.getElementById('t_timeIn')),timeOut:readTimeInput(document.getElementById('t_timeOut'))};
+    if((r.exitDate||r.timeOut)&&(!r.exitDate||truckDateProblem(r))){
+      markInvalid(document.getElementById('t_exitDate'),true);
+      SEC.toast('⚠ '+L('請確認實際出廠日期及時間，不可早於入廠。','Confirm actual exit date and time; exit cannot precede entry.','សូមពិនិត្យថ្ងៃ និងម៉ោងចេញ មិនអាចមុនពេលចូល។'),'warn');return false;
+    }
+  }
   return ok;
 }
 async function tkSaveEdit() {
@@ -811,7 +852,7 @@ function tkDel() {
   saveTk(); renderAll(); SEC.scheduleAutoCloudSync(TOOL, 'container-truck-delete', old && old.date || ''); tkClose();
 }
 function renderTkCo() {
-  var all = inPer(TK), co = {}, none = L('（未填）', '(not set)', '(មិនបានបំពេញ)');
+  var all = truckPeriodRows(PER), co = {}, none = L('（未填）', '(not set)', '(មិនបានបំពេញ)');
   all.forEach(function (r) {
     var k = r.company || none;
     if (!co[k]) co[k] = { n: 0, imp: 0, exp: 0, drivers: {}, last: '' };
@@ -828,12 +869,11 @@ function renderTkCo() {
   }).join('') : '<tr><td colspan="6" class="empty">' + SEC.esc(SEC.T().noData) + '</td></tr>';
 }
 function renderTkAna() {
-  var all = inPer(TK);
-  var byD = {};
-  all.forEach(function (r) { if (r.date) byD[r.date] = (byD[r.date] || 0) + 1; });
-  var dk = Object.keys(byD).sort();
-  chart('tkc1', 'line', dk, [{ label: L('進出數', 'Movements', 'ចំនួនចេញចូល'), data: dk.map(function (k) { return byD[k]; }),
-    borderColor: '#1e6f8e', backgroundColor: 'rgba(30,111,142,.14)', fill: true, tension: .3 }]);
+  var all = truckPeriodRows(PER);
+  var byD={};function add(d,k){if(!d||!PER.has(d))return;var x=byD[d]||(byD[d]={entry:0,exit:0});x[k]++;}
+  all.forEach(function(r){add(r.date,'entry');if(!truckDateProblem(r))add(truckExitDate(r),'exit');});
+  var dk=Object.keys(byD).sort();
+  chart('tkc1','line',dk,[{label:L('入廠','Entry','ចូល'),data:dk.map(function(k){return byD[k].entry;}),borderColor:'#16a34a',tension:.3},{label:L('出廠','Exit','ចេញ'),data:dk.map(function(k){return byD[k].exit;}),borderColor:'#dc2626',tension:.3}],true);
   var imp = all.filter(function (r) { return r.isImport; }).length;
   var exp = all.filter(function (r) { return r.isExport; }).length;
   chart('tkc2', 'doughnut', ['🟢 ' + L('進口', 'Import', 'នាំចូល'), '🔴 ' + L('出口', 'Export', 'នាំចេញ')], [{ data: [imp, exp], backgroundColor: ['#16a34a', '#dc2626'] }]);
@@ -844,7 +884,7 @@ function renderTkAna() {
 }
 function tkExp() {
   var yes = 'P';
-  SEC.exportExcel([{ name: 'TruckLog', rows: inPer(TK).map(function (r, i) {
+  SEC.exportExcel([{ name: 'TruckLog', rows: truckPeriodRows(PER).map(function (r, i) {
     var o = {};
     o['NO.'] = i + 1;
     o[L('日期', 'Date', 'កាលបរិច្ឆេទ')] = r.date;
@@ -861,6 +901,7 @@ function tkExp() {
     o[L('出廠時間', 'Time Out', 'ម៉ោងចេញ')] = r.timeOut;
     o[L('門衛(出)', 'Sign Out', 'សន្តិសុខ (ចេញ)')] = r.signOut;
     o[L('備註', 'Remark', 'កំណត់ចំណាំ')] = r.remark;
+    o[L('出廠日期', 'Exit Date', 'កាលបរិច្ឆេទចេញ')] = truckExitDate(r);
     return o;
   }) }], 'AC_SEC_Container_Truck_' + PER.key() + '.xlsx');
 }
@@ -888,13 +929,15 @@ function tkImp() {
       }
       if (hr < 0) { log.push({ name: sh.name, bad: true }); return; }
       var n = 0, d0 = 0;
-      for (var i = hr + 3; i < rows.length; i++) {   /* 跳過中/柬兩層副標題 */
+      var exitCol=-1;
+      for(var hi=hr;hi<Math.min(hr+3,rows.length);hi++)(rows[hi]||[]).forEach(function(v,j){if(/^(exit\s*date|out\s*date|出廠日期|出厂日期|កាលបរិច្ឆេទចេញ)$/i.test(String(v||'').trim()))exitCol=j;});
+      for (var i = hr + 1; i < rows.length; i++) { /* single/triple header; require real date */
         var R = rows[i] || [];
         var no = R[0];
         if (no === '' || no == null) continue;
         if (typeof no === 'string' && /^(note|no|序号|ល)/i.test(no.trim())) continue;
         var name = SEC.str(R[2]); if (!name) continue;
-        var date = fmtDate(R[1]);
+        var date = fmtDate(R[1]); if(truckDateDay(date)===null)continue;
         var cno = SEC.str(R[4]);
         var key = date + '|' + cno + '|' + name;
         var imp = /^[pv]$/i.test(SEC.str(R[7]));
@@ -904,7 +947,8 @@ function tkImp() {
           company: SEC.str(R[6]), isImport: imp, isExport: exp, visitorId: SEC.str(R[9]),
           timeIn: fmtT(R[10]), signIn: SEC.str(R[11]), timeOut: fmtT(R[12]), signOut: SEC.str(R[13]),
           remark: SEC.str(R[14]), src: sh.name,updatedAt:new Date().toISOString() };
-        var old=seen[key];if(old){var same=['licence','truckNo','company','isImport','isExport','visitorId','timeIn','signIn','timeOut','signOut','remark'].every(function(f){return String(old[f]||'')===String(row[f]||'');});if(same){d0++;skipped++;continue;}var id=old.id;Object.keys(row).forEach(function(f){if(row[f]!==''||old[f]==null)old[f]=row[f];});old.id=id;updated++;}else{TK.push(row);seen[key]=row;added++;}
+        if(exitCol>=0&&R[exitCol]!=null&&String(R[exitCol]).trim()!==''){row.exitDate=fmtDate(R[exitCol]);if(!row.exitDate||truckDateProblem(row)){skipped++;continue;}}
+        var old=seen[key];if(old){var same=['licence','truckNo','company','isImport','isExport','visitorId','timeIn','signIn','timeOut','signOut','remark'].concat(row.exitDate?['exitDate']:[]).every(function(f){return String(old[f]||'')===String(row[f]||'');});if(same){d0++;skipped++;continue;}var id=old.id;Object.keys(row).forEach(function(f){if(row[f]!==''||old[f]==null)old[f]=row[f];});old.id=id;updated++;}else{TK.push(row);seen[key]=row;added++;}
         if (date) importedDates[date] = true;
         n++;
       }
@@ -1318,7 +1362,7 @@ function summaryPeriod(st) {
   return new SEC.Period(st.ptype, a);
 }
 function containerDates() {
-  return live(TK).concat(live(CI), live(GD)).map(function (r) { return r.date; }).filter(Boolean);
+  return live(TK).concat(live(CI), live(GD)).map(function (r) { return r.date; }).concat(live(TK).map(truckExitDate)).filter(Boolean);
 }
 function containerPeriods(type) {
   var seen = {};
@@ -1329,8 +1373,8 @@ function containerPeriods(type) {
    一櫃一張小卡（2–4 短行）：櫃號／方向 → 車牌·司機·公司 → 🟢入廠 → 🔴出廠 ·⏱在廠時間 → 備註。
    月報先看指標和需要注意的（仍在廠內、時間有誤、檢查不合格），逐櫃卡片勾「附逐筆明細」才展開。
    文字標籤一律用 SEC.TG.lbl()：「繁中 + English」逐行合併成「中/英」，資料只出現一次。 */
-function containerTimeIssue(r) { var i = SEC.TG.mins(r.timeIn), o = SEC.TG.mins(r.timeOut); return i != null && o != null && o < i; }
-function containerStayMins(r) { var i = SEC.TG.mins(r.timeIn), o = SEC.TG.mins(r.timeOut); return i != null && o != null && o >= i ? o - i : null; }
+function containerTimeIssue(r) { return truckDateProblem(r); }
+function containerStayMins(r) { var n=truckStay(r);return n!==null&&n>=0?n:null; }
 function containerDirLabel(r, lang) {
   var lb = function (zh, en, km) { return SEC.TG.lbl(lang, zh, en, km); };
   return r.isImport && r.isExport ? '📥📤 ' + lb('進口＋出口', 'Import + Export', 'នាំចូល + នាំចេញ') : r.isImport ? '📥 ' + lb('進口', 'Import', 'នាំចូល') : r.isExport ? '📤 ' + lb('出口', 'Export', 'នាំចេញ') : '';
@@ -1341,8 +1385,9 @@ function containerTruckLines(r, lang, withDate) {
   /* 2026-11-12 Paul：列表欄位位置一致、上下午分色（同通勤出入閘）。一台一行：
      🟡上午／🔵下午｜進→出｜停留｜📦 櫃號 尺寸｜進口／出口｜🚚 車牌｜👤 司機｜🏢 公司｜📝 備註｜📷 張數；沒填顯示 — */
   var tin = G.time(r.timeIn) || '', pm = tin && (+tin.slice(0, 2) >= 12), bad = containerTimeIssue(r), d = bad ? '' : G.dur(containerStayMins(r));
-  var tm = (withDate ? G.d(r.date) + ' ' : '') + (tin || '--:--') + '→' + (r.timeOut ? (G.time(r.timeOut) || SEC.esc(r.timeOut)) : '--:--');
-  var line = (pm ? '🔵' : '🟡') + ' <code>' + tm + '</code> ' + (bad ? '⚠️ ' + lb('出廠早於進廠', 'out before in', 'ចេញមុនចូល') : !r.timeOut ? '🏭 ' + lb('未出廠', 'still inside', 'នៅក្នុងរោងចក្រ') : '⏱' + (d || '—')) +
+  var ed=truckExitDate(r), cross=ed&&ed!==r.date;
+  var tm = ((withDate||cross) ? G.d(r.date) + ' ' : '') + (tin || '--:--') + '→' + (r.timeOut ? ((withDate||cross||!ed)?(ed?G.d(ed):lb('日期待核對','Date unconfirmed','ថ្ងៃមិនទាន់បញ្ជាក់'))+' ':'')+(G.time(r.timeOut) || SEC.esc(r.timeOut)) : '--:--');
+  var line = (pm ? '🔵' : '🟡') + ' <code>' + tm + '</code> ' + (bad ? '⚠️ ' + lb('出廠日期或時間待核對', 'exit date/time to check', 'ពិនិត្យថ្ងៃ និងម៉ោងចេញ') : !r.timeOut ? '🏭 ' + lb('未出廠', 'still inside', 'នៅក្នុងរោងចក្រ') : '⏱' + (d || '—')) +
     ' · 📦 <b>' + SEC.esc(r.containerNo || r.truckNo || r.id || '—') + '</b>' + (szTxt && String(r.containerNo || '').toUpperCase().indexOf(sz.slice(0, 2)) < 0 ? ' ' + szTxt : '') + ' · ' + (dir || '—') +
     ' · 🚚 ' + SEC.esc(r.truckNo && r.containerNo ? r.truckNo : '—') + ' · 👤 ' + SEC.esc(r.name || '—') + ' · 🏢 ' + SEC.esc(r.company || '—') + ' · 📝 ' + (r.remark ? SEC.esc(String(r.remark).replace(/\s+/g, ' ').trim()) : '—') + (ph ? ' · 📷' + ph : '');
   return [line];
@@ -1412,6 +1457,9 @@ function containerSummaryData(st) {
 function containerSummary(st) {
   var lang = st.lang || 'zh', G = SEC.TG, lb = function (zh, en, km) { return G.lbl(lang, zh, en, km); }, D = containerSummaryData(st), day = st.ptype === 'day', month = st.ptype === 'month';
   var txt = G.head('🚛', lb('進出口貨櫃', 'Import / Export Containers', 'កុងតឺន័រនាំចូល / នាំចេញ'), D.p.label());
+  var departed=live(TK).filter(function(r){return !truckDateProblem(r)&&truckExitDate(r)&&D.p.has(truckExitDate(r));});
+  txt+='\n'+lb('入廠車次（按入廠日）','Entry visits (entry date)','ចំនួនចូល')+': '+D.tk.length+' · '+lb('出廠車次（按出廠日）','Exit visits (exit date)','ចំនួនចេញ')+': '+departed.length+'\n'+lb('以下貨櫃方向及尺寸按入廠日期統計。','Container direction and size totals below use entry date.','ចំនួនតាមថ្ងៃចូល។');
+  var cross=departed.filter(function(r){return !D.p.has(r.date);});if(cross.length)txt+='\n'+lb('前期入廠、本期出廠','Earlier entry, exit this period','ចូលមុន ចេញក្នុងរយៈពេលនេះ')+': '+cross.length+'\n'+cross.slice(0,5).map(function(r){return containerTruckLines(r,lang,true)[0];}).join('\n');
   var warn = [];
   if (D.timeBad.length) warn.push('⚠️ ' + lb('時間有誤', 'Time to check', 'ម៉ោងត្រូវពិនិត្យ') + ' <b>' + D.timeBad.length + '</b>');
   if (D.fail.length) warn.push('❌ ' + lb('檢查不合格', 'Inspection fail', 'ត្រួតពិនិត្យមិនជាប់') + ' <b>' + D.fail.length + '</b>');
@@ -1660,13 +1708,14 @@ function qrContainerRender(d){
     var tin=fmtT(r.timeIn||''),tout=fmtT(r.timeOut||'');
     if(!isHM(tin))tin=has?'':now; if(!isHM(tout))tout=(has&&r.timeIn&&!r.timeOut)?now:'';
     body='<div class="qr-grid">'+
-      qrF('qct_date','日期','Date','កាលបរិច្ឆេទ','<input id="qct_date" type="date" value="'+esc(r.date||SEC.ymd())+'">',true)+
+      qrF('qct_date','入廠日期','Entry date','កាលបរិច្ឆេទចូល','<input id="qct_date" type="date" value="'+esc(r.date||SEC.ymd())+'">',true)+
       qrF('qct_ie','進口／出口','Import / Export','នាំចូល / នាំចេញ','<select id="qct_ie"><option value="" data-zh="— 請選擇 —" data-en="— Choose —" data-km="— ជ្រើសរើស —">'+esc(L('— 請選擇 —','— Choose —','— ជ្រើសរើស —'))+'</option><option value="imp" data-zh="🟢 進口" data-en="🟢 Import" data-km="🟢 នាំចូល">🟢 '+esc(L('進口','Import','នាំចូល'))+'</option><option value="exp" data-zh="🔴 出口" data-en="🔴 Export" data-km="🔴 នាំចេញ">🔴 '+esc(L('出口','Export','នាំចេញ'))+'</option></select>',true)+
       qrF('qct_name','司機','Driver','អ្នកបើកបរ','<input id="qct_name" value="'+esc(r.name||'')+'">')+
       qrF('qct_cno','貨櫃號','Container No','លេខកុងតឺន័រ','<input id="qct_cno" value="'+esc(r.containerNo||'')+'">',true)+
       qrF('qct_truck','車牌','Truck No','ស្លាកលេខរថយន្ត','<input id="qct_truck" value="'+esc(r.truckNo||'')+'">')+
       qrF('qct_co','公司','Company','ក្រុមហ៊ុន','<input id="qct_co" value="'+esc(r.company||'')+'">')+
       qrF('qct_in','入廠時間','Time In','ម៉ោងចូល','<input id="qct_in" type="time" value="'+esc(tin)+'">')+
+      qrF('qct_exitDate','出廠日期','Exit date','កាលបរិច្ឆេទចេញ','<input id="qct_exitDate" type="date" value="'+esc(truckExitDate(r)||(has&&r.timeIn&&!r.timeOut?SEC.ymd():''))+'"><button type="button" class="btn sm gh" onclick="truckFillExitDate(\'qct\',true)">'+esc(L('同入廠日','Same as entry','ថ្ងៃដូចថ្ងៃចូល'))+'</button>')+
       qrF('qct_out','出廠時間','Time Out','ម៉ោងចេញ','<input id="qct_out" type="time" value="'+esc(tout)+'">')+
       qrF('qct_by','更新人（你的姓名）','Updated by (your name)','អ្នកធ្វើបច្ចុប្បន្នភាព (ឈ្មោះអ្នក)','<input id="qct_by" value="'+esc(name)+'">',true)+
       '</div><div style="margin-top:10px">'+qrF('qct_note','備註','Remark','កំណត់ចំណាំ','<input id="qct_note" value="'+esc(r.remark||'')+'">')+'</div>';
@@ -1697,7 +1746,7 @@ function qrContainerRender(d){
     '<div class="f" style="margin-top:10px"><label><input id="qrContNotify" type="checkbox" checked> '+t3('通知保安群組','Notify security group','ជូនដំណឹងក្រុមសន្តិសុខ')+'</label></div>'+
     '<div class="row" style="margin-top:14px"><button class="btn qr-big" id="qrContSubmitBtn" onclick="qrContainerSubmit()">💾⬆️ '+t3('儲存並上傳','Save & upload','រក្សាទុក និងផ្ទុកឡើង')+'</button></div>'+
     '<p class="hint" style="margin-top:8px">'+t3('只能儲存並上傳，不提供下載／匯出。填錯可重新填寫再上傳；空白欄位不會清除既有資料。','Upload only; no download/export. You can correct and re-upload; blank fields do not erase existing data.','អាចផ្ទុកឡើងបានតែប៉ុណ្ណោះ; មិនអាចទាញយកបានទេ។ អាចកែ ហើយផ្ទុកឡើងម្តងទៀត; ប្រអប់ទទេមិនលុបទិន្នន័យចាស់ទេ។')+'</p></div>';
-  if(mode==='truck'){var ie=document.getElementById('qct_ie');ie.value=r.isImport&&!r.isExport?'imp':r.isExport&&!r.isImport?'exp':'';}
+  if(mode==='truck'){var ie=document.getElementById('qct_ie');ie.value=r.isImport&&!r.isExport?'imp':r.isExport&&!r.isImport?'exp':'';['qct_date','qct_out'].forEach(function(id){document.getElementById(id).addEventListener('change',function(){truckFillExitDate('qct',false);});});truckFillExitDate('qct',false);}
   if(mode==='gate'&&r.type)document.getElementById('qcg_type').value=r.type;
   if(mode==='insp'){
     if(r.result==='pass'||r.result==='fail')QR_CONT_RESULT=r.result;
@@ -1721,9 +1770,9 @@ function qrContainerBuild(){
   clearInvalid(root);var ok=true;function need(id,bad){ok=markInvalid(document.getElementById(id),bad)&&ok;}
   function v(id){var el=document.getElementById(id);return el?String(el.value||'').trim():'';}
   if(mode==='truck'){
-    r.date=v('qct_date');r.name=v('qct_name');r.containerNo=v('qct_cno');r.truckNo=v('qct_truck');r.company=v('qct_co');r.timeIn=v('qct_in');r.timeOut=v('qct_out');r.remark=v('qct_note');operator=v('qct_by');
+    truckFillExitDate('qct',false);r.date=v('qct_date');r.exitDate=v('qct_exitDate');r.name=v('qct_name');r.containerNo=v('qct_cno');r.truckNo=v('qct_truck');r.company=v('qct_co');r.timeIn=v('qct_in');r.timeOut=v('qct_out');r.remark=v('qct_note');operator=v('qct_by');
     var ie=v('qct_ie');r.isImport=ie==='imp';r.isExport=ie==='exp';
-    need('qct_date',!r.date);need('qct_ie',!ie);need('qct_cno',!r.containerNo);need('qct_by',!operator);
+    need('qct_date',!r.date);need('qct_exitDate',!!(r.exitDate||r.timeOut)&&(!r.exitDate||truckDateProblem(r)));need('qct_ie',!ie);need('qct_cno',!r.containerNo);need('qct_by',!operator);
     if(r.timeOut){r.exitPhotos=qrUniquePhotos(truckExitPhotos(old),QR_CONT_PHOTOS);}else{r.entryPhotos=qrUniquePhotos(truckEntryPhotos(old),QR_CONT_PHOTOS);}
     if(!r.signIn&&r.timeIn)r.signIn=operator; if(r.timeOut&&!r.signOut)r.signOut=operator;
     delete r.photos;
@@ -1820,7 +1869,7 @@ if (SEC.Compact) {
   var ctArr = function (v) { return Array.isArray(v) ? v.filter(Boolean) : []; };
   window.CT_TK_CMP = SEC.Compact.attach({ card:'#p-tk-board .card', table:'#p-tk-board table', kpis:'#p-tk-board .grid.g4', keep:'h3 .sp>button[onclick^="tkAdd"]', cols:{ title:[2,5], sub:[0,1,3,4], right:[6,7], actions:9 }, labelRight:true,
     photos:function (tr) { var r = ctTk(tr); return r ? truckAllPhotos(r) : []; },
-    photoGroups:function (tr) { var r = ctTk(tr); if (!r) return []; return [{ date:r.date, title:'🚛 ' + L('入廠', 'Entry', 'ចូល') + (r.timeIn ? ' ' + r.timeIn : ''), photos:truckEntryPhotos(r) }, { date:r.date, title:'🚚 ' + L('出廠', 'Exit', 'ចេញ') + (r.timeOut ? ' ' + r.timeOut : ''), photos:truckExitPhotos(r) }]; },
+    photoGroups:function (tr) { var r = ctTk(tr); if (!r) return []; return [{ date:r.date, title:'🚛 ' + L('入廠', 'Entry', 'ចូល') + (r.timeIn ? ' ' + r.timeIn : ''), photos:truckEntryPhotos(r) }, { date:truckExitDate(r), title:'🚚 ' + L('出廠', 'Exit', 'ចេញ') + (r.timeOut ? ' ' + r.timeOut : ''), photos:truckExitPhotos(r) }]; },
     /* 2026-11-22 Paul：同一個貨櫃號／同一台車的歷史進出記錄也要看得到（含照片） */
     tabs:[{ key:'hist', label:function () { return '🔁 ' + L('歷史進出', 'History', 'ប្រវត្តិ'); },
       count:function (tr) { return ctHist(ctTk(tr)).length; },
@@ -1839,7 +1888,7 @@ if (SEC.Compact) {
     if (!list.length) return head + '<p class="cmp-none">' + SEC.esc(L('沒有其他進出記錄', 'No other visits on record', 'គ្មានកំណត់ត្រាផ្សេង')) + '</p>';
     return head + '<div class="cmp-hist">' + list.slice(0, 60).map(function (x) {
       var ph = truckAllPhotos(x), same = (c && ctNorm(x.containerNo) === c ? '📦 ' : '') + (t && ctNorm(x.truckNo) === t ? '🚛 ' : '');
-      return '<div class="cmp-phsec" style="border-top:1px solid #edf2f6"><h5>' + same + SEC.esc(x.date || '') + ' ' + ieTags(x) + '<small>' + SEC.esc(L('入', 'In', 'ចូល')) + ' ' + SEC.esc(x.timeIn || '—') + ' · ' + SEC.esc(L('出', 'Out', 'ចេញ')) + ' ' + SEC.esc(x.timeOut || '—') + '</small></h5>' +
+      return '<div class="cmp-phsec" style="border-top:1px solid #edf2f6"><h5>' + same + SEC.esc(x.date || '') + ' ' + ieTags(x) + '<small>' + SEC.esc(L('入', 'In', 'ចូល')) + ' ' + SEC.esc(x.timeIn || '—') + ' · ' + SEC.esc(L('出', 'Out', 'ចេញ')) + ' ' + SEC.esc(truckExitText(x)) + '</small></h5>' +
         '<div style="font-size:12.5px;color:var(--ink2);margin-top:3px">' + [x.containerNo, x.truckNo, x.name, x.company].filter(Boolean).map(SEC.esc).join(' · ') + '</div>' +
         (ph.length ? '<div class="cmp-ph">' + ph.slice(0, 6).map(function (p) { return '<img loading="lazy" src="' + SEC.esc(window.vrtDriveThumb ? vrtDriveThumb(p, 400) : p) + '" data-full="' + SEC.esc(p) + '" alt="">'; }).join('') + '</div>' : '') + '</div>';
     }).join('') + '</div>';
