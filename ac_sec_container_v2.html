@@ -358,8 +358,8 @@
 
 <div id="toastwrap"></div>
 <script src="./shared/sec-core.js?v=20261123b"></script>
-<script src="./shared/sec-visual-v1.js?v=20261204.1" defer></script>
-<script src="./shared/sec-period-table.js?v=20261201c"></script>
+<script src="./shared/sec-visual-v1.js?v=20261206.23" defer></script>
+<script src="./shared/sec-period-table.js?v=20261206.23"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
 <script src="./shared/ac-tg-chart.js?v=20261112a"></script>
 <script src="./shared/sec-import-hub.js?v=20261022a"></script>
@@ -1910,6 +1910,14 @@ if (SEC.Compact) {
  {zh:'車次',en:'Trucks',km:'ឡាន',color:'#2563eb',v:function(a){return a.length;}},
  {zh:'進口',en:'Import',km:'នាំចូល',color:'#16a34a',v:function(a){return a.filter(function(r){return r.isImport;}).length;}},
  {zh:'出口',en:'Export',km:'នាំចេញ',color:'#dc2626',v:function(a){return a.filter(function(r){return r.isExport;}).length;}}],bar:[1,2]});
+ else if(MOD==='insp')SEC.periodTable('secPTab',{per:PER,rows:live(CI),date:function(r){return r.date;},metrics:[
+ {zh:'檢查數',en:'Inspections',km:'ត្រួតពិនិត្យ',color:'#2563eb',v:function(a){return a.length;}},
+ {zh:'合格',en:'Pass',km:'ជាប់',color:'#16a34a',v:function(a){return a.filter(function(r){return r.result==='pass';}).length;}},
+ {zh:'不合格',en:'Fail',km:'មិនជាប់',color:'#dc2626',v:function(a){return a.filter(function(r){return r.result!=='pass';}).length;}}],bar:[1,2]});
+ else if(MOD==='gate')SEC.periodTable('secPTab',{per:PER,rows:live(GD),date:function(r){return r.date;},metrics:[
+ {zh:'開單數',en:'Total',km:'សរុប',color:'#2563eb',v:function(a){return a.length;}},
+ {zh:'出廠單',en:'Gate pass',km:'លិខិតចេញ',color:'#1e6f8e',v:function(a){return a.filter(function(r){return r.type==='gp';}).length;}},
+ {zh:'出貨單',en:'Delivery',km:'ដឹកជញ្ជូន',color:'#c8a02e',v:function(a){return a.filter(function(r){return r.type==='dn';}).length;}}],bar:[1,2]});
  else document.getElementById('secPTab').innerHTML='';}}catch(e){console.warn('period table',e);}return r;};})();
 </script>
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
