@@ -26,7 +26,8 @@
       '.sptab tr.pk{cursor:pointer}.sptab tr.pk:active td,.sptab tr.pk:hover td{background:rgba(59,130,246,.07)}.sptab tr.cur td{background:rgba(13,148,136,.1)}.sptab tr.nod td{color:#94a3b8}' +
       '.sptab .bar{display:flex;height:10px;border-radius:4px;overflow:hidden;background:#eef2f6;min-width:50px}.sptab .bar i{display:block;height:100%}.sptab td.bc{width:28%}' +
       '.sptab tfoot td{font-weight:800;border-top:2px solid var(--line,#e2e6f0);background:rgba(13,148,136,.06)}' +
-      '@media(max-width:720px){.sptab td.bc{display:none}.sptab th.bc{display:none}}';
+      '@media(max-width:720px){.sptab td.bc{display:none}.sptab th.bc{display:none}}' +
+      '.sptab .sp-trend{margin:8px 0 14px;padding:8px 0;border-bottom:1px solid var(--line,#e2e6f0)}.sp-trend h5{margin:0 0 6px;font-size:13px}.sp-legend{display:flex;flex-wrap:wrap;gap:8px;font-size:12px;margin-bottom:6px}.sp-trend .sp-trend-row{display:grid;grid-template-columns:minmax(55px,78px) minmax(0,1fr);gap:8px;width:100%;align-items:center;text-align:left;background:transparent;color:inherit;border:0;padding:5px 2px;font:inherit;font-size:12px;cursor:pointer}.sp-series{display:grid;gap:3px;min-width:0}.sp-track{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:5px}.sp-track b{text-align:right;font-variant-numeric:tabular-nums}.sp-filltrack{display:block;background:rgba(127,127,127,.13);border-radius:4px;min-width:0}.sp-trend .bar{height:8px;min-width:0!important}.sp-trend .bar i{flex:none;border-radius:3px}.sp-trend-row:focus-visible{outline:2px solid #2563eb}';
     document.head.appendChild(st);
   }
 
@@ -150,8 +151,17 @@
         ms.map(function (m, i) { var v = gp.vals[i], c = m.colorFn ? m.colorFn(v, gp) : (v ? m.color : ''); return '<td' + (c ? ' style="color:' + c + ';font-weight:800"' : '') + '>' + fmt(v, m) + '</td>'; }).join('') + '<td class="bc">' + (gp.list.length ? bar : '') + '</td></tr>';
     }).join('');
     var foot = '<tfoot><tr><td>Σ ' + esc(L('合計', 'Total', 'សរុប')) + '</td>' + ms.map(function (m, i) { return '<td>' + (tot[i] === '' ? '' : fmt(tot[i], m)) + '</td>'; }).join('') + '<td class="bc"></td></tr></tfoot>';
-    host.innerHTML = '<div class="sptab"><h4><span>📅 ' + esc(title) + '</span><small style="font-weight:600;color:var(--ink2,#64748b)">' + esc(hint) + '</small></h4><div class="tw" style="overflow-x:auto"><table><thead>' + head + '</thead><tbody>' + body + '</tbody>' + foot + '</table></div></div>';
+    var trend = '';
+    if (groups.length && barIx.length && (mode === 'month' || mode === 'year' || mode === 'week')) {
+      var trendGroups = groups.slice(0, mode === 'month' ? 12 : groups.length);
+      var peak = Math.max(1, ...trendGroups.map(function(gp){return Math.max(0,...barIx.map(function(i){return Math.max(0,Number(gp.vals[i])||0)}))}));
+      trend = '<section class="sp-trend"><h5>'+esc(L('期間圖表','Period chart','ក្រាហ្វតាមរយៈពេល'))+(trendGroups.length<groups.length?' · '+esc(L('最近12個有列出的月份','Latest 12 listed months','12 ខែចុងក្រោយ')):'')+'</h5><div class="sp-legend">'+barIx.map(function(i){return '<span style="color:'+ (ms[i].color||'#64748b') +'">● '+esc(L(ms[i].zh,ms[i].en,ms[i].km))+'</span>'}).join('')+'</div>'+trendGroups.map(function(gp,gi){
+        return '<button type="button" class="sp-trend-row" data-trend-gi="'+gi+'"><span>'+esc(gp.label)+'</span><span class="sp-series">'+barIx.map(function(i){var v=Number(gp.vals[i])||0;return '<span class="sp-track"><span class="sp-filltrack"><span class="bar" style="width:'+ (Math.max(0,v)/peak*100) +'%;min-width:0;background:transparent"><i style="width:100%;background:'+(ms[i].color||'#64748b')+'"></i></span></span><b>'+fmt(gp.vals[i],ms[i])+'</b></span>'}).join('')+'</span></button>';
+      }).join('')+'</section>';
+    }
+    host.innerHTML = '<div class="sptab"><h4><span>📅 ' + esc(title) + '</span><small style="font-weight:600;color:var(--ink2,#64748b)">' + esc(hint) + '</small></h4>' + trend + '<div class="tw" style="overflow-x:auto"><table><thead>' + head + '</thead><tbody>' + body + '</tbody>' + foot + '</table></div></div>';
     host.setAttribute('data-keynote', 'off');
+    host.querySelectorAll('[data-trend-gi]').forEach(function(btn){btn.onclick=function(){var gp=groups[+btn.dataset.trendGi];if(!gp)return;if(o.drill===false)return jump(o,gp);openPeriod(o,gp,mode,dateOf,ms)}});
     host.querySelectorAll('tr.pk').forEach(function (tr) {
       tr.onclick = function () {
         var gp = groups[+tr.dataset.gi]; if (!gp) return;
