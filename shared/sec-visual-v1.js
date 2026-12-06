@@ -3,8 +3,8 @@
 'use strict';
 const w=window,d=document,H=d.documentElement;
 if(w.SECVisual||!location.pathname.includes('/ac-gas-sec/')||new URLSearchParams(location.search).get('sv')==='off'||new URLSearchParams(location.search).has('qr'))return;
-const KEY='ac_sec_visual_v1',D={on:true,speed:.25,depth:3,mode:'loop',seconds:10},rm=matchMedia('(prefers-reduced-motion: reduce)');
-function load(){try{let a=JSON.parse(localStorage.getItem(KEY)||'{}');return {on:a.on!==false,speed:[.15,.25,.35,.5,.75,1,1.5,2].includes(a.speed)?a.speed:D.speed,depth:[0,1,2,3].includes(a.depth)?a.depth:D.depth,mode:['loop','ambient','static'].includes(a.mode)?a.mode:D.mode,seconds:[5,10,15,20,30,45,60,120].includes(a.seconds)?a.seconds:D.seconds}}catch(e){return {...D}}}
+const KEY='ac_sec_visual_v1',D={on:false,speed:.25,depth:0,mode:'loop',seconds:10},rm=matchMedia('(prefers-reduced-motion: reduce)');
+function load(){try{let a=JSON.parse(localStorage.getItem(KEY)||'{}');return {on:a.on===true,speed:[.15,.25,.35,.5,.75,1,1.5,2].includes(a.speed)?a.speed:D.speed,depth:[0,1,2,3].includes(a.depth)?a.depth:D.depth,mode:['loop','ambient','static'].includes(a.mode)?a.mode:D.mode,seconds:[5,10,15,20,30,45,60,120].includes(a.seconds)?a.seconds:D.seconds}}catch(e){return {...D}}}
 let p=load(),timer=0,settle=0,queued=0;const lang=()=>w.SEC?.lang?.()||'zh',T=(z,e,k)=>lang()==='en'?e:lang()==='km'?k:z,B=(z,e,k)=>lang()==='en'?e+' / '+z:lang()==='km'?k+' / '+e:z+' / '+e,active=()=>p.on&&!rm.matches&&!d.hidden;
 const CSS=`
 .sv-net{margin:12px 0;padding:12px;border:2px solid #7392b0;border-radius:14px;background:radial-gradient(ellipse at 50% 48%,#29496a,#0d1c30 76%)!important;color:#e8f4ff!important;overflow:hidden}
