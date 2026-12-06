@@ -119,7 +119,7 @@
     if (!host || !o || !o.per) return;
     css();
     var per = o.per, mode = per.mode;
-    if (mode === 'day') { host.innerHTML = ''; return; }
+    if (mode === 'day') { if(host.firstChild)host.replaceChildren(); host.__secPeriodMarkup=null; return; }
     var dateOf = o.date || function (r) { return r.date; }, rows = (o.rows || []).filter(function (r) { return r && !r._deleted && /^\d{4}-\d{2}/.test(String(dateOf(r) || '')); });
     var groups = [], idx = {};
     function add(k, label, sub, pick, cur) { var gp = { k:k, label:label, sub:sub || '', list:[], pick:pick, cur:!!cur }; groups.push(gp); idx[k] = gp; return gp; }
@@ -159,7 +159,8 @@
         return '<button type="button" class="sp-trend-row" data-trend-gi="'+gi+'"><span>'+esc(gp.label)+'</span><span class="sp-series">'+barIx.map(function(i){var v=Number(gp.vals[i])||0;return '<span class="sp-track"><span class="sp-filltrack"><span class="bar" style="width:'+ (Math.max(0,v)/peak*100) +'%;min-width:0;background:transparent"><i style="width:100%;background:'+(ms[i].color||'#64748b')+'"></i></span></span><b>'+fmt(gp.vals[i],ms[i])+'</b></span>'}).join('')+'</span></button>';
       }).join('')+'</section>';
     }
-    host.innerHTML = '<div class="sptab"><h4><span>📅 ' + esc(title) + '</span><small style="font-weight:600;color:var(--ink2,#64748b)">' + esc(hint) + '</small></h4>' + trend + '<div class="tw" style="overflow-x:auto"><table><thead>' + head + '</thead><tbody>' + body + '</tbody>' + foot + '</table></div></div>';
+    var markup = '<div class="sptab"><h4><span>📅 ' + esc(title) + '</span><small style="font-weight:600;color:var(--ink2,#64748b)">' + esc(hint) + '</small></h4>' + trend + '<div class="tw" style="overflow-x:auto"><table><thead>' + head + '</thead><tbody>' + body + '</tbody>' + foot + '</table></div></div>';
+    if(host.__secPeriodMarkup!==markup||!host.querySelector('.sptab')){host.innerHTML=markup;host.__secPeriodMarkup=markup;}
     host.setAttribute('data-keynote', 'off');
     host.querySelectorAll('[data-trend-gi]').forEach(function(btn){btn.onclick=function(){var gp=groups[+btn.dataset.trendGi];if(!gp)return;if(o.drill===false)return jump(o,gp);openPeriod(o,gp,mode,dateOf,ms)}});
     host.querySelectorAll('tr.pk').forEach(function (tr) {
