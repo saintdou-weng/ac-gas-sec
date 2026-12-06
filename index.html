@@ -226,8 +226,8 @@ body::before{
 
 <div id="toastwrap"></div>
 <script src="./shared/sec-core.js?v=20261123b"></script>
-<script src="./shared/vrt-fiber-home.js?v=20261205.13" defer></script>
-<script src="./shared/sec-visual-v1.js?v=20261204.3" defer></script>
+<script src="./shared/vrt-fiber-home.js?v=20261206.23" defer></script>
+<script src="./shared/sec-visual-v1.js?v=20261206.23" defer></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
 <script src="./shared/ac-tg-chart.js?v=20261106d"></script>
 <script src="./shared/sec-import-hub.js?v=20261022a"></script>
@@ -521,7 +521,7 @@ setTimeout(function () { ping(true); }, 600);
 </style><script id="vrt-home-standard-js">
 (function(){'use strict';const C={"root":".wrap","grid":".mod-grid","imp":"#hubBox","status":"#cloudBar,#syncBox,.admin-box","name":"SECURITY"},d=document,root=d.querySelector(C.root);if(!root||d.getElementById('vhs-bar'))return;
 d.body.dataset.vhsPlatform=C.name;const q=s=>s?[...d.querySelectorAll(s)]:[],key='vrt_home_standard_20261205_'+C.name;
-let delay=35;try{let v=localStorage.getItem(key);if(v!==null&&[0,30,35,40,60].includes(+v))delay=+v}catch(e){}
+let delay=0;try{let v=localStorage.getItem(key);if(v!==null&&[0,30,35,40,60].includes(+v))delay=+v}catch(e){}
 const lang=()=>{const l=d.documentElement.lang||'';return l.startsWith('en')?'en':l.startsWith('km')?'km':'zh'},t=(z,e,k)=>lang()==='en'?e:lang()==='km'?k:z;
 const el=(tag,cls,txt)=>{let x=d.createElement(tag);if(cls)x.className=cls;if(txt)x.textContent=txt;return x};
 const grids=q(C.grid),titles=q(C.titles),imports=q(C.imp),status=q(C.status);if(!grids.length)return;
@@ -543,8 +543,8 @@ if(legacy){const ft=[...legacy.children].find(x=>x.classList.contains('gtitle')&
 if(C.name==='AUDIT'){let last=grids[grids.length-1];for(const x of status){if(x.parentElement===last.parentElement){last.after(x);last=x}}}
 if(C.name==='GA EXP'){const k=d.querySelector('.kpi-row');if(k?.previousElementSibling?.classList.contains('sect'))status.unshift(k.previousElementSibling)}
 const mkHead=(txt,before)=>{const h=el('div','vhs-head');h.dataset.fx='off';h.dataset.vt='off';h.append(el('span','',txt));const b=el('button','','');b.type='button';h.append(b);before.before(h);return {h,b}};
-const sections=[];function add(name,items,before,defaultOpen=true){items=[...new Set(items)].filter(Boolean);if(!items.length||!before)return;const {h,b}=mkHead(name,before);let s={items,h,b,open:defaultOpen};sections.push(s);b.onclick=()=>set(s,!s.open);set(s,defaultOpen);return s}
-function set(s,open){s.open=open;for(const x of s.items){x.classList.toggle('vhs-hidden',!open);x.inert=!open}s.b.textContent=open?t('▲ 收起','▲ Collapse','▲ បិទ'):t('▼ 展開','▼ Expand','▼ បើក');s.b.setAttribute('aria-expanded',String(open))}
+const sections=[];function add(name,items,before,defaultOpen=true){items=[...new Set(items)].filter(Boolean);if(!items.length||!before)return;const {h,b}=mkHead(name,before);let s={items,h,b,open:defaultOpen,storageKey:key+'_section_'+sections.length};sections.push(s);let saved=null;try{saved=localStorage.getItem(s.storageKey)}catch(_){}b.onclick=()=>set(s,!s.open,true);set(s,saved===null?defaultOpen:saved==='1');return s}
+function set(s,open,persist){s.open=open;if(persist)try{localStorage.setItem(s.storageKey,open?'1':'0')}catch(_){}for(const x of s.items){x.classList.toggle('vhs-hidden',!open);x.inert=!open}s.b.textContent=open?t('▲ 收起','▲ Collapse','▲ បិទ'):t('▼ 展開','▼ Expand','▼ បើក');s.b.setAttribute('aria-expanded',String(open))}
 if(C.newGraph){
 const net=el('section','vhs-newnet');net.dataset.fx='off';net.dataset.vt='off';const svg=d.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 600 560');svg.setAttribute('aria-label',C.name+' navigation');net.append(svg);
 function draw(){svg.replaceChildren();const ns=svg.namespaceURI,m=(tag,attrs,parent=svg)=>{const v=d.createElementNS(ns,tag);for(const [k,val] of Object.entries(attrs))v.setAttribute(k,val);parent.append(v);return v};const links=q(C.links),cx=300,cy=275;links.forEach((a,i)=>{const ang=-Math.PI/2+i*2*Math.PI/links.length,r=links.length>12?205:188,x=cx+r*Math.cos(ang),y=cy+r*Math.sin(ang),color=['#8dd9ff','#a5e8bd','#ffcf94','#d3a7ff','#f2b4da'][i%5];for(let j=0;j<6;j++){const off=(j-2.5)*4,path='M'+cx+' '+cy+' Q'+(cx+(x-cx)*.48+off*Math.sin(ang))+' '+(cy+(y-cy)*.48-off*Math.cos(ang))+' '+x+' '+y;m('path',{d:path,stroke:color,'stroke-width':.65,fill:'none',opacity:.65});if(j===2)m('path',{d:path,class:'vhs-silk',style:'animation-delay:-'+i%8+'s'})}const link=m('a',{href:a.getAttribute('href'),tabindex:0,'aria-label':a.querySelector(C.label)?.textContent||a.textContent});if(a.target)link.setAttribute('target',a.target);m('circle',{cx:x,cy:y,r:25,fill:'#253e5c',stroke:color,'stroke-width':2},link);const icon=m('text',{x,y:y+6,'text-anchor':'middle','font-size':19},link);icon.textContent=a.querySelector(C.icon)?.textContent||'◆';const text=m('text',{x,y:y+42,'text-anchor':'middle'},link);text.textContent=Array.from((a.querySelector(C.label)?.textContent||'').trim()).slice(0,12).join('');const title=m('title',{},link);title.textContent=a.textContent.trim()});m('circle',{cx,cy,r:38,fill:'#152b48',stroke:'#b9edff','stroke-width':2});const title=m('text',{x:cx,y:cy+5,fill:'#fff','text-anchor':'middle','font-weight':700,'font-size':17});title.textContent=C.name}
@@ -556,11 +556,11 @@ if(imports.length)add(t('智慧匯入','Smart import','នាំចូលឆ្�
 if(status.length){let local=status.filter(x=>x.isConnected);let start=local.reduce((a,b)=>a.compareDocumentPosition(b)&2?b:a);add(t('同步更新・狀態・設定','Sync · status · settings','សមកាលកម្ម និងការកំណត់'),local,start)}
 const sel=el('select');sel.setAttribute('aria-label','Auto collapse');[0,30,35,40,60].forEach(v=>{let o=el('option','',v?v+t('秒收起','s collapse','s'):t('永遠顯示','Always visible','បង្ហាញជានិច្ច'));o.value=v;sel.append(o)});sel.value=delay;
 const fbox=()=>d.querySelector('.vfh'),fs=()=>fbox()?.querySelector('.vfh-curtain-select'),fb=()=>fbox()?.querySelector('button[aria-controls="vfh-curtain-body"]');function fiber(open){let b=fb();if(b&&b.getAttribute('aria-expanded')!==String(open))b.click()}function syncDelay(){const x=fs();if(x&&x.value!==String(delay)){x.value=String(delay);x.dispatchEvent(new Event('change',{bubbles:true}))}}
-const open=el('button','',t('全部展開','Expand all','បើកទាំងអស់')),close=el('button','',t('全部收起','Collapse all','បិទទាំងអស់'));open.type=close.type='button';open.onclick=()=>{sections.forEach(s=>set(s,true));fiber(true);arm()};close.onclick=()=>{sections.forEach(s=>set(s,false));fiber(false);clearTimeout(timer)};
-let timer=0;function arm(){clearTimeout(timer);if(!delay||d.hidden||d.documentElement.dataset.vrtMenuFull==='1')return;timer=setTimeout(()=>{if(d.documentElement.dataset.vrtMenuFull==='1'||d.querySelector('dialog[open]')||d.activeElement?.matches('input,textarea,select')||d.querySelector('.si-hero.drag')){arm();return}sections.forEach(s=>set(s,false));fiber(false)},delay*1000)}
-sel.onchange=()=>{delay=+sel.value;try{localStorage.setItem(key,String(delay))}catch(e){}syncDelay();if(!delay){sections.forEach(s=>set(s,true));fiber(true)}arm()};bar.append(open,close,sel);
+const open=el('button','',t('全部展開','Expand all','បើកទាំងអស់')),close=el('button','',t('全部收起','Collapse all','បិទទាំងអស់'));open.type=close.type='button';open.onclick=()=>{sections.forEach(s=>set(s,true,true));fiber(true);arm()};close.onclick=()=>{sections.forEach(s=>set(s,false,true));fiber(false);clearTimeout(timer)};
+let timer=0;function arm(){clearTimeout(timer);if(!delay||d.hidden||d.documentElement.dataset.vrtMenuFull==='1')return;timer=setTimeout(()=>{if(d.documentElement.dataset.vrtMenuFull==='1'||d.querySelector('dialog[open]')||d.activeElement?.matches('input,textarea,select')||d.querySelector('.si-hero.drag')){arm();return}sections.forEach(s=>set(s,false))},delay*1000)}
+sel.onchange=()=>{delay=+sel.value;try{localStorage.setItem(key,String(delay))}catch(e){}syncDelay();arm()};bar.append(open,close,sel);
 for(const evt of ['pointerdown','keydown','scroll','touchstart','wheel'])d.addEventListener(evt,arm,{capture:true,passive:true});d.addEventListener('visibilitychange',arm);
-function orderFiber(){const f=fbox();if(!f)return;const head=sections.find(s=>s.items.includes(grids[0])||s.items.includes(d.getElementById('hub8')?.parentElement))?.h;if(head&&f.parentElement===head.parentElement&&f.nextElementSibling!==head)head.before(f);syncDelay()}
+function orderFiber(){const f=fbox();if(!f)return;const head=sections.find(s=>s.items.includes(grids[0])||s.items.includes(d.getElementById('hub8')?.parentElement))?.h;if(head&&f.parentElement===head.parentElement&&f.nextElementSibling!==head)head.before(f)}
 orderFiber();let mo=new MutationObserver(()=>{orderFiber()});mo.observe(root,{childList:true,subtree:false});setTimeout(orderFiber,900);setTimeout(orderFiber,2500);arm();
 })();
 </script>
