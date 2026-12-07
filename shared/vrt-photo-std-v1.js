@@ -38,16 +38,16 @@
   }
   function setMain(it, src, o) {
     o = o || {}; norm(it); var max = o.max || 4, hi = it.photoHist.indexOf(src), pi = it.photos.indexOf(src);
-    if (pi === 0) return false;
+    if (pi === 0) return false; var formerMain=it.photos[0];
     if (hi >= 0) { it.photoHist.splice(hi, 1); var old = it.photos.shift(); if (old) it.photoHist.unshift(old); it.photos.unshift(src); }
     else if (pi > 0) { it.photos.splice(pi, 1); it.photos.unshift(src); }
     else return false;
-    overflow(it, max); return true;
+    if(it.photoRoles){it.photoRoles[key(src)]='standard';if(formerMain&&formerMain!==src&&it.photoHist.indexOf(formerMain)>=0)it.photoRoles[key(formerMain)]='history';}overflow(it, max); return true;
   }
   function remove(it, src) {
     norm(it); var pi = it.photos.indexOf(src), hi = it.photoHist.indexOf(src);
     if (pi >= 0) it.photos.splice(pi, 1); else if (hi >= 0) it.photoHist.splice(hi, 1); else return false;
-    delete it.photoStage[key(src)]; return true;
+    delete it.photoStage[key(src)]; if(it.photoRoles)delete it.photoRoles[key(src)];if(it.photoNotes)delete it.photoNotes[key(src)];return true;
   }
   /* 自動判斷是不是圖稿：白底多、顏色少 */
   function detect(src) {
@@ -119,9 +119,9 @@
     var tx = function (st) { var t = STAGE_TX[st] || STAGE_TX.photo; return L(t[0], t[1], t[2]); };
     var bg = document.createElement('div'); bg.className = 'vps-bg'; document.body.appendChild(bg);
     function card(src, where, i) {
-      var isMain = where === 'p' && i === 0;
+      var isMain = where === 'p' && i === 0;var role=(it.photoRoles||{})[key(src)],note=(it.photoNotes||{})[key(src)];
       return '<div class="vps-c' + (isMain ? ' main' : '') + '"><img src="' + esc(src) + '" data-z="1" alt="" loading="lazy">' +
-        '<div class="vps-t">' + (isMain ? '<b>⭐ ' + esc(L('主照片', 'Main photo', 'រូបមេ')) + '</b>' : '') + '<button class="tag" data-st="' + where + i + '" title="' + esc(L('點一下換類別', 'Tap to change type', 'ចុចដើម្បីប្ដូរ')) + '">' + esc(tx(stageOf(it, src))) + ' ⇄</button></div>' +
+        '<div class="vps-t">' + (isMain ? '<b>⭐ ' + esc(L('主照片', 'Main photo', 'រូបមេ')) + '</b>' : '') + '<button class="tag" data-st="' + where + i + '" title="' + esc(L('點一下換類別', 'Tap to change type', 'ចុចដើម្បីប្ដូរ')) + '">' + esc(tx(stageOf(it, src))) + ' ⇄</button></div>' + (role==='anomaly'?'<div style="font-weight:700;color:#b91c1c">⚠ '+esc(L('異常照','Issue evidence','រូបបញ្ហា'))+'</div>':role==='history'?'<div>'+esc(L('歷史照','History','រូបប្រវត្តិ'))+'</div>':'')+(note?'<div style="overflow-wrap:anywhere">'+esc(note)+'</div>':'')+
         '<div class="vps-a">' + (isMain ? '' : '<button data-main="' + where + i + '">⭐ ' + esc(L('設為主照片', 'Set as main', 'ដាក់ជារូបមេ')) + '</button>') +
         '<button class="del" data-del="' + where + i + '" title="' + esc(L('刪除這一張', 'Delete this photo', 'លុបរូបនេះ')) + '">🗑</button></div></div>';
     }
