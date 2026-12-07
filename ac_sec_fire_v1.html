@@ -2289,5 +2289,6 @@ function firePhotoChart(){SEC.PhotoChart.open({L:L,title:L('消防設備照片�
   apply:function(e,d,x){x=x||{};var ok=window.VRTPhotoStd?VRTPhotoStd.add(e,d,{max:4,stage:x.stage,old:x.old}):(function(){var ph=Array.isArray(e.photos)?e.photos:[];if(ph[0]===d)return false;e.photos=[d].concat(ph.filter(function(p){return p!==d;})).slice(0,4);return true;})();if(!ok)return false;e.updatedAt=new Date().toISOString();if(SEC.clearDeleted)SEC.clearDeleted(TOOL,e);return true;},
   done:async function(n){if(!n)return;ensureFireSyncKeys();await save();renderAll();SEC.scheduleAutoCloudSync(TOOL,'fire-photo-chart',n+' photos');}});}
 </script>
+<script src="./shared/sec-smart-equipment-photo.js?v=20261207.1"></script>
 </body>
 </html>
