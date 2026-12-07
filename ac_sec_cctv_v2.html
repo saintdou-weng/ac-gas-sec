@@ -1878,6 +1878,6 @@ function cctvPhotoChart(){SEC.PhotoChart.open({L:t,title:t('CCTV 照片表匯入
   apply:function(c,d,x){x=x||{};var ok=window.VRTPhotoStd?VRTPhotoStd.add(c,d,{max:4,stage:x.stage,old:x.old}):(function(){var ph=Array.isArray(c.photos)?c.photos:[];if(ph[0]===d)return false;c.photos=[d].concat(ph.filter(function(p){return p!==d;})).slice(0,4);return true;})();if(!ok)return false;c.updatedAt=new Date().toISOString();if(SEC.clearDeleted)SEC.clearDeleted(TOOL,c);return true;},
   done:async function(n){if(!n)return;ensureCctvSyncKeys();await save();renderAll();SEC.scheduleAutoCloudSync(TOOL,'cctv-photo-chart',n+' photos');}});}
 </script>
-<script src="./shared/sec-smart-equipment-photo.js?v=20261207.1"></script>
+<script src="./shared/sec-smart-equipment-photo.js?v=20261207.2"></script>
 </body>
 </html>
