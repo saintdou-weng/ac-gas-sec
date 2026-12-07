@@ -186,8 +186,8 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
         <span class="sp">
           <input id="qLate" data-zh="搜尋姓名/工號…" data-en="Search name/ID…" data-km="ស្វែងរកឈ្មោះ/អត្តលេខ…" placeholder="搜尋姓名/工號…" style="width:160px" oninput="renderLate()">
           <button class="btn sm" onclick="openAdd('late')">➕ <span data-t="add">新增</span></button>
-          <button class="btn sm gh" onclick="commuteOcrStart('late')">📷 <span data-zh="表單辨識" data-en="Scan form" data-km="ស្កេនទម្រង់">表單辨識</span></button>
-          <button class="btn sm gh" onclick="impLate()">📥 Excel</button>
+          <button class="btn sm gh" onclick="scanLate(true)">📷 <span data-zh="直拍辨識" data-en="Scan with camera" data-km="ថតស្កេន">直拍辨識</span></button>
+          <button class="btn sm gh" onclick="scanLate(false)">📥 <span data-zh="照片／PDF／Excel" data-en="Photo / PDF / Excel" data-km="រូបថត / PDF / Excel">照片／PDF／Excel</span></button>
         </span></h3>
       <div class="tw"><table><thead><tr>
         <th data-zh="日期" data-en="Date" data-km="កាលបរិច្ឆេទ">日期</th>
@@ -279,6 +279,7 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 <div class="mf"><button class="btn gray" onclick="SEC.closeModal('mDrivers')" data-t="cancel">取消</button>
 <button class="btn" id="btnSaveDrivers" onclick="saveDriverManager()" data-t="save">儲存</button></div></div></div>
 <div id="toastwrap"></div>
+<script src="../ac-ga-exp/shared/vrt-log-scan.js?v=20261207.1" defer></script>
 <script src="./shared/shuttle-history.js?v=20261126b"></script>
 <script src="./shared/sec-core.js?v=20261123b"></script>
 <script src="./shared/sec-visual-v1.js?v=20261207.0432" defer></script>
@@ -898,7 +899,7 @@ function renderLate() {
   tb.innerHTML = list.length ? list.slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); })
     .slice(0, 400).map(function (r) {
       return '<tr><td>' + SEC.esc(r.date) + '</td><td><code>' + SEC.esc(r.empId || '') + '</code></td>' +
-        '<td>' + SEC.esc(r.name || '') + '</td><td>' + SEC.esc(r.dept || '') + '</td>' +
+        '<td>' + SEC.esc(r.name||'')+(r.empId?' <a aria-label="PSJHR" href="https://saintdou-weng.github.io/psjhr/#empno-'+encodeURIComponent(r.empId)+'" target="_blank" rel="noopener">↗</a>':'') + '</td><td>' + SEC.esc(r.dept || '') + '</td>' +
         '<td>' + SEC.esc(r.checkIn || '') + '</td><td>' + SEC.esc(r.checkOut || '') + '</td>' +
         '<td>' + SEC.esc(r.gate || '') + '</td><td>' + SEC.esc(r.note || '') + '</td>' +
         '<td>' + (ocrPhotoCount(r) ? '📷 ' + ocrPhotoCount(r) : '—') + '</td>' + rowActions('late', r) + '</tr>';
@@ -1447,7 +1448,7 @@ function impLate() {
       res.rows.forEach(function (o) {
         var d = SEC.parseD(o.date);
         var name = SEC.str(o.name);
-        if (!d || !name) return;
+        if (!d || !(name||SEC.str(o.empId))) return;
         var row={ id: 'X' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
           date: SEC.ymd(d), empId: SEC.str(o.empId), name: name, dept: SEC.str(o.dept),
           checkIn: fmtTime(o.checkIn), checkOut: fmtTime(o.checkOut),
@@ -1954,6 +1955,55 @@ var COMMUTE_OCR_LABELS={
   category:['派遣分類','Category','ប្រភេទ'],approver:['核可人','Approver','អ្នកអនុម័ត'],total:['合計','Total','សរុប'],
   gateOut:['出閘保安','Out gate security','សន្តិសុខចេញ'],gateIn:['入閘保安','In gate security','សន្តិសុខចូល']
 };
+function scanLate(capture){
+  const S=window.VRTLogScan,H=S.common;
+  const F=(key,label,alias,type='text')=>({key,label,alias,type});
+  function normalize(row){
+    return {...row,date:S.date(row.date),checkIn:S.time(row.checkIn),checkOut:S.time(row.checkOut)};
+  }
+  const identity=r=>commuteOcrStableKey('late',r);
+  return S.open({
+    L,title:L('遲到登記','Come late register','បញ្ជីមកយឺត'),identities:['empId','name'],detailKeys:['checkIn','checkOut'],carry:['date','gate'],dateOptional:true,
+    fields:[
+      F('date',L('日期','Date','កាលបរិច្ឆេទ'),H.date,'date'),
+      F('empId',L('工號','Employee ID','អត្តលេខ'),H.emp),
+      F('name',L('姓名','Name','ឈ្មោះ'),H.name),F('dept',L('部門','Dept','ផ្នែក'),H.dept),
+      F('checkIn',L('到廠時間','Check in','ម៉ោងចូល'),[...H.tin,...H.time,'入廠','進廠','Time come late','Late Time','IN'],'time'),
+      F('checkOut',L('離廠時間','Check out','ម៉ោងចេញ'),[...H.tout,'出廠','OUT'],'time'),
+      F('gate',L('門衛','Gatekeeper','សន្តិសុខ'),['Gatekeeper','Guard','Guard name','Gate','門衛','保安','សន្តិសុខ']),
+      F('note',L('理由／備註','Reason / Notes','មូលហេតុ / កំណត់ចំណាំ'),[...H.note,...H.reason])
+    ],
+    prepare:row=>[normalize(row)],blank:()=>({date:SEC.ymd(),gate:lastGate()}),normalize,
+    valid:r=>!!(r.date&&r.checkIn&&(r.empId||r.name)),
+    invalid:L('請填日期、到廠時間和工號或姓名。','Enter the date, arrival time and staff ID or name.','បំពេញកាលបរិច្ឆេទ ម៉ោងចូល និងឈ្មោះ ឬលេខបុគ្គលិក។'),
+    commit:async(batch,file)=>{
+      const docs=new Map(),stamp=new Date().toISOString(),employees=await S.staff();
+      const rows=batch.map(({row,page})=>{
+        const emp=employees.get(S.staffId(row.empId));
+        if(emp){row.name=row.name||emp.name;row.dept=row.dept||emp.dept;}
+        if(page.image){const id='LS-'+S.hash(page.image);docs.set(id,{_k:'ocrScan',id,date:row.date,formType:'late',image:page.image,createdAt:stamp,updatedAt:stamp,provider:'browser'});row.scanId=id;}
+        return {...row,_k:'late',src:file,updatedAt:stamp};
+      });
+      const added=S.plan(rows,LATE,identity,'LT-');
+      if(added.length){
+        const use=new Set(added.map(r=>r.scanId).filter(Boolean)),oldIds=new Set(OCR_SCANS.map(s=>s.id));
+        const photos=[...use].filter(id=>!oldIds.has(id)).map(id=>docs.get(id));
+        const nextScans=OCR_SCANS.concat(photos),nextLate=LATE.concat(added);
+        const error=L('本機儲存失敗','Local save failed','រក្សាទុកមិនបាន');
+        if(photos.length&&await SEC.dbPut(LSOCR,nextScans)===false)throw Error(error);
+        if(await SEC.dbPut(LSL,nextLate)===false){
+          if(photos.length)await SEC.dbPut(LSOCR,OCR_SCANS);
+          throw Error(error);
+        }
+        OCR_SCANS=nextScans;LATE=nextLate;
+        const date=added.map(r=>r.date).sort().at(-1);PER.at=SEC.parseD(date);
+        renderAll();
+        for(const d of new Set(added.map(r=>r.date)))SEC.scheduleAutoCloudSync(TOOL,'reviewed-late-scan',d);
+      }
+      SEC.toast(L('已新增 ','Added ','បានបន្ថែម ')+added.length+' · '+L('相同略過 ','Duplicates skipped ','ស្ទួន ')+(rows.length-added.length),'ok');
+    }
+  },capture);
+}
 function commuteOcrText(zh,en,km){return L(zh,en,km);}
 function commuteOcrLabel(k){var x=COMMUTE_OCR_LABELS[k]||FIELD_LABELS[k];return x?(SEC.lang()==='en'?x[1]:SEC.lang()==='km'?(x[2]||x[1]):x[0]):k;}
 function commuteOcrArray(kind){return kind==='car'?CAR:kind==='bike'?BIKE:kind==='shuttle'?SHUTTLE:kind==='gate'?GATE:LATE;}
@@ -1961,8 +2011,11 @@ function commuteOcrNorm(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9\
 function commuteOcrStableKey(kind,r){
   var d=String(r&&r.date||'');if(!d)return '';
   if(kind==='car'){var cp=commuteOcrNorm(r.plate),cd=commuteOcrNorm(r.driver);if(!cp&&!cd)return '';return [kind,d,cp,cd,String(r.outTime||'')].join('|');}
-  if(kind==='gate'){var gp=commuteOcrNorm(r.plate),gd=commuteOcrNorm(r.driver||r.passenger);if(!gp&&!gd)return '';return [kind,d,gp,gd,String(r.outTime||'')].join('|');}
-  if(kind==='late'){/* 同一人同一天視為同一筆；重新匯入可補回 TIME IN，而不是因時間從空白變有值就新增重複。 */var lid=commuteOcrNorm(r.empId),lname=commuteOcrNorm(r.name),who=lid&&lname?(lid+'@'+lname):(lid||lname);if(!who)return '';return [kind,d,who].join('|');}
+  if(kind==='gate'){var gp=commuteOcrNorm(r.plate),gd=commuteOcrNorm(r.driver||r.passenger);if(!gp&&!gd)return '';return [kind,d,gp,gd,String(r.outTime||''),String(r.inTime||'')].join('|');}
+  if(kind==='late'){
+    const id=commuteOcrNorm(r.empId).replace(/^0+(?=\d)/,''),name=commuteOcrNorm(r.name),when=String(r.checkIn||r.checkOut||'');
+    return id||name?JSON.stringify([kind,d,id||name,when]):'';
+  }
   if(kind==='shuttle'&&r.monthly)return 'shuttle|M|'+d.slice(0,7);
   if(kind==='shuttle'){var sd=commuteOcrNorm(r.driver||r.plate);return 'shuttle|'+d+'|'+sd;}
   return kind+'|'+d;
@@ -1984,12 +2037,13 @@ function commuteEnsureOcrModal(){
 function commuteInjectOcrLauncher(kind){
   if(kind==='shuttle')return;
   var host=document.getElementById('mBody');if(!host||host.querySelector('.ocr-launch'))return;
-  host.insertAdjacentHTML('afterbegin','<div class="ocr-launch"><div><b>📷 '+commuteOcrText('用表單照片直接更新資料','Read a paper form into records','អានទម្រង់ក្រដាសទៅជាទិន្នន័យ')+'</b><p>'+commuteOcrText('拍照或選圖後先預覽；紅色欄位必須人工確認。','Preview first; red fields require manual confirmation.','ពិនិត្យជាមុន; វាលក្រហមត្រូវបញ្ជាក់។')+'</p></div><button type="button" class="btn" onclick="commuteOcrStart(\''+kind+'\')">📷 '+commuteOcrText('表單辨識','Scan form','ស្កេនទម្រង់')+'</button></div>');
+  host.insertAdjacentHTML('afterbegin','<div class="ocr-launch"><div><b>📷 '+commuteOcrText('用表單照片直接更新資料','Read a paper form into records','អានទម្រង់ក្រដាសទៅជាទិន្នន័យ')+'</b><p>'+commuteOcrText('拍照或選圖後先預覽；紅色欄位必須人工確認。','Preview first; red fields require manual confirmation.','ពិនិត្យជាមុន; វាលក្រហមត្រូវបញ្ជាក់។')+'</p></div><button type="button" class="btn" onclick="'+(kind==='late'?'scanLate(true)':"commuteOcrStart('"+kind+"')")+'">📷 '+commuteOcrText('表單辨識','Scan form','ស្កេនទម្រង់')+'</button></div>');
 }
 async function commuteOcrRecognize(kind,image){
   return await SEC.gasPost({action:'ocrForm',formType:kind,image:image,lang:SEC.lang(),clientVersion:'20260820c'});
 }
 function commuteOcrStart(kind){
+  if(kind==='late')return scanLate(true);
   COMMUTE_OCR_KIND=kind;
   SEC.pickPhoto(function(data){
     COMMUTE_OCR_IMAGE=data;COMMUTE_OCR_RESULT=null;commuteEnsureOcrModal();

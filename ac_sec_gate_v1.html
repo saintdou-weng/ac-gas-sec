@@ -29,6 +29,7 @@
 <div class="gw" id="gRoot"><p>⏳</p></div>
 <div id="toastwrap"></div>
 <script src="./shared/sec-core.js?v=20261123b"></script>
+<script src="../ac-ga-exp/shared/vrt-log-scan.js?v=20261207.1" defer></script>
 <script src="./shared/sec-visual-v1.js?v=20261207.0432" defer></script>
 <script>
 /* 進出登記 v1.0（2026-12-02，Paul：大門人員／車輛、A／B 廠倉庫人員、叉車進出放一起；照片、Excel、線上都能登記；日週月年；列表至少 3 層連動）
@@ -45,20 +46,21 @@ var KINDS = [
   ['fk', '🚜', '叉車', 'Forklift', 'whA']
 ];
 var PLACES = [['gate', '大門', 'Main gate'], ['whA', 'A 廠倉庫', 'Warehouse A'], ['whB', 'B 廠倉庫', 'Warehouse B']];
+var gatePlace='',gateDir='',gateSearch='',gateLimit=100;
 var R = [], PER = new SEC.Period('day'), SEL = { kind: '', key: '' }, SHOW_LIST = false, HR = null;
 var kindOf = function (k) { return KINDS.find(function (x) { return x[0] === k; }) || KINDS[0]; };
 var placeName = function (p) { var x = PLACES.find(function (y) { return y[0] === p; }); return x ? L(x[1], x[2]) : (p || ''); };
-var live = function () { return R.filter(function (r) { return r && !r._del; }); };
+var live = function () { return R.filter(function (r) { return r && !r._del && !r._deleted && r._type!=='scan'; }); };
 function nowHM() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
-function who(r) { return r.kind === 'vehicle' || r.kind === 'fk' ? (r.plate || r.name || '—') : (r.name || r.emp || '—'); }
-function whoKey(r) { return r.kind + '|' + (r.kind === 'vehicle' || r.kind === 'fk' ? String(r.plate || r.name || '').toUpperCase() : String(r.emp || r.name || '').toUpperCase()); }
+function who(r) { return r.kind === 'vehicle' || r.kind === 'fk' ? (r.plate || r.name || '—') : (r.name || r.emp || r.pass || '—'); }
+function whoKey(r) { return r.kind + '|' + (r.kind === 'vehicle' || r.kind === 'fk' ? String(r.plate || r.name || '').toUpperCase() : String(r.emp || r.pass || r.name || '').toUpperCase()); }
 
 /* PSJHR 員工（同網域）：工號 → 姓名、部門 */
 function loadHR() {
   if (HR) return Promise.resolve(HR);
   return new Promise(function (res) {
     if (window.VRTPeople) return res(window.VRTPeople.loadHR().then(function (h) { HR = h; return h; }).catch(function () { return null; }));
-    var s = document.createElement('script'); s.src = '../vrt-prod/vrt-people-v1.js?v=2.1.4';
+    var s = document.createElement('script'); s.src = '../vrt-prod/vrt-people-v1.js?v=2.1.6';
     s.onload = function () { window.VRTPeople.loadHR().then(function (h) { HR = h; res(h); }).catch(function () { res(null); }); };
     s.onerror = function () { res(null); }; document.head.appendChild(s);
   });
@@ -67,7 +69,7 @@ function hrFind(emp) { if (!HR || !emp) return null; var k = String(emp).replace
 function fillFromHR(r) { var p = hrFind(r.emp); if (p) { if (!r.name) r.name = p.name || p.en || ''; if (!r.dept) r.dept = p.grp || p.dept || ''; } return r; }
 
 function save(reason) {
-  return SEC.dbPut(TOOL, R).then(function () { SEC.scheduleAutoCloudSync(TOOL, reason || 'edit'); });
+  return SEC.dbPut(TOOL,R).then(ok=>{if(ok===false)throw Error(L('本機儲存失敗','Local save failed'));SEC.scheduleAutoCloudSync(TOOL,reason||'edit');});
 }
 function upload() {
   var L0 = live();
@@ -84,13 +86,19 @@ function download(opts) {
 
 /* ── 畫面：第 1 層＝各種類卡；第 2 層＝這個種類的人／車（次數）；第 3 層＝那個人／車的每一筆 ── */
 function inPer(r) { var g = PER.range(); return r.date >= g.from && r.date <= g.to; }
+function gateScope(r){
+  return inPer(r)&&(!gatePlace||r.place===gatePlace)&&(!gateDir||r.dir===gateDir)&&
+    (!gateSearch||[r.emp,r.name,r.plate,r.pass,r.dept,r.reason,r.note].join(' ').toLowerCase().includes(gateSearch.toLowerCase()));
+}
 function render() {
   var root = document.getElementById('gRoot'); if (!root) return;
-  var all = live(), P = all.filter(inPer);
-  var h = '<div class="g-note">🚪 ' + E(L('大門人員、車輛進出，A／B 廠倉庫人員與叉車進出都在這裡登記。只要填：日期、時間、種類、進／出、工號（或姓名、車牌）。工號會自動帶出姓名和部門。可以線上登記、匯入 Excel，或拍登記表照片附上。', 'Gate people/vehicles and warehouse A/B staff/forklifts in one log. Date, time, type, in/out and ID (or name/plate). Online, Excel or photo.')) + '</div>' +
+  var all = live(), P = all.filter(gateScope);
+  var h = '<div class="g-note">🚪 ' + E(L('大門人員、車輛進出，A／B 廠倉庫人員與叉車進出都在這裡登記。只要填：日期、時間、種類、進／出、工號（或姓名、車牌）。工號會自動帶出姓名和部門。可以線上登記、匯入 Excel，或拍照讀取整張登記表。', 'Gate people/vehicles and warehouse A/B staff/forklifts in one log. Date, time, type, in/out and ID (or name/plate). Online, Excel or photo.')) + '</div>' +
     '<div class="g-lk"><a href="ac_sec_container_v2.html">🚛 ' + E(L('貨櫃車進出（出廠單）', 'Container trucks')) + '</a><a href="ac_sec_passes_v1.html">🪪 ' + E(L('訪客證・叉車使用時數', 'Visitor passes · forklift hours')) + '</a><a href="ac_sec_attendance_v2.html">👮 ' + E(L('保安出勤', 'Guard attendance')) + '</a></div>' +
-    '<div class="g-bar"><button class="btn" id="gAdd">＋ ' + E(L('線上登記', 'Add entry')) + '</button><button class="btn gh" id="gXls">📊 ' + E(L('匯入 Excel', 'Import Excel')) + '</button><button class="btn gh" id="gPh">📷 ' + E(L('拍登記表', 'Photo of log sheet')) + '</button><button class="btn gh" id="gExp">⬇ Excel</button></div>' +
-    SEC.periodNavHtml('gPer');
+    '<div class="g-bar"><button class="btn" id="gAdd">＋ ' + E(L('線上登記', 'Add entry')) + '</button><button class="btn gh" id="gPh">📷 ' + E(L('直拍辨識', 'Scan with camera')) + '</button><button class="btn gh" id="gXls">📥 ' + E(L('選照片／PDF／Excel', 'Select photo / PDF / Excel')) + '</button><button class="btn gh" id="gExp">⬇ Excel</button></div>' +
+    SEC.periodNavHtml('gPer')+'<div class="g-bar"><label>'+E(L('地點','Place'))+' <select id="gPlace"><option value="">'+E(L('全部','All'))+'</option>'+PLACES.map(p=>'<option value="'+E(p[0])+'" '+(p[0]===gatePlace?'selected':'')+'>'+E(L(p[1],p[2]))+'</option>').join('')+'</select></label>'+
+    '<label>'+E(L('方向','Direction'))+' <select id="gDir"><option value="">'+E(L('全部','All'))+'</option><option value="in" '+(gateDir==='in'?'selected':'')+'>'+E(L('進','In'))+'</option><option value="out" '+(gateDir==='out'?'selected':'')+'>'+E(L('出','Out'))+'</option></select></label>'+
+    '<input id="gSearch" type="search" value="'+E(gateSearch)+'" placeholder="'+E(L('工號／姓名／車牌／證號','ID / name / plate / pass'))+'"></div>';
   h += '<div class="g-k">' + KINDS.map(function (k) {
     var a = P.filter(function (r) { return r.kind === k[0]; }), i = a.filter(function (r) { return r.dir === 'in'; }).length, o = a.length - i, n = new Set(a.map(whoKey)).size;
     return '<button type="button" class="g-c' + (SEL.kind === k[0] ? ' on' : '') + '" data-k="' + k[0] + '"><b>' + k[1] + ' ' + E(L(k[2], k[3])) + '</b><strong>' + a.length + '</strong><small>' + E(L('進', 'in')) + ' ' + i + ' · ' + E(L('出', 'out')) + ' ' + o + ' · ' + n + E(L(' 個人／車', ' people/vehicles')) + '</small></button>';
@@ -106,37 +114,44 @@ function render() {
     var G = {}; K.forEach(function (r) { var k = whoKey(r); (G[k] = G[k] || []).push(r); });
     h += '<h3>' + kindOf(SEL.kind)[1] + ' ' + E(L(kindOf(SEL.kind)[2], kindOf(SEL.kind)[3])) + ' · ' + E(L('點一個人／一台車看每一筆', 'tap one to see each entry')) + '</h3><div class="g-k">' + Object.keys(G).map(function (k) { var a = G[k], r0 = a[0]; return '<button type="button" class="g-c' + (SEL.key === k ? ' on' : '') + '" data-who="' + E(k) + '"><b>' + E(who(r0)) + '</b><small>' + E([r0.emp, r0.dept].filter(Boolean).join(' · ')) + '</small><strong>' + a.length + '</strong><small>' + E(L('最後', 'last')) + ' ' + E(a.map(function (r) { return r.date + ' ' + (r.time || ''); }).sort().pop()) + '</small></button>'; }).join('') + '</div>';
   }
-  var rows = SEL.key ? all.filter(function (r) { return whoKey(r) === SEL.key; }) : K;
+  var rows = SEL.key ? K.filter(function (r) { return whoKey(r) === SEL.key; }) : K;
   rows = rows.slice().sort(function (a, b) { return (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')); });
-  h += '<p><button class="btn gh" id="gList">' + (SHOW_LIST || SEL.key ? '▲ ' : '📋 ') + E(SEL.key ? L('這個人／車的全部紀錄', 'All entries of this one') : L('列出每一筆', 'List every entry')) + ' (' + rows.length + ')</button></p>';
-  if (SHOW_LIST || SEL.key) h += '<div class="g-tw"><table><tr><th>' + E(L('日期', 'Date')) + '</th><th>' + E(L('時間', 'Time')) + '</th><th>' + E(L('種類', 'Type')) + '</th><th>' + E(L('進／出', 'In/Out')) + '</th><th>' + E(L('地點', 'Place')) + '</th><th>' + E(L('工號', 'ID')) + '</th><th>' + E(L('姓名／車牌', 'Name / plate')) + '</th><th>' + E(L('部門', 'Dept')) + '</th><th>📷</th><th>' + E(L('備註', 'Note')) + '</th></tr>' + rows.map(function (r) { return '<tr data-i="' + E(r.id) + '"><td>' + E(r.date) + '</td><td>' + E(r.time || '') + '</td><td>' + kindOf(r.kind)[1] + ' ' + E(L(kindOf(r.kind)[2], kindOf(r.kind)[3])) + '</td><td>' + (r.dir === 'in' ? '⬅ ' + E(L('進', 'In')) : '➡ ' + E(L('出', 'Out'))) + '</td><td>' + E(placeName(r.place)) + '</td><td>' + E(r.emp || '') + '</td><td>' + E(who(r)) + '</td><td>' + E(r.dept || '') + '</td><td>' + ((r.photos || []).length || '') + '</td><td>' + E(r.note || '') + '</td></tr>'; }).join('') + '</table></div>';
+  h += '<p><button class="btn gh" id="gList">' + (SHOW_LIST || SEL.key ? '▲ ' : '📋 ') + E(SEL.key ? L('這個人／車在本期間的紀錄', 'Entries of this person or vehicle in this period') : L('列出每一筆', 'List every entry')) + ' (' + rows.length + ')</button></p>';
+  if (SHOW_LIST || SEL.key) h += '<div class="g-tw"><table><tr><th>' + E(L('日期', 'Date')) + '</th><th>' + E(L('時間', 'Time')) + '</th><th>' + E(L('種類', 'Type')) + '</th><th>' + E(L('進／出', 'In/Out')) + '</th><th>' + E(L('地點', 'Place')) + '</th><th>' + E(L('工號', 'ID')) + '</th><th>' + E(L('姓名／車牌', 'Name / plate')) + '</th><th>' + E(L('部門', 'Dept')) + '</th><th>' + E(L('訪客證號', 'Visitor pass')) + '</th><th>📷</th><th>' + E(L('備註', 'Note')) + '</th></tr>' + rows.slice(0,gateLimit).map(function (r) { return '<tr data-i="' + E(r.id) + '"><td>' + E(r.date) + '</td><td>' + E(r.time || '') + '</td><td>' + kindOf(r.kind)[1] + ' ' + E(L(kindOf(r.kind)[2], kindOf(r.kind)[3])) + '</td><td>' + (r.dir === 'in' ? '⬅ ' + E(L('進', 'In')) : '➡ ' + E(L('出', 'Out'))) + '</td><td>' + E(placeName(r.place)) + '</td><td>' + E(r.emp || '') + '</td><td>' + E(who(r)) + '</td><td>' + E(r.dept || '') + '</td><td>' + E(r.pass||'')+'</td><td>' + ((r.photos || []).length || (r.scanId?'📎':'')) + '</td><td>' + E(r.note || '') + '</td></tr>'; }).join('') + '</table></div>'+(rows.length>gateLimit?'<button class="btn gh" id="gMore">'+E(L('更多','More'))+' ('+(rows.length-gateLimit)+')</button>':'');
   if (!all.length) h += '<p class="hint">' + E(L('還沒有紀錄。按「線上登記」或「匯入 Excel」開始。', 'No entries yet.')) + '</p>';
   root.innerHTML = h;
-  SEC.bindPeriodNav('gPer', PER, function () { render(); });
+  SEC.bindPeriodNav('gPer',PER,function(){gateLimit=100;render();});
+  document.getElementById('gPlace').onchange=e=>{gatePlace=e.target.value;gateLimit=100;render();};
+  document.getElementById('gDir').onchange=e=>{gateDir=e.target.value;gateLimit=100;render();};
+  document.getElementById('gSearch').onchange=e=>{gateSearch=e.target.value.trim();gateLimit=100;render();};
+  var more=document.getElementById('gMore');if(more)more.onclick=()=>{gateLimit+=100;render();};
   root.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { SEL.kind = SEL.kind === b.dataset.k ? '' : b.dataset.k; SEL.key = ''; render(); }; });
   root.querySelectorAll('[data-who]').forEach(function (b) { b.onclick = function () { SEL.key = SEL.key === b.dataset.who ? '' : b.dataset.who; render(); }; });
   root.querySelectorAll('[data-day]').forEach(function (b) { b.onclick = function () { PER.setMode('day'); PER.at = SEC.parseD(b.dataset.day); render(); }; });
   root.querySelectorAll('tr[data-i]').forEach(function (t) { t.onclick = function () { form(R.find(function (r) { return r.id === t.dataset.i; })); }; });
   document.getElementById('gAdd').onclick = function () { form(null); };
   document.getElementById('gList').onclick = function () { if (SEL.key) SEL.key = ''; else SHOW_LIST = !SHOW_LIST; render(); };
-  document.getElementById('gXls').onclick = importXls;
-  document.getElementById('gPh').onclick = photoEntry;
-  document.getElementById('gExp').onclick = function () { var rs = live().filter(inPer); SEC.exportExcel([{ name: 'Gate', rows: [['Date', 'Time', 'Type', 'In/Out', 'Place', 'ID', 'Name/Plate', 'Dept', 'Note']].concat(rs.map(function (r) { return [r.date, r.time || '', kindOf(r.kind)[3], r.dir, placeName(r.place), r.emp || '', who(r), r.dept || '', r.note || '']; })) }], 'gate_log_' + PER.key() + '.xlsx'); };
+  document.getElementById('gXls').onclick = function(){scanGate(false)};
+  document.getElementById('gPh').onclick = function(){scanGate(true)};
+  document.getElementById('gExp').onclick = function () { var rs = live().filter(r=>gateScope(r)&&(!SEL.kind||SEL.kind===r.kind)&&(!SEL.key||SEL.key===whoKey(r))); SEC.exportExcel([{ name: 'Gate', rows: [['Date', 'Time', 'Type', 'In/Out', 'Place', 'Employee ID', 'Name', 'Plate', 'Dept', 'Visitor Pass', 'Reason', 'Note']].concat(rs.map(function (r) { return [r.date, r.time || '', kindOf(r.kind)[3], r.dir, r.place, r.emp || '', r.name||'', r.plate||'', r.dept || '', r.pass||'', r.reason||'', r.note || '']; })) }], 'gate_log_' + PER.key() + '.xlsx'); };
 }
 
 /* ── 線上登記／修改（一筆） ── */
-function form(r) {
+function form(r,previous) {
   var x = r ? JSON.parse(JSON.stringify(r)) : { id: '', date: SEC.ymd(new Date()), time: nowHM(), kind: SEL.kind || 'person', dir: 'in', place: '', photos: [] };
+  if(previous)Object.assign(x,{date:previous.date,kind:previous.kind,place:previous.place,plate:previous.plate,dir:previous.dir});
+  var scan=x.scanId&&R.find(a=>a.id===x.scanId);
+  const fixedUnits=[...new Set(live().filter(a=>a.kind===x.kind||a.kind==='fk').map(a=>a.plate).filter(Boolean))];
   var m = document.createElement('div'); m.className = 'mask on';
   m.innerHTML = '<div class="modal" style="max-width:640px"><div class="mh"><b>🚪 ' + E(r ? L('修改', 'Edit') : L('線上登記', 'New entry')) + '</b><button class="x" data-x>×</button></div><div class="mb">' +
     '<div class="g-q" id="fK">' + KINDS.map(function (k) { return '<button type="button" data-v="' + k[0] + '" class="' + (x.kind === k[0] ? 'on' : '') + '">' + k[1] + ' ' + E(L(k[2], k[3])) + '</button>'; }).join('') + '</div>' +
     '<div class="g-q" id="fD" style="margin-top:6px"><button type="button" data-v="in" class="' + (x.dir === 'in' ? 'on' : '') + '">⬅ ' + E(L('進', 'In')) + '</button><button type="button" data-v="out" class="' + (x.dir === 'out' ? 'on' : '') + '">➡ ' + E(L('出', 'Out')) + '</button></div>' +
-    '<div class="g-f" style="margin-top:8px"><label>' + E(L('日期', 'Date')) + '<input type="date" data-f="date" value="' + E(x.date) + '"></label><label>' + E(L('時間', 'Time')) + '<input type="time" data-f="time" value="' + E(x.time || '') + '"></label>' +
+    '<datalist id="gUnits">'+fixedUnits.map(a=>'<option value="'+E(a)+'"></option>').join('')+'</datalist><datalist id="gEmployees"></datalist><div class="g-f" style="margin-top:8px"><label>' + E(L('日期', 'Date')) + '<input type="date" data-f="date" value="' + E(x.date) + '"></label><label>' + E(L('時間', 'Time')) + '<input type="time" data-f="time" value="' + E(x.time || '') + '"></label>' +
     '<label>' + E(L('地點', 'Place')) + '<select data-f="place">' + PLACES.map(function (p) { return '<option value="' + p[0] + '"' + ((x.place || kindOf(x.kind)[4]) === p[0] ? ' selected' : '') + '>' + E(L(p[1], p[2])) + '</option>'; }).join('') + '</select></label>' +
-    '<label>' + E(L('工號', 'Employee ID')) + '<input data-f="emp" value="' + E(x.emp || '') + '" inputmode="numeric"></label><label>' + E(L('姓名', 'Name')) + '<input data-f="name" value="' + E(x.name || '') + '"></label><label>' + E(L('部門', 'Dept')) + '<input data-f="dept" value="' + E(x.dept || '') + '"></label>' +
-    '<label>' + E(L('車牌／叉車號', 'Plate / forklift no.')) + '<input data-f="plate" value="' + E(x.plate || '') + '"></label><label style="grid-column:1/-1">' + E(L('備註', 'Note')) + '<input data-f="note" value="' + E(x.note || '') + '"></label></div>' +
-    '<div class="g-ph" id="fP" style="margin-top:6px">' + SEC.photoListHtml(x.photos || [], false) + '</div>' +
-    '<div class="g-bar" style="justify-content:flex-end"><button class="btn gh" data-ph>📷 ' + E(L('加照片', 'Add photo')) + '</button>' + (r ? '<button class="btn gh" data-del>🗑 ' + E(L('刪除這一筆', 'Delete')) + '</button>' : '') + '<button class="btn" data-ok>💾 ' + E(L('儲存', 'Save')) + '</button></div></div></div>';
+    '<label>' + E(L('工號', 'Employee ID')) + '<input data-f="emp" list="gEmployees" value="' + E(x.emp || '') + '" inputmode="numeric"></label><label>' + E(L('姓名', 'Name')) + '<input data-f="name" value="' + E(x.name || '') + '"></label><label>' + E(L('部門', 'Dept')) + '<input data-f="dept" value="' + E(x.dept || '') + '"></label>' +
+    '<label>' + E(L('車牌／叉車號', 'Plate / forklift no.')) + '<input data-f="plate" list="gUnits" value="' + E(x.plate || '') + '"></label><label>'+E(L('訪客證號','Visitor pass'))+'<input data-f="pass" value="'+E(x.pass||'')+'"></label><label>'+E(L('理由','Reason'))+'<input data-f="reason" value="'+E(x.reason||'')+'"></label><label style="grid-column:1/-1">' + E(L('備註', 'Note')) + '<input data-f="note" value="' + E(x.note || '') + '"></label></div>' +
+    '<div class="g-ph" id="fP" style="margin-top:6px">' + SEC.photoListHtml(x.photos || [], false) + '</div>' + (scan?'<details><summary>'+E(L('原始登記表','Source sheet'))+'</summary>'+SEC.photoListHtml(scan.photos||[],false)+'</details>':'') +
+    '<div class="g-bar" style="justify-content:flex-end"><button class="btn gh" data-ph>📷 ' + E(L('加照片', 'Add photo')) + '</button>' + (r ? '<button class="btn gh" data-del>🗑 ' + E(L('刪除這一筆', 'Delete')) + '</button>' : '') + '<button class="btn" data-ok>💾 ' + E(L('儲存', 'Save')) + '</button>'+(r?'':'<button class="btn" data-next>💾＋ '+E(L('儲存並續登','Save and add next'))+'</button>')+(r&&r.emp?'<a class="btn gh" href="https://saintdou-weng.github.io/psjhr/#empno-'+encodeURIComponent(r.emp)+'" target="_blank" rel="noopener">PSJHR ↗</a>':'')+'</div></div></div>';
   document.body.appendChild(m);
   var q = function (s) { return m.querySelector(s); }, v = function (k) { var e = q('[data-f="' + k + '"]'); return e ? e.value.trim() : ''; };
   m.querySelectorAll('#fK button').forEach(function (b) { b.onclick = function () { x.kind = b.dataset.v; m.querySelectorAll('#fK button').forEach(function (y) { y.classList.toggle('on', y === b); }); q('[data-f="place"]').value = kindOf(x.kind)[4]; }; });
@@ -144,52 +159,113 @@ function form(r) {
   q('[data-f="emp"]').onchange = function () { loadHR().then(function () { var p = hrFind(v('emp')); if (p) { if (!v('name')) q('[data-f="name"]').value = p.name || p.en || ''; if (!v('dept')) q('[data-f="dept"]').value = p.grp || p.dept || ''; } }); };
   q('[data-x]').onclick = function () { m.remove(); };
   q('[data-ph]').onclick = function () { SEC.pickPhoto(function (d) { x.photos = (x.photos || []).concat([d]); q('#fP').innerHTML = SEC.photoListHtml(x.photos, false); }, 1000, 4); };
-  if (q('[data-del]')) q('[data-del]').onclick = function () { if (!confirm(L('刪除這一筆紀錄？（只刪這一筆）', 'Delete this one entry?'))) return; var o = R.find(function (y) { return y.id === r.id; }); if (o) { o._del = true; o.updatedAt = new Date().toISOString(); try { SEC.markDeleted(TOOL, o); } catch (e) {} } save('delete').then(function () { m.remove(); render(); }); };
-  q('[data-ok]').onclick = function () {
-    ['date', 'time', 'place', 'emp', 'name', 'dept', 'plate', 'note'].forEach(function (k) { x[k] = v(k); });
-    if (!x.date || !(x.emp || x.name || x.plate)) { SEC.toast(L('請填日期，和工號／姓名／車牌其中一個', 'Date and an ID / name / plate are required'), 'err'); return; }
-    x.updatedAt = new Date().toISOString(); x.src = x.src || 'online';
-    if (!x.id) { x.id = 'G' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); R.push(x); } else { var i = R.findIndex(function (y) { return y.id === x.id; }); R[i] = x; }
-    loadHR().then(function () { fillFromHR(x); return save('edit'); }).then(function () { m.remove(); render(); SEC.toast('✅ ' + L('已登記', 'Saved'), 'ok'); });
+  if(q('[data-del]'))q('[data-del]').onclick=async function(){
+    if(!confirm(L('刪除這一筆紀錄？','Delete this entry?')))return;
+    const previous=R,tomb={...r,_del:true,updatedAt:new Date().toISOString()};
+    R=R.map(y=>y.id===r.id?tomb:y);
+    try{await save('delete');SEC.markDeleted(TOOL,tomb);m.remove();render();}
+    catch(e){R=previous;SEC.toast(e.message||String(e),'err');}
   };
+  function fillChoices(){
+    loadHR().then(function(h){
+      if(!m.isConnected||!h)return;
+      const query=VRTLogScan.token(v('emp')),day=v('date');
+      q('#gEmployees').innerHTML=(h.people||[]).filter(p=>(!day||!window.VRTPeople?.activeOn||VRTPeople.activeOn(p,day))&&
+        (!query||VRTLogScan.token([p.id,p.name,p.en].join(' ')).includes(query))).slice(0,80)
+        .map(p=>'<option value="'+E(p.id)+'" label="'+E((p.en||p.name||'')+' · '+(p.grp||p.dept||''))+'"></option>').join('');
+    });
+  }
+  q('[data-f="emp"]').addEventListener('input',fillChoices);
+  q('[data-f="emp"]').addEventListener('focus',fillChoices);
+  var saving=false;
+  async function submit(again){
+    if(saving)return;
+    ['date','time','place','emp','name','dept','plate','pass','reason','note'].forEach(k=>x[k]=v(k));
+    if(!gateValid(x)){SEC.toast(L('請填日期、時間和識別資料','Enter date, time and identification'),'err');return;}
+    saving=true;
+    const old=R,index=R.findIndex(y=>y.id===x.id);
+    try{
+      await loadHR();fillFromHR(x);
+      const added=index<0?VRTLogScan.plan([x],R,gateKey,'GT-'):null;
+      if(added&&!added.length){SEC.toast(L('相同進出紀錄已存在','Matching entry already exists'),'warn');return;}
+      const row={...(added?added[0]:x),updatedAt:new Date().toISOString(),src:x.src||'online'};
+      R=index<0?R.concat(row):R.map((record,i)=>i===index?row:record);
+      await save('edit');m.remove();render();
+      SEC.toast('✅ '+L('已登記','Saved'),'ok');
+      if(again)form(null,row);
+    }catch(e){R=old;SEC.toast(e.message||String(e),'err');}
+    finally{saving=false;}
+  }
+  q('[data-ok]').onclick=()=>submit(false);
+  if(q('[data-next]'))q('[data-next]').onclick=()=>submit(true);
 }
 
-/* ── Excel：看表頭自動對欄位 ── */
-var HEAD = { date: /日期|date|ថ្ងៃ/i, time: /時間|time|ម៉ោង/i, emp: /工號|員工編號|emp|id\b|staff\s*no|លេខ/i, name: /姓名|名字|name|ឈ្មោះ/i, dept: /部門|dept|department|ផ្នែក/i, plate: /車牌|叉車號|plate|vehicle|forklift\s*no|ស្លាក/i, kind: /種類|類別|type|kind|ប្រភេទ/i, dir: /進出|進\/出|in\s*\/?\s*out|direction|ចូល/i, place: /地點|place|location|warehouse|倉/i, note: /備註|note|remark/i, tin: /進入時間|time\s*in|入/i, tout: /離開時間|time\s*out|出(?!入)/i };
-function normDate(v) { if (v instanceof Date) return SEC.ymd(v); if (typeof v === 'number' && v > 20000) return SEC.ymd(new Date(Math.round((v - 25569) * 864e5) + 12 * 36e5)); var m = String(v || '').match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/); if (m) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2); m = String(v || '').match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : ''; }
-function normTime(v) { if (typeof v === 'number' && v < 1) { var mm = Math.round(v * 1440); return ('0' + Math.floor(mm / 60)).slice(-2) + ':' + ('0' + mm % 60).slice(-2); } var m = String(v || '').match(/(\d{1,2})[:.h](\d{2})/); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }
-function normKind(v, row) { var s = String(v || ''); if (/叉車|forklift|fk/i.test(s)) return 'fk'; if (/倉|warehouse|wh/i.test(s)) return 'wh'; if (/車|vehicle|car|moto|truck|plate/i.test(s)) return 'vehicle'; if (/人|person|staff|visitor/i.test(s)) return 'person'; return row.plate ? 'vehicle' : 'person'; }
-function normDir(v) { return /出|out|ចេញ/i.test(String(v || '')) ? 'out' : 'in'; }
-function normPlace(v, kind) { var s = String(v || ''); if (/B/i.test(s) && /倉|wh|ware|廠/i.test(s)) return 'whB'; if (/A/i.test(s) && /倉|wh|ware|廠/i.test(s)) return 'whA'; if (/門|gate/i.test(s)) return 'gate'; return kindOf(kind)[4]; }
-function importXls() {
-  SEC.pickExcel(function (sheets, wb) {
-    var X = window.XLSX, out = [];
-    (wb.SheetNames || []).forEach(function (sn) {
-      var A = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' }); var hi = -1, col = {};
-      for (var i = 0; i < Math.min(A.length, 15); i++) { var c = {}; (A[i] || []).forEach(function (v, j) { Object.keys(HEAD).forEach(function (k) { if (c[k] == null && HEAD[k].test(String(v))) c[k] = j; }); }); if (c.date != null && (c.emp != null || c.name != null || c.plate != null)) { hi = i; col = c; break; } }
-      if (hi < 0) return;
-      for (var r = hi + 1; r < A.length; r++) {
-        var row = A[r] || [], g = function (k) { return col[k] == null ? '' : row[col[k]]; };
-        var d = normDate(g('date')); if (!d) continue;
-        var base = { date: d, emp: String(g('emp') || '').trim(), name: String(g('name') || '').trim(), dept: String(g('dept') || '').trim(), plate: String(g('plate') || '').trim(), note: String(g('note') || '').trim(), src: 'excel:' + sn };
-        if (!(base.emp || base.name || base.plate)) continue;
-        base.kind = normKind(g('kind') || sn, base); base.place = normPlace(g('place') || sn, base.kind);
-        if (col.tin != null || col.tout != null) { if (g('tin')) out.push(Object.assign({}, base, { dir: 'in', time: normTime(g('tin')) })); if (g('tout')) out.push(Object.assign({}, base, { dir: 'out', time: normTime(g('tout')) })); }
-        else out.push(Object.assign({}, base, { dir: normDir(g('dir')), time: normTime(g('time')) }));
-      }
-    });
-    if (!out.length) { SEC.toast(L('看不懂這份 Excel：要有「日期」和「工號／姓名／車牌」欄', 'Need Date and ID/Name/Plate columns'), 'err', 0); return; }
-    var seen = {}; live().forEach(function (r) { seen[[r.date, r.time, r.kind, r.dir, whoKey(r)].join('|')] = 1; });
-    var add = out.filter(function (r) { var k = [r.date, r.time, r.kind, r.dir, whoKey(r)].join('|'); if (seen[k]) return false; seen[k] = 1; return true; });
-    return loadHR().then(function () { var t = new Date().toISOString(); add.forEach(function (r) { r.id = 'G' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); r.updatedAt = t; fillFromHR(r); R.push(r); }); return save('import'); }).then(function () { SEC.toast('✅ ' + L('匯入 ', 'Imported ') + add.length + L(' 筆（重複略過 ', ' (skipped duplicates ') + (out.length - add.length) + '）', 'ok'); render(); });
-  });
+function gateKey(r){
+  const S=VRTLogScan, emp=String(r.emp||'').replace(/^0+(?=\d)/,'');
+  const identity=r.kind==='fk'||r.kind==='vehicle'?[S.token(r.plate),S.token(emp||r.name)]:[S.token(emp||r.pass||r.name)];
+  const tm=S.time(r.time);return r.date&&tm&&identity.some(Boolean)?JSON.stringify([r.date,tm,r.kind,r.dir,r.place,...identity]):'';
 }
-/* ── 照片：拍紙本登記表 → 存成一筆附照片的紀錄，同時可一張張補登 ── */
-function photoEntry() {
-  SEC.pickPhoto(function (d) {
-    var x = { id: 'G' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: SEC.ymd(new Date()), time: nowHM(), kind: SEL.kind || 'person', dir: 'in', place: kindOf(SEL.kind || 'person')[4], name: L('登記表照片（待補）', 'Log-sheet photo (to fill in)'), photos: [d], src: 'photo', updatedAt: new Date().toISOString() };
-    R.push(x); save('photo').then(function () { render(); form(x); SEC.toast(L('照片已存。可在這筆填上工號／時間；整張表的內容也能改用 Excel 匯入。', 'Photo saved. Fill in the details, or import the sheet as Excel.'), 'ok', 6000); });
-  }, 1400, 1);
+function gateValid(r){
+  return !!(VRTLogScan.date(r.date)&&VRTLogScan.time(r.time)&&['in','out'].includes(r.dir)&&r.place&&
+    (['fk','vehicle'].includes(r.kind)?r.plate:(r.emp||r.name||r.pass)));
+}
+function scanGate(capture){
+  const S=VRTLogScan,C=S.common;
+  const F=(key,label,alias,type,other={})=>({key,label,alias,type,...other});
+  const kindOfRow=o=>{const k=String(o.kind||'').toLowerCase(),raw=String(o.place||'');
+    if(/叉車|堆高機|forklift|^fk$/.test(k)||/叉車|forklift/i.test(raw))return 'fk';
+    if(/車輛|vehicle|truck|motorbike/.test(k))return 'vehicle';
+    if(/倉庫|warehouse|^wh$/.test(k)||/倉|warehouse|^wh[ab]$/i.test(raw))return 'wh';
+    if(/人員|person|visitor/.test(k))return 'person';
+    return o.plate?(SEL.kind==='fk'?'fk':'vehicle'):(SEL.kind==='wh'?'wh':'person');
+  };
+  const normalize=o=>{
+    const kind=kindOfRow(o),loc=String(o.place||'');
+    return {...o,kind,place:/whb|b\s*(廠|倉)|warehouse\s*b/i.test(loc)?'whB':/wha|a\s*(廠|倉)|warehouse\s*a/i.test(loc)?'whA':/門|gate/i.test(loc)?'gate':kindOf(kind)[4],
+      date:S.date(o.date),time:S.time(o.time),dir:/^(in|進|入|ចូល)$/i.test(o.dir)?'in':/^(out|出|離|ចេញ)$/i.test(o.dir)?'out':''};
+  };
+  const opts={
+    L,title:L('進出登記 · 批次辨識','Gate and warehouse · batch scan'),
+    fields:[
+      F('date',L('日期','Date'),C.date,'date'),F('time',L('時間','Time'),C.time,'time'),
+      F('kind',L('種類','Type'),['Type','Kind','種類','類別','ប្រភេទ'],'text',{options:KINDS.map(k=>[k[0],L(k[2],k[3])])}),
+      F('dir',L('進出','In/Out'),['In/Out','Direction','進出','進/出','ចូលចេញ'],'text',{options:[['in',L('進','In')],['out',L('出','Out')]]}),
+      F('place',L('地點','Place'),['Place','Location','Warehouse','地點','廠別','倉庫','ទីតាំង'],'text',{options:PLACES.map(p=>[p[0],L(p[1],p[2])])}),
+      F('emp',L('工號','Employee ID'),C.emp,'text'),F('name',L('姓名','Name'),C.name,'text'),
+      F('dept',L('部門','Dept'),C.dept,'text'),F('pass',L('訪客證號','Visitor pass'),C.pass,'text'),
+      F('plate',L('車牌／叉車號','Plate / forklift ID'),[...C.plate,'Forklift','Forklift No','叉車號','堆高機號','Machine No'],'text',{list:()=>[...new Set(live().map(r=>r.plate).filter(Boolean))]}),
+      F('reason',L('理由','Reason'),C.reason,'text'),F('note',L('備註','Note'),C.note,'text'),
+      F('tin','',[...C.tin,'In','進廠','入廠','入倉'],'time',{hidden:true}),F('tout','',[...C.tout,'Out','出廠','離廠','出倉'],'time',{hidden:true})
+    ],identities:['emp','name','pass','plate'],detailKeys:['time'],carry:['date','kind','place','plate'],dateOptional:true,
+    blank:()=>({date:SEC.ymd(new Date()),kind:SEL.kind||'person',place:kindOf(SEL.kind||'person')[4]}),
+    prepare:(o,p)=>{const base=normalize({...o,kind:o.kind||p.label,place:o.place||p.label}),{tin,tout,...common}=base;
+      if(tin||tout)return [[tin,'in'],[tout,'out']].filter(([v])=>v!==''&&v!=null).map(([v,dir])=>({...common,time:S.time(v),dir}));
+      return [common];},
+    normalize,valid:gateValid,
+    invalid:L('請補齊日期、時間、進出及工號／姓名／訪客證或車號。','Complete date, time, direction and person, pass or vehicle ID.'),
+    commit:async(batch,file)=>{
+      const stamp=new Date().toISOString(),before=R,docs=new Map(),items=[];
+      await loadHR();
+      for(const {row,page} of batch){
+        fillFromHR(row);
+        if(page.image){
+          const id='GS-'+S.hash(page.image);
+          docs.set(id,{id,_type:'scan',date:row.date,photos:[page.image],name:page.label,updatedAt:stamp});
+          row.scanId=id;
+        }
+        items.push({...row,src:file,updatedAt:stamp});
+      }
+      const next=S.plan(items,R.filter(r=>r._type!=='scan'),gateKey,'GT-');
+      if(next.length){
+        const used=new Set(next.map(r=>r.scanId).filter(Boolean)),currentIds=new Set(R.map(r=>r.id));
+        R=R.concat(next,[...used].filter(id=>!currentIds.has(id)).map(id=>docs.get(id)));
+        try{await save('reviewed-scan');}catch(e){R=before;throw e;}
+        PER.at=SEC.parseD(next.map(r=>r.date).sort().at(-1));SHOW_LIST=true;render();
+      }
+      SEC.toast(L('已新增 ','Added ')+next.length+' · '+L('相同略過 ','Duplicates skipped ')+(items.length-next.length),'ok');
+    }
+  };
+  return S.open(opts,capture);
 }
 
 document.getElementById('hdr').innerHTML = SEC.headerHtml('🚪', L('進出登記', 'Gate & Warehouse In/Out'), 'AC SECURITY · GATE · WAREHOUSE A/B · FORKLIFT');
