@@ -139,6 +139,7 @@
 
   <!-- ═══ 巡邏點 ═══ -->
   <div class="page" id="p-cp" style="display:none">
+    <div class="card" id="patrolLocationList"></div>
     <div class="card">
       <h3>📍 <span data-zh="巡邏點命名對照表" data-en="Checkpoint Naming" data-km="តារាងឈ្មោះចំណុចល្បាត">巡邏點命名對照表</span>
         <span class="sp">
@@ -178,6 +179,7 @@
 
   <!-- ═══ 線上登錄 ═══ -->
   <div class="page" id="p-new" style="display:none">
+    <div class="card" id="patrolSetup"></div>
     <div class="card" id="patrolCountsHost"></div>
     <div class="card" id="patrolBatch"></div>
     <details class="card" id="patrolSingle">
@@ -205,12 +207,15 @@
         <button class="btn gh" id="nSaveNotifyBtn" onclick="saveNew(true)">💾✈️ <span data-zh="儲存並通報群組" data-en="Save & notify group" data-km="រក្សាទុក និងជូនដំណឹងក្រុម">儲存並通報群組</span></button>
       </div>
     </details>
-    <div id="patrolHistoryNav"></div>
-    <div class="card">
-      <h3>📋 <span data-zh="人工登錄記錄" data-en="Manual Records" data-km="កំណត់ត្រាបញ្ចូលដោយដៃ">人工登錄記錄</span></h3>
+    <div class="card" id="patrolDaily">
+      <h3 data-zh="巡查記錄" data-en="Patrol activity" data-km="កំណត់ត្រាល្បាត">巡查記錄</h3>
+      <div id="patrolDailyPeriod"></div><div id="patrolDailyRows"></div>
+    </div>
+    <details class="card">
+      <summary>📋 <span data-zh="人工登錄記錄" data-en="Manual Records" data-km="កំណត់ត្រាបញ្ចូលដោយដៃ">人工登錄記錄</span></summary>
       <div class="tw"><table><thead id="manualHead"></thead>
       <tbody id="tbManual"></tbody></table></div>
-    </div>
+    </details>
   </div>
 
   <!-- ═══ 異常通報 ═══ -->
@@ -308,7 +313,7 @@
 <script src="./shared/ac-report-doc.js?v=20261022a"></script>
 <script src="./shared/sec-report.js?v=20261022a"></script>
 <script src="./shared/sec-personnel.js?v=20261126b"></script>
-<script src="./shared/sec-patrol-operations.js?v=20261208.1"></script>
+<script src="./shared/sec-patrol-operations.js?v=20261208.2"></script>
 <script src="./shared/sec-smart-sync.js?v=20261106c"></script>
 <script>
 /* ═══ 相依防護：shared/sec-core.js 未載入時給明確提示，不讓整頁死掉 ═══ */
@@ -330,8 +335,9 @@ var LS_SCAN = 'ac_sec_patrol_scan';     /* 巡更棒原始打點 */
 var LS_MAN  = 'ac_sec_patrol_db';       /* 人工登錄（沿用 v1 key） */
 var LS_CHIP = 'ac_sec_chipmap', LS_CHIP_REV='ac_sec_chipmap_rev_v1';         /* Chip ID → 巡邏點名稱 */
 var LS_CP_BASELINE = 'ac_sec_patrol_cp_baseline';
-var LS_CHECK = 'ac_sec_patrol_confirmations', LS_RULES='ac_sec_patrol_rules_v1';
-var PATROL_RULES={}, PATROL_ROSTER=[];
+var LS_CHECK = 'ac_sec_patrol_confirmations', LS_RULES='ac_sec_patrol_rules_v1', LS_SITES='ac_sec_patrol_sites_v1';
+var PATROL_RULES={}, PATROL_SITES={}, PATROL_ROSTER=[];
+var PATROL_DAILY=new SEC.Period('day'),PATROL_DAILY_LIMIT=60,PATROL_DAILY_SHIFT='',paintPatrolDailyPeriod;
 var SCAN = [], MAN = [], CHECK = [], CHIP = {}, CHIP_REV='', ROUNDS = [], PC_PHOTOS = [], PC_PHOTO_NOTES = [];
 var PC_KEYS = ['doors','windows','water','electric','lights','fireway'];
 var PC_LABELS = {
@@ -424,6 +430,8 @@ async function load() {
   MAN = await SEC.dbGet(LS_MAN, []);
   CHECK = await SEC.dbGet(LS_CHECK, []);
   PATROL_RULES=await SEC.dbGet(LS_RULES,{});
+  PATROL_SITES=await SEC.dbGet(LS_SITES,{});
+  if(!PATROL_SITES||typeof PATROL_SITES!=='object'||Array.isArray(PATROL_SITES))PATROL_SITES={};
   if(!PATROL_RULES||typeof PATROL_RULES!=='object'||Array.isArray(PATROL_RULES))PATROL_RULES={};
   CHIP = await SEC.dbGet(LS_CHIP, {});
   CHIP_REV = String(await SEC.dbGet(LS_CHIP_REV, '') || '');
@@ -497,14 +505,13 @@ document.getElementById('pnavHost').innerHTML = SEC.periodNavHtml('pnav');
 SEC.bindHeader(TOOL, { onUpload: function () { return guardClick('up', doUpload); }, onDownload: function () { return guardClick('down', doDownload); }, onTelegram: function () { return guardClick('tg', openPatrolTelegram); }, onSmartImport: impWand });
 paintPatrolPeriod = SEC.bindPeriodNav('pnav', PER, function () { renderAll(); });
 /* 期間導覽只影響清單／統計；表單日期一律是今天。 */
-var PNAV_TABS = { round:1, night:1, cp:1, ana:1, 'new':1 };
+var PNAV_TABS = { round:1, night:1, cp:1, ana:1 };
 function currentTab() { var b = document.querySelector('#tabs .tab.on'); return b ? b.dataset.p : 'check'; }
 function showTab(p,scroll) {
   document.querySelectorAll('#tabs .tab').forEach(function (x) { x.classList.toggle('on', x.dataset.p === p); });
   document.querySelectorAll('.page').forEach(function (pg) { pg.style.display = pg.id === 'p-' + p ? '' : 'none'; });
   const nav=document.getElementById('pnavHost');
-  if(p==='new')document.getElementById('patrolHistoryNav').append(nav);
-  else document.getElementById('patrolActionBar').after(nav);
+  document.getElementById('patrolActionBar').after(nav);
   nav.hidden=!PNAV_TABS[p];
   document.getElementById('patrolActionBar').hidden=p==='data';
   if(scroll)window.scrollTo({top:0,behavior:'instant'});
@@ -563,10 +570,18 @@ SEC.dataReady().then(load).then(function () {
   jumpPatrolToLatest();
   rebuild();
   SECPatrolOps.init({
-    rules:()=>Object.fromEntries(Object.entries(PATROL_RULES).map(([day,r])=>[day,SEC.unwrapObject(r).data])),
-    points:patrolRoundPoints,rounds:()=>SECPatrolOps.actualRounds(MAN,ROUNDS,roundComplete),
+    rules:()=>patrolVersions(PATROL_RULES),
+    sites:()=>patrolVersions(PATROL_SITES),saveSetup:savePatrolSetup,
+    chips:()=>chipOrder().map(id=>({id,label:chipRawName(id)})),
+    points:patrolRoundPoints,rounds:(day)=>{
+      const tomorrow=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10);
+      const inRange=r=>r.date===day||r.date===tomorrow;
+      return SECPatrolOps.actualRounds(MAN.filter(inRange),ROUNDS.filter(inRange),roundComplete);
+    },
     save:savePatrolRounds,saveRule:savePatrolRule,onStaff:staff=>{PATROL_ROSTER=staff;fillGuards();}
   });
+  PATROL_DAILY.at=SEC.parseD(patrolLatestDate());
+  bindPatrolDaily();
   loadPatrolCheckForm();
   if (paintPatrolPeriod) paintPatrolPeriod();
   SEC.markPageReady();
@@ -662,9 +677,27 @@ function checkpointOrderForDate(date) {
     seen[c] = true; return true;
   });
 }
-function roundExpected(r) { return (r && r.expected) || totalCp(r && r.date); }
-function roundComplete(r) { return !!r && r.chips.length >= roundExpected(r); }
+function roundAssigned(r){
+  if(!r||!SECPatrolOps.validDate(r.date))return null;
+  const ctx=patrolShift(r.date,String(r.start||'').slice(11,16)),plan=patrolSitesFor(ctx.day);
+  if(!plan?.points?.length)return null;
+  const guardId=SECPatrolOps.guardIdFor(ctx.day,r.g),team=plan.teams?.[ctx.shift]||[];
+  const points=patrolRoundPoints(ctx.day,ctx.shift,guardId);
+  return {points,allowed:!team.length||team.includes(guardId)};
+}
+function roundExpected(r) {
+  const assigned=roundAssigned(r);
+  return assigned?assigned.points.length:(r&&r.expected)||totalCp(r&&r.date);
+}
+function roundComplete(r) {
+  if(!r)return false;
+  const assigned=roundAssigned(r);
+  if(!assigned)return r.chips.length>=roundExpected(r);
+  return assigned.allowed&&assigned.points.length>0&&assigned.points.every(p=>p.chip&&r.chips.includes(patrolCanonicalChip(p.chip,r.date)));
+}
 function roundMissing(r) {
+  const assigned=roundAssigned(r);
+  if(assigned)return assigned.points.filter(p=>!p.chip||!r.chips.includes(patrolCanonicalChip(p.chip,r.date))).map(p=>p.chip||p.label);
   var order = (r && r.expectedChips) || checkpointOrderForDate(r && r.date);
   return order.filter(function (c) { return r.chips.indexOf(c) < 0; });
 }
@@ -820,10 +853,10 @@ function patrolPeriodSummary(type, guard, shift) {
 function renderAll() {
   fillGuards(); fillLocs(); renderPatrolCheckStatus();
   const tab=currentTab();
-  if(tab==='new'){renderManual();SECPatrolOps.refresh();}
+  if(tab==='new'){renderPatrolDaily();renderManual();SECPatrolOps.refresh();}
   else if(tab==='round')renderRounds();
   else if(tab==='night')renderNight();
-  else if(tab==='cp')renderCp();
+  else if(tab==='cp'){renderCp();SECPatrolOps.refresh();}
   else if(tab==='ana')renderAna();
   else if(tab==='data')renderDbInfo();
 }
@@ -944,10 +977,30 @@ function ensurePatrolCheck() {
   SEC.toast('ℹ️ ' + t(latest + ' 尚未填巡邏確認（可之後在「✅ 巡邏確認」補）', latest + ' patrol check not filled yet (can be added later under ✅ Check)', latest + ' មិនទាន់បញ្ជាក់ការល្បាត'),'warn',5000);
   return true;
 }
-function patrolRoundPoints(day){
+const patrolDecoded=new WeakMap();
+function patrolVersions(records){
+  if(!patrolDecoded.has(records))patrolDecoded.set(records,Object.fromEntries(Object.entries(records).map(([day,entry])=>[day,SEC.unwrapObject(entry).data])));
+  return patrolDecoded.get(records);
+}
+function patrolSitesFor(day){
+  const at=Object.keys(PATROL_SITES).filter(d=>d<=day).sort().pop();
+  return at?SEC.unwrapObject(PATROL_SITES[at]).data:null;
+}
+function patrolRoundPoints(day,shift,guardId){
   const ids=checkpointOrderForDate(day);
-  if(ids.length)return ids.map(id=>({id,label:chipRawName(id)}));
-  return Object.keys(CHIP).length?[]:SUGGEST.map((label,i)=>({id:'suggested-'+i,label}));
+  const fallback=ids.length?ids.map(id=>({id,label:chipRawName(id)})):
+    Object.keys(CHIP).length?[]:SUGGEST.map((label,i)=>({id:'suggested-'+i,label}));
+  return SECPatrolOps.assignedPoints(patrolVersions(PATROL_SITES),day,shift,guardId,fallback);
+}
+function patrolShift(day,time){
+  return SECPatrolOps.shiftContext(patrolVersions(PATROL_RULES),day,time);
+}
+async function savePatrolSetup(day,setup){
+  const next={...PATROL_SITES,[day]:SEC.replaceObject(setup)};
+  if(await SEC.dbPut(LS_SITES,next)===false)throw Error(t('本機儲存失敗','Local save failed','រក្សាទុកមិនបាន'));
+  PATROL_SITES=next;
+  SEC.scheduleAutoCloudSync(TOOL,'patrol-setup','');
+  renderAll();
 }
 async function savePatrolRule(day,rule){
   const next={...PATROL_RULES,[day]:SEC.replaceObject(rule)};
@@ -978,6 +1031,8 @@ async function savePatrolRounds(rows,id){
   for(const date of new Set(added.map(r=>r.date).concat(old?[old.date]:[])))SEC.scheduleAutoCloudSync(TOOL,'patrol-round-manual',date);
   rememberGuard(added[added.length-1].guard);
   PER.at=SEC.parseD(added.map(r=>r.date).sort().pop());
+  PATROL_DAILY.at=SEC.parseD(added.map(r=>r.shiftDate||r.date).sort().pop());
+  if(paintPatrolDailyPeriod)paintPatrolDailyPeriod();
   if(paintPatrolPeriod)paintPatrolPeriod();
   renderAll();return added.length;
 }
@@ -1311,8 +1366,56 @@ function renderNight() {
   }).join('') : '<tr><td colspan="7" class="empty">' + SEC.esc(t('此期間無夜間巡邏記錄', 'No night patrols in this period', 'គ្មានការល្បាតពេលយប់ក្នុងរយៈពេលនេះ')) + '</td></tr>';
 }
 
+function bindPatrolDaily(){
+  document.getElementById('patrolDailyPeriod').innerHTML=SEC.periodNavHtml('patrolDailyNav');
+  paintPatrolDailyPeriod=SEC.bindPeriodNav('patrolDailyNav',PATROL_DAILY,()=>{PATROL_DAILY_LIMIT=60;renderPatrolDaily();renderManual();});
+  renderPatrolDaily();
+}
+function renderPatrolDaily(){
+  const host=document.getElementById('patrolDailyRows'),E=SEC.esc;
+  if(!host)return;
+  const rows=[],range=PATROL_DAILY.range(),end=new Date(Date.parse(range.to+'T12:00:00Z')+86400000).toISOString().slice(0,10);
+  ROUNDS.forEach(r=>{
+    if(r.date<range.from||r.date>end||!SECPatrolOps.validDate(r.date))return;
+    const time=String(r.start||'').slice(11,16),ctx=patrolShift(r.date,time);
+    if(!PATROL_DAILY.has(ctx.day)||PATROL_DAILY_SHIFT&&PATROL_DAILY_SHIFT!==ctx.shift)return;
+    const missing=roundMissing(r),expected=roundExpected(r);
+    rows.push({date:r.date,time,shift:ctx.shift,guard:r.g,source:t('巡更棒','Wand','ឧបករណ៍ល្បាត'),ok:roundComplete(r),
+      visited:Math.max(0,expected-missing.length)+'/'+expected,details:missing.map(dispName).join(' / ')});
+  });
+  MAN.forEach(r=>{
+    const shift=r.shift||'D',periodDay=r.shiftDate||r.date;
+    if(!PATROL_DAILY.has(periodDay)||PATROL_DAILY_SHIFT&&PATROL_DAILY_SHIFT!==shift)return;
+    const points=r.round?.points||[];
+    rows.push({date:r.date,time:r.time,shift,guard:r.guard,source:t('人工','Manual','ដោយដៃ'),ok:r.status!=='issue',
+      visited:points.length?points.filter(p=>p.checked).length+'/'+points.length:dispName(r.location||''),
+      details:r.note,id:r.id});
+  });
+  rows.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  const filter='<label>'+E(t('班別','Shift','វេន'))+' <select id="patrolDailyShift">'+
+    [['',t('全部','All','ទាំងអស់')],['D',t('日班','Day','ថ្ងៃ')],['N',t('夜班','Night','យប់')]].map(([x,name])=>
+      '<option value="'+x+'" '+(PATROL_DAILY_SHIFT===x?'selected':'')+'>'+E(name)+'</option>').join('')+'</select></label>';
+  host.innerHTML=filter+' <label>'+E(t('日期','Date','ថ្ងៃ'))+' <input type="date" id="patrolDailyDate" value="'+E(SEC.ymd(PATROL_DAILY.at))+'"></label> <span class="hint">'+rows.length+' '+E(t('筆','records','កំណត់ត្រា'))+'</span>'+
+    '<div class="tw"><table><thead><tr>'+[
+      t('日期／時間','Date / time','ថ្ងៃ / ម៉ោង'),t('班別','Shift','វេន'),t('巡邏員','Guard','អ្នកល្បាត'),
+      t('來源','Source','ប្រភព'),t('巡邏點','Checkpoints','ចំណុច'),t('結果','Result','លទ្ធផល'),t('備註／漏點','Notes / missed','កំណត់ចំណាំ')
+    ].map(x=>'<th>'+E(x)+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.slice(0,PATROL_DAILY_LIMIT).map(r=>'<tr><td>'+E(r.date+' '+(r.time||''))+'</td><td>'+(r.shift==='N'?'🌙':'☀️')+'</td><td>'+E(r.guard||'')+
+      '</td><td>'+E(r.source)+'</td><td>'+E(r.visited)+'</td><td>'+(r.ok?'✅':'⚠️')+
+      '</td><td>'+E(r.details||'')+(r.id?' <button type="button" class="btn gh sm" data-edit-patrol="'+E(r.id)+'">✏️</button>':'')+'</td></tr>').join('')+
+    (!rows.length?'<tr><td colspan="7" class="empty">'+E(SEC.T().noData)+'</td></tr>':'')+'</tbody></table></div>'+
+    (rows.length>PATROL_DAILY_LIMIT?'<button type="button" class="btn sm gh" data-patrol-more>'+E(t('更多','More','បន្ថែម'))+'</button>':'');
+  host.querySelector('#patrolDailyDate').onchange=e=>{
+    if(!SECPatrolOps.validDate(e.target.value))return;
+    PATROL_DAILY.at=SEC.parseD(e.target.value);PATROL_DAILY_LIMIT=60;paintPatrolDailyPeriod?.();renderPatrolDaily();renderManual();
+  };
+  host.querySelector('#patrolDailyShift').onchange=e=>{PATROL_DAILY_SHIFT=e.target.value;PATROL_DAILY_LIMIT=60;renderPatrolDaily();renderManual();};
+  host.querySelectorAll('[data-edit-patrol]').forEach(b=>b.onclick=()=>editMan(b.dataset.editPatrol));
+  const more=host.querySelector('[data-patrol-more]');
+  if(more)more.onclick=()=>{PATROL_DAILY_LIMIT+=60;renderPatrolDaily();};
+}
 function renderManual() {
-  var list = MAN.filter(function (r) { return PER.has(r.date); });
+  var list = MAN.filter(function (r) { return PATROL_DAILY.has(r.shiftDate||r.date)&&(!PATROL_DAILY_SHIFT||r.shift===PATROL_DAILY_SHIFT); });
   document.getElementById('manualHead').innerHTML = '<tr><th>' + t('日期', 'Date', 'កាលបរិច្ឆេទ') + '</th><th>' + t('時間', 'Time', 'ម៉ោង') + '</th><th>' + t('班別', 'Shift', 'វេន') + '</th><th>' +
     t('巡邏員', 'Guard', 'អ្នកល្បាត') + '</th><th>' + t('巡邏點', 'Checkpoint', 'ចំណុចល្បាត') + '</th><th>' + t('狀態', 'Status', 'ស្ថានភាព') + '</th><th>' + t('備註', 'Remark', 'កំណត់ចំណាំ') + '</th><th></th></tr>';
   var tb = document.getElementById('tbManual');
@@ -1498,7 +1601,7 @@ function impWand() {
     Object.keys(importedDates).forEach(function (d) { SEC.scheduleAutoCloudSync(TOOL, 'patrol-wand-import', d); });
     /* 匯入哪個月份就先顯示哪個月份；不要因本機已有較新的月份而跳走。 */
     var importedLatest = Object.keys(importedDates).sort().pop();
-    if (importedLatest) jumpPatrolToDate(importedLatest); else jumpPatrolToLatest();
+    if (importedLatest){jumpPatrolToDate(importedLatest);PATROL_DAILY.at=SEC.parseD(importedLatest);if(paintPatrolDailyPeriod)paintPatrolDailyPeriod();} else jumpPatrolToLatest();
     rebuild();
     if (paintPatrolPeriod) paintPatrolPeriod();
     document.getElementById('impLog').innerHTML = '<b>' + t('匯入結果', 'Import result', 'លទ្ធផលនាំចូល') + '</b>: ' +
@@ -2270,7 +2373,7 @@ function expRounds() {
   }) }], 'AC_SEC_Patrol_' + PER.key() + '.xlsx');
 }
 function expExcel() { expRounds(); }
-function doBackup() { SEC.backupJson({ scan: SCAN, manual: MAN, confirmations:CHECK, chip: CHIP, patrolRules:PATROL_RULES }, 'patrol_backup_' + SEC.ymd() + '.json'); }
+function doBackup() { SEC.backupJson({ scan: SCAN, manual: MAN, confirmations:CHECK, chip: CHIP, patrolRules:PATROL_RULES,patrolSites:PATROL_SITES }, 'patrol_backup_' + SEC.ymd() + '.json'); }
 function restore() {
   SEC.restoreJson(function (o) {
     if (o.scan) SCAN = o.scan;
@@ -2278,6 +2381,7 @@ function restore() {
     if (o.records && !o.manual) MAN = o.records;
     if (o.chip) CHIP = o.chip;
     if (o.confirmations) CHECK = o.confirmations;
+    if(o.patrolSites){PATROL_SITES=SEC.mergeObject(PATROL_SITES,o.patrolSites,TOOL+'-sites');SEC.dbPut(LS_SITES,PATROL_SITES);}
     if(o.patrolRules){PATROL_RULES=SEC.mergeObject(PATROL_RULES,o.patrolRules,TOOL+'-rules');SEC.dbPut(LS_RULES,PATROL_RULES);}
     repairPatrolCheckpointAlias();
     var at=new Date().toISOString();
@@ -2331,11 +2435,11 @@ async function doUpload(opts) {
   if (!opts.auto) ensurePatrolCheck(); /* 2026-10-23：只提醒，不擋上傳 */
   if(patrolDedupe()){saveMan();saveCheck();}var recs = patrolCloudRecords();
   if(!CHIP_REV&&Object.keys(CHIP).length){CHIP_REV=new Date().toISOString();saveChip(false);}
-  return await SEC.cloudPush(TOOL, recs, { rounds: ROUNDS.length, scans: SCAN.length, checkpoints: totalCp(), confirmations:CHECK.length }, { chip:SEC.replaceObject(CHIP,CHIP_REV||'1970-01-01T00:00:00.000Z'),patrolRules:PATROL_RULES });
+  return await SEC.cloudPush(TOOL, recs, { rounds: ROUNDS.length, scans: SCAN.length, checkpoints: totalCp(), confirmations:CHECK.length }, { chip:SEC.replaceObject(CHIP,CHIP_REV||'1970-01-01T00:00:00.000Z'),patrolRules:PATROL_RULES,patrolSites:PATROL_SITES });
 }
 async function doDownload(opts) {
   if (!(opts && opts.auto) && !confirm('⬇️☁ ' + t('下載會合併巡更棒、人工記錄及巡邏確認；同一分鐘＋Chip 或同一 ID 不會重複，較新的資料優先。繼續？', 'Download merges wand scans, manual records and patrol checks. The same chip within a minute, or the same ID, is never duplicated; newer data wins. Continue?', 'ការទាញយកនឹងបញ្ចូលការស្កេន កំណត់ត្រាដោយដៃ និងការបញ្ជាក់។ Chip ដដែលក្នុងមួយនាទី ឬ ID ដដែល មិនស្ទួនទេ; ទិន្នន័យថ្មីជាងឈ្នះ។ បន្តទេ?'))) return false;
-  var recs = await SEC.cloudPull(TOOL, { force:!(opts && opts.auto), localRecords:patrolCloudRecords(), localExtra:{ chip:SEC.replaceObject(CHIP,CHIP_REV||'1970-01-01T00:00:00.000Z'),patrolRules:PATROL_RULES } });
+  var recs = await SEC.cloudPull(TOOL, { force:!(opts && opts.auto), localRecords:patrolCloudRecords(), localExtra:{ chip:SEC.replaceObject(CHIP,CHIP_REV||'1970-01-01T00:00:00.000Z'),patrolRules:PATROL_RULES,patrolSites:PATROL_SITES } });
   if (!recs) return false;
   if (recs._cloudMeta && recs._cloudMeta.unchanged) return true;
   var local = SCAN.map(function (s) { return Object.assign({_k:'scan'},s); })
@@ -2355,6 +2459,10 @@ async function doDownload(opts) {
   CHECK = m.records.filter(function (r) { return r._k === 'check'; }).map(function (r) { var x=Object.assign({},r); delete x._k; return x; });
   patrolDedupe(); patrolScanDedupe();
   var ex=recs._cloudExtra||{},remoteChip=SEC.unwrapObject(ex.chip||{}),chipMerged=SEC.mergeObject({chip:SEC.replaceObject(CHIP,CHIP_REV||'1970-01-01T00:00:00.000Z')},{chip:SEC.replaceObject(remoteChip.data,remoteChip.updatedAt||(recs._cloudMeta&&recs._cloudMeta.updatedAt)||'1970-01-01T00:00:00.000Z')},TOOL).chip,chipOut=SEC.unwrapObject(chipMerged);CHIP=chipOut.data;CHIP_REV=chipOut.updatedAt||CHIP_REV;
+  if(ex.patrolSites&&typeof ex.patrolSites==='object'){
+    PATROL_SITES=SEC.mergeObject(PATROL_SITES,ex.patrolSites,TOOL+'-sites');
+    await SEC.dbPut(LS_SITES,PATROL_SITES);
+  }
   if(ex.patrolRules&&typeof ex.patrolRules==='object'){
     PATROL_RULES=SEC.mergeObject(PATROL_RULES,ex.patrolRules,TOOL+'-rules');
     await SEC.dbPut(LS_RULES,PATROL_RULES);

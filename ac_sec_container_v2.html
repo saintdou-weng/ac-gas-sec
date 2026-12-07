@@ -77,8 +77,6 @@
     <button class="sb"    data-m="gate"><span class="i">📤</span><span class="t" data-zh="出廠/出貨單" data-en="Gate Pass" data-km="លិខិតចេញ">出廠/出貨單</span><span class="s">GATE PASS · DELIVERY</span></button>
   </div>
 
-  <div id="pnavHost"></div>
-  <div id="secPTab"></div>
 
   <!-- ══════════════════ 模組 A：貨櫃車出入 ══════════════════ -->
   <div id="mod-truck">
@@ -90,6 +88,10 @@
       <button class="tab" data-p="tk-data" data-zh="💾 資料管理" data-en="💾 Data" data-km="💾 ទិន្នន័យ">💾 資料管理</button>
     </div>
 
+    <div class="row" id="tkQuick" style="margin:10px 0">
+      <button class="btn" onclick="tkAdd()">➕ <span data-zh="登記貨櫃進出" data-en="Log container entry / exit" data-km="កត់ត្រាកុងតឺន័រ ចូល / ចេញ">登記貨櫃進出</span></button>
+      <button class="btn gh" onclick="tkImp()">📥 <span data-zh="匯入登記表" data-en="Import register" data-km="នាំចូលបញ្ជី">匯入登記表</span></button>
+    </div>
     <div class="page" id="p-tk-board">
       <div class="grid g4" style="margin-bottom:12px">
         <div class="kpi"><div class="v" id="tk1">0</div><div class="l" data-zh="期間涉及車次" data-en="Visits in period" data-km="ចំនួនរថយន្តក្នុងរយៈពេល">期間涉及車次</div></div>
@@ -102,7 +104,6 @@
           <span class="sp">
             <select id="tkFie" style="width:auto" onchange="renderTk()"><option value="" data-zh="全部" data-en="All" data-km="ទាំងអស់">全部</option><option value="imp" data-zh="🟢 進口" data-en="🟢 Import" data-km="🟢 នាំចូល">🟢 進口</option><option value="exp" data-zh="🔴 出口" data-en="🔴 Export" data-km="🔴 នាំចេញ">🔴 出口</option></select>
             <input id="tkQ" placeholder="搜尋貨櫃號/司機…" data-zh="搜尋貨櫃號/司機…" data-en="Search container / driver…" data-km="ស្វែងរកកុងតឺន័រ / អ្នកបើកបរ…" style="width:150px" oninput="renderTk()">
-            <button class="btn sm" onclick="tkAdd()">➕ <span data-zh="新增" data-en="Add" data-km="បន្ថែម">新增</span></button>
             <button class="btn sm gh" onclick="openContainerTelegram()">✈️ <span data-zh="Telegram 摘要" data-en="Telegram summary" data-km="សង្ខេប Telegram">Telegram 摘要</span></button>
             <button class="btn sm gh" onclick="tkExp()">📊 Excel</button>
           </span></h3>
@@ -316,6 +317,8 @@
       </div>
     </div>
   </div>
+  <div id="pnavHost"></div>
+  <div id="secPTab"></div>
 </div>
 
 <!-- 貨櫃車 Modal -->
@@ -531,8 +534,8 @@ document.getElementById('subnav').addEventListener('click', function (e) {
   ['truck','insp','gate'].forEach(function (m) {
     document.getElementById('mod-' + m).style.display = m === MOD ? '' : 'none';
   });
-  document.getElementById('pnavHost').style.display = (MOD === 'insp' || MOD === 'gate') ? 'none' : '';
   renderAll();
+  window.scrollTo(0,0);
 });
 /* 各模組分頁 */
 document.querySelectorAll('.tabs').forEach(function (bar) {
@@ -545,10 +548,8 @@ document.querySelectorAll('.tabs').forEach(function (bar) {
     var host = document.getElementById('mod-' + mod);
     host.querySelectorAll('.page').forEach(function (p) { p.style.display = 'none'; });
     document.getElementById('p-' + b.dataset.p).style.display = '';
-    if (mod === 'truck') document.getElementById('pnavHost').style.display = (b.dataset.p === 'tk-data' || b.dataset.p === 'tk-photo') ? 'none' : '';
-    /* 照片分頁列出所有月份（不受上面的期間限制），期間列在照片分頁收起來 */
-    var pn = document.getElementById('pnavHost'); if (pn && /-photo$/.test(b.dataset.p)) pn.style.display = 'none'; else if (pn && mod !== 'truck') pn.style.display = '';
     renderAll();
+    window.scrollTo(0,0);
   });
 });
 function showPage(mod, page) {
@@ -561,7 +562,13 @@ document.getElementById('gd_date').value = SEC.ymd();
 document.getElementById('gd_time').value = SEC.hm();
 buildChecks(); ciAddItem(); gdType('gp'); gdAddItem();
 window.onLangChange = function () { containerLangRefresh(); renderAll(); };
-SEC.dataReady().then(load).then(function () { renderAll(); SEC.markPageReady(); }).catch(SEC.bootError);
+SEC.dataReady().then(load).then(function () {
+  const section=new URLSearchParams(location.search).get('section');
+  if(section==='gate')showPage('gate','gd-new');
+  else if(section==='insp')showPage('insp','ci-form');
+  else renderAll();
+  SEC.markPageReady();
+}).catch(SEC.bootError);
 
 /* ═══ 智慧匯入／參考報告登記（2026-10-22）：同一個匯入器（tkImp 貨櫃車登記表）、同一套 Telegram 摘要邏輯（docs/SMART_IMPORT_GUIDE.md） ═══ */
 SEC.registerImporter(TOOL, { default:'excel', kinds:{
@@ -621,10 +628,47 @@ function containerLangRefresh() {
   if (QR_CONT_INFO.mode) qrContainerLangRefresh();
 }
 
+var currentContainerLayout='';
+function positionContainerReports() {
+  var selected = document.querySelector('[data-tabs="' + MOD + '"] .tab.on');
+  if (!selected) return;
+  var key = selected.dataset.p, p = document.getElementById('p-' + key);
+  if (currentContainerLayout === key) {
+    if (key === 'tk-board') document.getElementById('p-tk-ana').style.display = '';
+    if (key === 'gd-new') {
+      document.getElementById('p-gd-rec').style.display = '';
+      document.getElementById('p-gd-ana').style.display = '';
+    }
+    return;
+  }
+  currentContainerLayout = key;
+  var nav = document.getElementById('pnavHost'), summary = document.getElementById('secPTab');
+  var show = !/-(photo|data)$/.test(key);
+  nav.style.display = summary.style.display = show ? '' : 'none';
+  // Remove the previous overview panes before showing the selected tab.
+  ['tk-ana','gd-rec','gd-ana'].forEach(function (id) {
+    document.getElementById('p-' + id).style.display = key === id ? '' : 'none';
+  });
+  if (key === 'gd-new' || key === 'ci-form') p.after(nav, summary);
+  else p.before(nav);
+  if (key === 'tk-board' || key === 'gd-new') {
+    var analytics = document.getElementById(key === 'tk-board' ? 'p-tk-ana' : 'p-gd-ana');
+    if (key === 'gd-new') {
+      var records = document.getElementById('p-gd-rec');
+      summary.after(records, analytics);
+      records.style.display = '';
+    } else {
+      p.after(summary, analytics);
+    }
+    analytics.style.display = '';
+  } else if (key !== 'ci-form') p.after(summary);
+}
+
 function renderAll() {
-  if (MOD === 'truck') { renderTk(); renderTkCo(); renderTkAna(); }
-  if (MOD === 'insp')  { renderCi(); renderCiAna(); }
-  if (MOD === 'gate')  { renderGd(); renderGdAna(); }
+  positionContainerReports();
+  if (MOD === 'truck') { renderTk(); renderTkCo(); if (document.getElementById('p-tk-ana').style.display !== 'none') renderTkAna(); }
+  if (MOD === 'insp')  { renderCi(); if (document.getElementById('p-ci-ana').style.display !== 'none') renderCiAna(); }
+  if (MOD === 'gate')  { renderGd(); if (document.getElementById('p-gd-ana').style.display !== 'none') renderGdAna(); }
   if (window.CT_GAL) Object.keys(CT_GAL).forEach(function (k) { var g = CT_GAL[k], pg = document.getElementById('p-' + k); if (g && pg && pg.style.display !== 'none') g.refresh(); });
 }
 function inPer(arr) { return live(arr).filter(function (r) { return PER.has(r.date); }); }
@@ -1313,11 +1357,19 @@ function gdExp() {
 function chart(id, type, labels, ds, legend) {
  var el = document.getElementById(id); if (!el) return;
   if (typeof Chart === 'undefined') { el.parentNode.innerHTML = '<div class="empty" style="padding:30px">📊 ' + SEC.esc(L('圖表元件未載入，表格功能仍可使用；請重新整理後再試。', 'Chart library not loaded; tables still work. Refresh to try again.', 'មិនអាចផ្ទុកក្រាហ្វ; តារាងនៅតែប្រើបាន។ សូមផ្ទុកទំព័រឡើងវិញ។')) + '</div>'; return; }
-  if (CH[id]) CH[id].destroy();
-  CH[id] = new Chart(el, { type: type, data: { labels: labels, datasets: ds },
+  var data = { labels:labels, datasets:ds }, signature = JSON.stringify(data);
+  if (CH[id] && CH[id].$containerSignature === signature) return;
+  if (CH[id]) {
+    CH[id].data = data;
+    CH[id].$containerSignature = signature;
+    CH[id].update();
+    return;
+  }
+  CH[id] = new Chart(el, { type: type, data: data,
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: legend || type === 'doughnut', position: 'bottom', labels: { font: { size: 10 } } } },
       scales: type === 'doughnut' ? {} : { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
+  CH[id].$containerSignature = signature;
 }
 function doBackup() { SEC.backupJson({ truck: TK, inspection: CI, gate: GD }, 'container_backup_' + SEC.ymd() + '.json'); }
 function restore() {
@@ -1868,7 +1920,7 @@ if (SEC.Compact) {
   var ctCi = function (tr) { var id = ctRid(tr, 'editCi'); return CI.filter(function (x) { return x.id === id; })[0] || null; };
   var ctGd = function (tr) { var id = ctRid(tr, 'editGd'); return GD.filter(function (x) { return x.id === id; })[0] || null; };
   var ctArr = function (v) { return Array.isArray(v) ? v.filter(Boolean) : []; };
-  window.CT_TK_CMP = SEC.Compact.attach({ card:'#p-tk-board .card', table:'#p-tk-board table', kpis:'#p-tk-board .grid.g4', keep:'h3 .sp>button[onclick^="tkAdd"]', cols:{ title:[2,5], sub:[0,1,3,4], right:[6,7], actions:9 }, labelRight:true,
+  window.CT_TK_CMP = SEC.Compact.attach({ card:'#p-tk-board .card', table:'#p-tk-board table', kpis:'#p-tk-board .grid.g4', cols:{ title:[2,5], sub:[0,1,3,4], right:[6,7], actions:9 }, labelRight:true,
     photos:function (tr) { var r = ctTk(tr); return r ? truckAllPhotos(r) : []; },
     photoGroups:function (tr) { var r = ctTk(tr); if (!r) return []; return [{ date:r.date, title:'🚛 ' + L('入廠', 'Entry', 'ចូល') + (r.timeIn ? ' ' + r.timeIn : ''), photos:truckEntryPhotos(r) }, { date:truckExitDate(r), title:'🚚 ' + L('出廠', 'Exit', 'ចេញ') + (r.timeOut ? ' ' + r.timeOut : ''), photos:truckExitPhotos(r) }]; },
     /* 2026-11-22 Paul：同一個貨櫃號／同一台車的歷史進出記錄也要看得到（含照片） */
@@ -1906,7 +1958,7 @@ if (SEC.Compact) {
 }
 
 /* 2026-11-26 日週月年期間總表（學 sewing，一體適用）：每次 renderAll 後畫 */
-(function(){var _ra=renderAll;renderAll=function(){var r=_ra.apply(this,arguments);try{if(SEC.periodTable){if(MOD==='truck')SEC.periodTable('secPTab',{per:PER,rows:live(TK),date:function(r){return r.date;},metrics:[
+(function(){var _ra=renderAll;renderAll=function(){var r=_ra.apply(this,arguments);try{if(SEC.periodTable&&document.getElementById('secPTab').style.display!=='none'){if(MOD==='truck')SEC.periodTable('secPTab',{per:PER,rows:live(TK),date:function(r){return r.date;},metrics:[
  {zh:'車次',en:'Trucks',km:'ឡាន',color:'#2563eb',v:function(a){return a.length;}},
  {zh:'進口',en:'Import',km:'នាំចូល',color:'#16a34a',v:function(a){return a.filter(function(r){return r.isImport;}).length;}},
  {zh:'出口',en:'Export',km:'នាំចេញ',color:'#dc2626',v:function(a){return a.filter(function(r){return r.isExport;}).length;}}],bar:[1,2]});

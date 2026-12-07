@@ -46,3 +46,25 @@ test('retains historical rules and rejects invalid settings',()=>{
   assert.equal(P.normalizeRule({...rule,N:{mode:'hour',min:0}}),null);
   assert.equal(P.validDate('2026-02-30'),false);
 });
+
+test('limits hourly targets to the interval selected for a night shift',()=>{
+  const config=P.normalizeRule({dayStart:'06:00',nightStart:'18:00',
+    D:{mode:'off'},N:{mode:'hour',min:2,from:'22:00',to:'02:00'}});
+  const rows=[manual('2026-12-07','21:59','A'),manual('2026-12-07','22:31','A'),
+    manual('2026-12-08','00:10','B'),manual('2026-12-08','00:27','A'),manual('2026-12-08','02:00','A')];
+  const result=P.coverage(config,'2026-12-07','N',rows,'2026-12-08 01:05');
+  assert.equal(result.target,8);
+  assert.equal(result.actual,3);
+  assert.equal(result.due,3);
+  assert.equal(P.shiftContext({'2026-12-07':config},'2026-12-08','00:27').day,'2026-12-07');
+});
+
+test('only returns checkpoints assigned to the current shift and guard',()=>{
+  const old={id:'old'};
+  const day={id:'D',shifts:['D'],guards:[]},night={id:'N',shifts:['N'],guards:['a']};
+  const versions={'2026-12-07':{points:[day,night]}};
+  assert.deepEqual(P.assignedPoints(versions,'2026-12-06','N','a',[old]),[old]);
+  assert.deepEqual(P.assignedPoints(versions,'2026-12-07','D','a',[old]),[day]);
+  assert.deepEqual(P.assignedPoints(versions,'2026-12-07','N','a',[old]),[night]);
+  assert.deepEqual(P.assignedPoints(versions,'2026-12-07','N','b',[old]),[]);
+});
