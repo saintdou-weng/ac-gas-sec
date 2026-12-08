@@ -193,7 +193,7 @@
       const aliases=[p.empId,p.id,p.name,p._attKey].filter(Boolean).map(empKey);
       const matches=k=>aliases.includes(empKey(k));
       const k=Object.keys(month).find(k=>matches(k));
-      const code=k===undefined?'':clean(month[k]?.[d]).toUpperCase();
+      const code=k===undefined?'':clean(month[k]?.[d]||month[k]?.[String(Number(d))]).toUpperCase();
       const punches=(raw||[]).filter(r=>r.date===day&&(matches(r.empId)||matches(r.name)));
       const working=punches.filter(r=>/^[WO]$/.test(clean(r.status).toUpperCase())||(!r.status&&(r.inTime||r.outTime)));
       const rosterShift=twoShift(p.shift||info?.[m+'|'+k]?.shift);
@@ -234,8 +234,35 @@
     })};
   }
 
+
+  function hourlyHistory(events,rules,year,sh){
+    const days=new Map();
+    for(const r of events||[]){
+      if(r.countOnly||r.round?.confirmation||!validDate(r.date)||!validTime(r.time))continue;
+      const c=shiftContext(rules,r.date,r.time);
+      if(c.shift!==sh||c.day<year+'-07-01'||c.day>=year+'-10-01')continue;
+      days.set(c.day,(days.get(c.day)||0)+1);
+    }
+    let hours=0,total=0;
+    for(const [d,n] of days){const [a,b]=shiftBounds(ruleFor(rules,d)||emptyRule(),sh);hours+=(b-a)/60;total+=n;}
+    return {days:days.size,hours,total,rate:hours?total/hours:null};
+  }
+  function hourlyDraft(day,sh,rule,history,people,events,asOf){
+    const [begin,finish]=shiftBounds(rule,sh),cfg=rule[sh]||{},windows=[];
+    const at=n=>stamp(n<1440?day:offset(day,1),hm(n));
+    const legacy=events.some(r=>r.countOnly);
+    const rate=history.rate??(cfg.mode==='hour'?cfg.min:cfg.mode==='shift'?cfg.min/((finish-begin)/60):null);
+    for(let n=begin,i=0;n<finish;n+=60,i++){
+      const end=Math.min(n+60,finish),start=at(n),stop=at(end);
+      const actual=events.filter(r=>!r.countOnly&&stamp(r.date,r.time)>=start&&stamp(r.date,r.time)<stop).length;
+      const target=rate===null?null:Math.max(0,Math.round((end-begin)/60*rate)-Math.round((n-begin)/60*rate));
+      windows.push({start,end:stop,anchor:n,target,actual,count:Math.max(actual,target??0),due:asOf>=stop,guard:people.length?people[i%people.length]:null,legacy});
+    }
+    return {windows,rate,legacy};
+  }
+
   if(typeof module!=='undefined'&&module.exports){
-    module.exports={validDate,validTime,offset,ruleFor,shiftFor,emptyRule,normalizeRule,actualRounds,coverage,eventKey,sameEvent,shiftContext,assignedPoints,windowFor,guardTarget,pointGuards,shiftIds,batchWindows,batchPlan,attendanceTeam,twoShift,historySuggestions,makeShiftDraft};
+    module.exports={validDate,validTime,offset,ruleFor,shiftFor,emptyRule,normalizeRule,actualRounds,coverage,eventKey,sameEvent,shiftContext,assignedPoints,windowFor,guardTarget,pointGuards,shiftIds,batchWindows,batchPlan,attendanceTeam,twoShift,historySuggestions,makeShiftDraft,hourlyHistory,hourlyDraft};
     return;
   }
 
@@ -260,18 +287,19 @@
 
 
 
-  let quickShift='D',quickNotice='',quickBusy=false,quickDraft=null,quickEdited=new Map();
+  let quickShift='D',quickNotice='',quickBusy=false,quickDraft=null,quickEdited=new Map(),hourEdits=new Map(),hourDay='',hourMode=true;
   let attRows={},attRaw=[],attInfo={},attLoading=true,attCloudTried=false,attRemote=[];
   function currentDraft(day,sh){
     const rules=api.rules(),staff=guardsFor(day),att=attendanceTeam(day,sh,staff,attRows,attRaw,attInfo);
     const events=api.rounds(day).filter(r=>{const c=shiftContext(rules,r.date,r.time);return c.day===day&&c.shift===sh;});
     const history=historySuggestions(api.history?api.history():[],rules,day.slice(0,4),sh);
     const stored=api.countRecords?api.countRecords(day,sh):[];
-    const draft=makeShiftDraft(day,sh,att.people,events,history,stored);
+    const candidates=att.people.concat(att.unknown.map(p=>({...p,_provisional:true})));const draft=makeShiftDraft(day,sh,candidates,events,history,stored);
     return {draft,att,events,history};
   }
   function renderQuick(){
     const host=$('patrolQuick'),planDate=$('patrolPlanDate');if(!host||!planDate)return;
+    if(hourMode){renderHourly(host,planDate);return;}
     const day=planDate.value||offset(today(),-1),sh=quickShift,rules=api.rules(),rule=ruleFor(rules,day)||emptyRule();
     const {draft,att,events,history}=currentDraft(day,sh),scope=day+'|'+sh;
     if(quickDraft?.date!==day||quickDraft?.shift!==sh)quickEdited.clear();
@@ -280,7 +308,7 @@
     const [begin,finish]=shiftBounds(rule,sh),until=stamp(finish<1440?day:offset(day,1),hm(finish)),finished=now()>=until;
     const route=api.chips(day),total=draft.rows.reduce((n,r)=>n+r.count,0),cov=coverage(rule,day,sh,events,now());
     const noHistory=draft.rows.some(r=>r.suggested===null&&!r.confirmed&&!r.actual&&!quickEdited.has(r.id));
-    host.innerHTML='<h3>🛡️ '+escL('每日巡邏人員確認','Daily guard patrol confirmation','បញ្ជាក់ការល្បាតប្រចាំថ្ងៃ')+'</h3>'+
+    host.innerHTML='<button class="btn sm gh" id="hourBack">🕒 '+escL('返回24小時表','24-hour table','តារាង ២៤ ម៉ោង')+'</button><h3>🛡️ '+escL('每日巡邏人員確認','Daily guard patrol confirmation','បញ្ជាក់ការល្បាតប្រចាំថ្ងៃ')+'</h3>'+
       '<div class="row"><label class="f">'+escL('巡邏日期','Patrol date','ថ្ងៃល្បាត')+'<input type="date" id="quickDate" value="'+E(day)+'" max="'+E(today())+'"></label></div>'+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn '+(sh==='D'?'':'gh')+'" id="quickDay">☀️ '+E(label('D'))+'</button><button class="btn '+(sh==='N'?'':'gh')+'" id="quickNight">🌙 '+E(label('N'))+'</button></div>'+
       '<p class="hint">'+E(hm(begin)+'–'+hm(finish)+(sh==='N'?' +1':''))+' · '+escL('出勤日期','Attendance date','ថ្ងៃវត្តមាន')+' '+E(day)+' · '+escL('整廠','Whole factory','រោងចក្រទាំងមូល')+' '+route.length+'</p>'+
@@ -306,7 +334,7 @@
       photos();q('[data-photo]').onclick=()=>{if(r.photos.length>=4)return;g.SEC.pickPhoto(p=>{if(r.photos.length<4){r.photos.push(p);remember(r);photos();}},760,4-r.photos.length);};
     });
     function choose(sh){quickShift=sh;quickNotice='';renderQuick();}
-    $('quickDay').onclick=()=>choose('D');$('quickNight').onclick=()=>choose('N');
+    $('hourBack').onclick=()=>{hourMode=true;renderQuick();};$('quickDay').onclick=()=>choose('D');$('quickNight').onclick=()=>choose('N');
     $('quickDate').onchange=e=>{if(validDate(e.target.value)){planDate.value=e.target.value;quickNotice='';renderCounts();}};
     $('quickRules').onclick=openRules;$('quickStaff').onclick=()=>readStaff(true);$('quickSummary').onclick=()=>g.openPatrolTelegram?.();
     $('quickExcel').onclick=()=>importCountExcel(draft);
@@ -323,6 +351,47 @@
       finally{quickBusy=false;renderCounts();}
     };
   }
+
+  function renderHourly(host,planDate){
+    const day=planDate.value||offset(today(),-1),rules=api.rules(),rule=ruleFor(rules,day)||emptyRule(),time=now(),route=api.chips(day);
+    if(hourDay!==day){hourEdits.clear();hourDay=day;}
+    const staff=guardsFor(day),history=api.history?api.history():[],blocks=['D','N'].map(sh=>{
+      const att=attendanceTeam(day,sh,staff,attRows,attRaw,attInfo),people=att.people.concat(att.unknown.map(p=>({...p,_provisional:true})));
+      const events=api.rounds(day).filter(r=>{const c=shiftContext(rules,r.date,r.time);return c.day===day&&c.shift===sh;});
+      const hist=hourlyHistory(history,rules,day.slice(0,4),sh),draft=hourlyDraft(day,sh,rule,hist,people,events,time);
+      const issues=api.manualIssues?api.manualIssues(day,sh):[];
+      for(const w of draft.windows){w.blocked=issues.some(r=>stamp(r.date,r.time)>=w.start&&stamp(r.date,r.time)<w.end);const old=hourEdits.get(w.start);if(old!==undefined)w.count=Math.max(w.actual,old);if(w.blocked&&old===undefined)w.count=w.actual;}
+      return {sh,att,people,events,hist,...draft};
+    });
+    const ready=b=>!attLoading&&b.people.length>0&&route.length>0&&!b.legacy&&b.windows.some(w=>w.due&&w.count>w.actual)&&b.windows.every(w=>w.target!==null||hourEdits.has(w.start));
+    const sum=b=>b.windows.reduce((n,w)=>n+w.count,0),guard=p=>p?(p.name||p.empId)+(p._provisional?' *':''):'—';
+    host.innerHTML='<h3>🛡️ '+escL('每日整廠巡邏','Daily factory patrol','ការល្បាតរោងចក្រប្រចាំថ្ងៃ')+'</h3>'+
+      '<div class="row"><input id="quickDate" type="date" value="'+E(day)+'" max="'+E(today())+'"><button id="hourYesterday" class="btn sm gh">'+escL('昨天','Yesterday','ម្សិលមិញ')+'</button><button id="hourBoth" class="btn" '+(!blocks.every(b=>b.windows.every(w=>w.due))||!blocks.some(ready)||blocks.some(b=>!b.people.length||b.legacy||b.windows.some(w=>w.target===null&&!hourEdits.has(w.start)))||quickBusy?'disabled':'')+'>✅ '+escL('日夜班一鍵全巡','Confirm both shifts','បញ្ជាក់វេនទាំងពីរ')+'</button></div>'+
+      (attLoading?'<p class="hint">'+escL('讀取出勤中','Reading attendance','កំពុងអានវត្តមាន')+'</p>':'')+
+      blocks.map(b=>'<section style="margin:10px 0;padding:8px;border:1px solid var(--line);border-radius:12px"><div style="border-radius:8px;padding:8px;background:'+(b.sh==='D'?'#fff0be;color:#674400':'#dae6ff;color:#183b78')+'"><b>'+(b.sh==='D'?'☀️ ':'🌙 ')+E(label(b.sh))+'</b> · '+b.people.length+' '+escL('人','guards','នាក់')+' · '+sum(b)+' '+escL('趟','rounds','ជុំ')+'<br><small>'+escL('7–9月平均','Jul–Sep average','មធ្យម កក្កដា–កញ្ញា')+' '+(b.hist.rate===null?'—':b.hist.rate.toFixed(2))+' / h · '+b.hist.days+' '+escL('班次','shifts','វេន')+(b.hist.rate===null&&b.rate!==null?' · '+escL('沿用設定','Saved rule','ការកំណត់ចាស់'):'')+'</small><div style="overflow-wrap:anywhere;font-size:12px">'+E(b.people.map(guard).join(' · '))+'</div></div>'+
+      (b.att.unknown.length?'<small>⚠️ '+escL('* 出勤未登記，暫依名冊建議；確認前核對人員。','* Attendance missing; roster suggested. Verify before confirming.','* មិនទាន់មានវត្តមាន សូមពិនិត្យបញ្ជីឈ្មោះ។')+'</small>':'')+
+      (b.legacy?'<p class="hint">⚠️ '+escL('已有整班趟數確認，請用人員明細核對，避免重複。','Existing shift totals: review guard details to avoid duplicates.','មានចំនួនជុំតាមវេនរួច។ សូមពិនិត្យលម្អិត។')+'</p>':'')+
+      '<table style="width:100%;table-layout:fixed;font-size:12px"><thead><tr><th style="width:30%">'+escL('時間','Hour','ម៉ោង')+'</th><th>'+escL('輪巡建議','Suggested guard','អ្នកល្បាត')+'</th><th style="width:35%">'+escL('趟數','Rounds','ជុំ')+'</th></tr></thead><tbody>'+
+      b.windows.map((w,i)=>'<tr data-hour="'+E(w.start)+'" style="background:'+(w.actual>0?'rgba(22,163,74,.15)':i%2?'rgba(128,128,128,.07)':'transparent')+'"><td>'+E(w.start.slice(11)+'–'+w.end.slice(11))+(w.blocked?' ⚠️':'')+'</td><td style="overflow-wrap:anywhere">'+E(guard(w.guard))+'</td><td><div style="display:flex;align-items:center;justify-content:center;gap:3px"><button type="button" class="btn sm gh" data-hminus '+(!w.due||b.legacy?'disabled':'')+'>−</button><b>'+w.count+'</b><button type="button" class="btn sm gh" data-hplus '+(!w.due||b.legacy?'disabled':'')+'>＋</button></div><small>'+escL('已記','Recorded','បានកត់')+' '+w.actual+'</small></td></tr>').join('')+
+      '</tbody></table><button class="btn" type="button" data-shift-save="'+b.sh+'" style="width:100%" '+(!ready(b)||quickBusy?'disabled':'')+'>✅ '+escL('整班確認已巡','Confirm completed shift','បញ្ជាក់ការល្បាតតាមវេន')+'</button></section>').join('')+
+      '<p class="hint" id="quickStatus">'+E(quickNotice||'')+'</p><div class="row"><button class="btn sm gh" id="hourDetail">👥 '+escL('人員明細／異常／匯入','Guard details / issues / import','លម្អិត / បញ្ហា / នាំចូល')+'</button><button class="btn sm gh" id="hourSummary">📤 '+escL('群組摘要','Group summary','សង្ខេបក្រុម')+'</button></div><details><summary>⚙️ '+escL('設定','Settings','កំណត់')+'</summary><div class="row"><button class="btn sm gh" id="hourRules">'+escL('巡邏規則','Patrol rules','កំណត់ការល្បាត')+'</button><button class="btn sm gh" id="hourRefresh">'+escL('更新出勤','Refresh attendance','ធ្វើបច្ចុប្បន្នភាពវត្តមាន')+'</button></div></details>';
+    $('quickDate').onchange=e=>{if(validDate(e.target.value)){planDate.value=e.target.value;renderCounts();readStaff();}};
+    $('hourYesterday').onclick=()=>{planDate.value=offset(today(),-1);renderCounts();readStaff();};
+    $('hourRules').onclick=openRules;$('hourRefresh').onclick=()=>readStaff(true);$('hourSummary').onclick=()=>g.openPatrolTelegram?.();$('hourDetail').onclick=()=>{hourMode=false;renderQuick();};
+    host.querySelectorAll('[data-hour]').forEach(el=>{const w=blocks.flatMap(b=>b.windows).find(x=>x.start===el.dataset.hour);const change=n=>{hourEdits.set(w.start,Math.max(w.actual,Math.min(99,w.count+n)));renderHourly(host,planDate);};el.querySelector('[data-hminus]').onclick=()=>change(-1);el.querySelector('[data-hplus]').onclick=()=>change(1);});
+    async function confirmBlocks(selected){
+      if(quickBusy||!selected.some(ready))return;
+      if(!g.confirm(L('確認表列巡邏確實完成？有漏巡先減趟；輪值與時段是人工確認。','Confirm the listed patrols actually happened? Reduce missed rounds first; rotation and hour are manually confirmed.','បញ្ជាក់ថាការល្បាតក្នុងតារាងបានធ្វើពិត?')))return;
+      const out=[],confirmedAt=new Date().toISOString();
+      for(const b of selected.filter(ready))for(const w of b.windows.filter(w=>w.due&&w.count>w.actual)){
+        if(!w.guard)continue;
+        for(let j=w.actual;j<w.count;j++){const p=b.people[(b.windows.indexOf(w)+j)%b.people.length];out.push({date:w.start.slice(0,10),time:w.start.slice(11),shiftDate:day,shift:b.sh,guard:p.name,guardId:p.empId||p.id,status:'ok',note:'',photos:[],location:'Whole factory',round:{source:'hour-confirmed',points:route.map(p=>({...p,checked:true})),confirmation:{slot:[day,b.sh,w.start,'hour',j].join('|'),windowStart:w.start,windowEnd:w.end,target:w.count,confirmedAt,shiftDate:day,timeBasis:'hour-window',guardBasis:p._provisional?'roster-suggested':'attendance-rotation'}}});}
+      }
+      quickBusy=true;try{const n=await api.save(out,'');quickNotice=L('✅ 已確認 '+n+' 趟','✅ Confirmed '+n+' rounds','✅ បានបញ្ជាក់ '+n+' ជុំ');hourEdits.clear();}catch(e){quickNotice=e.message;}finally{quickBusy=false;renderCounts();}
+    }
+    host.querySelectorAll('[data-shift-save]').forEach(b=>b.onclick=()=>confirmBlocks(blocks.filter(x=>x.sh===b.dataset.shiftSave)));$('hourBoth').onclick=()=>confirmBlocks(blocks);
+  }
+
   function countImportPreview(draft,entries,caption){
     const matched=[],unmatched=[],seen=new Map(),conflicts=new Set();
     for(const e of entries){
@@ -429,7 +498,7 @@
       attRows=rows||{};attRaw=Array.isArray(raw)?raw:[];attInfo=info||{};
       if(g.navigator.onLine&&(force===true||!attCloudTried)){
         attCloudTried=true;
-        const remote=await g.SEC.cloudPull('attendance',{force:false});
+        const remote=await g.SEC.cloudPull('attendance',{force:true});
         if(remote)attRemote=remote;
       }
       if(attRemote.length){
@@ -438,7 +507,7 @@
           const incoming=Array.from(remote),ex=remote._cloudExtra||{};
           for(const [month,people] of Object.entries(ex.attendance||{}))for(const [k,detail] of Object.entries(people))incoming.push({month,_attKey:k,detail,_recordKey:'attendance|month|'+month+'|'+k});
           if(Array.isArray(ex.raw))incoming.push(...ex.raw.map(r=>({...r,_k:'raw'})));
-          const merged=g.SEC.mergeRecords('attendance',local,incoming).records;
+          const merged=g.SEC.mergeRecords('attendance',local,incoming,{persistTombstones:false}).records;
           const next={},rawNext=[];
           for(const r of merged){if(r.month&&r.detail){const k=r._attKey||r.empId||r.name;if(!k)continue;(next[r.month]??={})[k]=r.detail;attInfo[r.month+'|'+k]={...attInfo[r.month+'|'+k],...r};}else if(r._k==='raw'||/^AR-/.test(r.id||''))rawNext.push(r);}
           attRows=next;attRaw=rawNext;
@@ -849,5 +918,5 @@
     g.addEventListener('sec-personnel-updated',()=>readStaff(true));
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)readStaff();});
   }
-  g.SECPatrolOps={init,edit,shiftIds,coverage,ruleFor,emptyRule,makeShiftDraft:(day,shift)=>currentDraft(day,shift).draft,openCount:(day,shift)=>{quickShift=shift;$('patrolPlanDate').value=day;quickEdited.clear();renderCounts();$('patrolQuick').scrollIntoView({block:'start'});},refresh:()=>api&&renderCounts(),actualRounds,eventKey,sameEvent,validDate,shiftContext,assignedPoints,guardIdFor:(day,name)=>{const p=matchGuard(day,name,'');return p?staffKey(p):'';}};
+  g.SECPatrolOps={init,edit,shiftIds,coverage,ruleFor,emptyRule,makeShiftDraft:(day,shift)=>currentDraft(day,shift).draft,openCount:(day,shift)=>{hourMode=false;quickShift=shift;$('patrolPlanDate').value=day;quickEdited.clear();renderCounts();$('patrolQuick').scrollIntoView({block:'start'});},refresh:()=>api&&renderCounts(),actualRounds,eventKey,sameEvent,validDate,shiftContext,assignedPoints,guardIdFor:(day,name)=>{const p=matchGuard(day,name,'');return p?staffKey(p):'';}};
 })(typeof window==='undefined'?globalThis:window);
