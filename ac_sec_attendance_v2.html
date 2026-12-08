@@ -100,7 +100,7 @@
       <div class="kpi err"><div class="v" id="k4">0</div><div class="l" data-zh="曠職人日" data-en="Absent" data-km="អវត្តមាន">曠職人日</div></div>
     </div>
 
-    <div id="secPTab"></div>
+    <div class="hint" data-zh="下方統計及圖表依所選期間的已載入紀錄計算。" data-en="Cards and charts use loaded records for the selected period." data-km="ស្ថិតិ និងក្រាហ្វគិតតាមទិន្នន័យដែលបានអាន។">下方統計及圖表依所選期間的已載入紀錄計算。</div><div id="secPTab"></div>
   </div>
 
   <!-- ═══ 工時彙總 ═══ -->
@@ -558,16 +558,16 @@ function renderGrid() {
   }).join('') + '</tbody>';
   t0.innerHTML = head + body;
 
-  t0.querySelectorAll('[data-edit-person]').forEach(function(b){b.onclick=function(){editAttendancePerson(b.dataset.editPerson);};});
-  t0.querySelectorAll('[data-remove-person]').forEach(function(b){b.onclick=function(){editAttendancePerson(b.dataset.removePerson,true);};});
+  t0.querySelectorAll('[data-edit-person]').forEach(function(b){b.disabled=!ATT_HYDRATED;b.onclick=function(){if(ATT_HYDRATED)editAttendancePerson(b.dataset.editPerson);};});
+  t0.querySelectorAll('[data-remove-person]').forEach(function(b){b.disabled=!ATT_HYDRATED;b.onclick=function(){if(ATT_HYDRATED)editAttendancePerson(b.dataset.removePerson,true);};});
   t0.querySelectorAll('[data-att-day]').forEach(function(b){b.onclick=function(){ATT_DAY=b.dataset.attDay;attPaintDay(STAFF,M,'local');t0.querySelectorAll('.dh').forEach(x=>x.classList.toggle('att-sel',x.contains(b)));};});
   t0.querySelectorAll('.cell').forEach(function(el){el.onclick=function(){if(!ATT_HYDRATED||!ATT_EDIT||BRUSH===null)return;paint(el);};});
   renderKpi();
 }
 function paint(el) {
   var M = monthMap(), k = el.dataset.k, d = el.dataset.d;
+  if(!ATT_HYDRATED||!ATT_EDIT||BRUSH===null||ym()+'-'+d>attTodayDate())return;
   if (!M[k]) M[k] = {};
-  if(ym()+'-'+d>attTodayDate())return;
   if(BRUSH===''&&M[k][d]&&!confirm(t('確定清除這格？','Clear this record?','លុបកំណត់ត្រានេះ?')))return;
   if (BRUSH === '') delete M[k][d]; else M[k][d] = BRUSH;
   if (!Object.keys(M[k]).some(function (day) { return !!CODE[M[k][day]]; })) {
@@ -614,7 +614,7 @@ function stats(r) {
 }
 function renderKpi() {
   var tw = 0, thr = 0, ta = 0;
-  STAFF.forEach(function (r) { var s = stats(r); tw += s.c.W + s.c.O; thr += s.hrs; ta += s.c.A; });
+  var range=PER.range();Object.keys(ATT||{}).filter(m=>m>=range.from.slice(0,7)&&m<=range.to.slice(0,7)).forEach(m=>{Object.values(ATT[m]||{}).forEach(row=>Object.keys(row||{}).forEach(d=>{var date=m+'-'+SEC.p2(Number(d)),c=row[d];if(date<range.from||date>range.to||!CODE[c])return;if(c==='W'||c==='O')tw++;if(c==='A')ta++;thr+=CODE[c].hr*hrDay();}));});
   document.getElementById('k1').textContent = STAFF.length;
   document.getElementById('k2').textContent = tw;
   document.getElementById('k3').textContent = thr.toLocaleString();
