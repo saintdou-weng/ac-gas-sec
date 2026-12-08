@@ -1694,7 +1694,64 @@ function commuteSummaryData(st) {
   l.forEach(function (r) { var k = r.empId || r.name || '—'; if (!uniq[k]) uniq[k] = { n:0, name:r.name, dept:r.dept, id:r.empId }; uniq[k].n++; });
   return { p:p, car:c, bike:b, shuttle:sh, late:l, gate:g, uniq:uniq, rep:Object.keys(uniq).filter(function (k) { return uniq[k].n >= 3; }), trips:commuteVehicleGroups(c) };
 }
+function commuteBikeLegacySummary(st) {
+  var lang = st.lang || 'zh', G = SEC.TG, lb = function (zh, en, km) { return G.lbl(lang, zh, en, km); }, D = commuteSummaryData(st), p = D.p;
+  var day = st.ptype === 'day', avgB = D.bike.length ? Math.round(D.bike.reduce(function (s, r) { return s + (+r.total || 0); }, 0) / D.bike.length) : 0;
+  var pax = D.gate.reduce(function (s2, r) { return s2 + (+r.pax || 0); }, 0), timeBad = D.gate.filter(function (r) { return commuteTimeIssue(r.outTime, r.inTime); });
+  var txt = G.head('🚦', lb('通勤交通','Commute','ការធ្វើដំណើរបុគ្គលិក'), p.label(), (st.scope && st.scope !== 'all') ? '🗂 ' + SEC.esc(commuteScopeLabel(st, lang)) : '');
+  var k = [];
+  if (commuteScopeOn(st,'vehicle')) k.push(['🚐', lb('派車','Trips','ដំណើរ'), D.trips.length]);
+  if (commuteScopeOn(st,'gate')) k.push(['🚛', lb('出入閘','Gate','ច្រក'), D.gate.length + (pax ? ' (👥' + pax + ')' : '')]);
+  var bikeA = D.bike.reduce(function (s2, r) { return s2 + (+r.a || 0); }, 0), bikeB = D.bike.reduce(function (s2, r) { return s2 + (+r.b || 0); }, 0), bikeN = D.bike.length || 1;
+  var bikeAB = D.bike.length ? '</b> · A ' + Math.round(bikeA / (day ? 1 : bikeN)) + ' · B ' + Math.round(bikeB / (day ? 1 : bikeN)) + '<b>' : '';
+  if (commuteScopeOn(st,'bike')) k.push(['🏍', day ? lb('機車','Bikes','ម៉ូតូ') : lb('機車日均','Bikes/day','ម៉ូតូ/ថ្ងៃ'), (day ? (D.bike[0] ? (+D.bike[0].total || 0) : 0) : avgB) + bikeAB]);
+  if (commuteScopeOn(st,'late')) k.push(['⏰', lb('遲到','Late','មកយឺត'), D.late.length + (Object.keys(D.uniq).length && !day ? ' (' + Object.keys(D.uniq).length + ' ' + lb('人','ppl','នាក់') + ')' : '')]);
+  txt += '\n' + G.kpis(k, 2);
+  /* 2026-11-17：週／月報列出哪幾個工作日沒記（機車點數每天點）；派車、出入閘、遲到是有才記，不列 */
+  if (G.missed) {
+    if (commuteScopeOn(st,'bike')) { var MB = G.missed(p, D.bike.map(function (r) { return r.date; }), lang, { what:['🏍 機車點數', '🏍 Bike count', '🏍 រាប់ម៉ូតូ'] }); if (MB.line) txt += '\n' + MB.line; }
+  }
+  var warn = [];
+  if (timeBad.length) warn.push('⚠️ ' + lb('出入閘時間有誤','Gate time to check','ម៉ោងច្រកត្រូវពិនិត្យ') + ' <b>' + timeBad.length + '</b>');
+  if (D.rep.length && !day) warn.push('🔁 ' + lb('遲到 3 次以上','Late 3+ times','មកយឺត 3 ដង+') + ' <b>' + D.rep.length + '</b>');
+  var stillIn = D.gate.filter(function (r) { return r.inTime && !r.outTime; }).length;
+  if (day && stillIn) warn.push('🏭 ' + lb('車輛仍在廠內','Still inside','នៅក្នុងរោងចក្រ') + ' <b>' + stillIn + '</b>');
+  txt = txt.replace('━━━━━━━━━━━━', '━━━━━━━━━━━━\n' + G.verdict(timeBad.length ? 'bad' : warn.length ? 'warn' : 'ok',
+    warn.length ? lb(warn.length + ' 項需注意', warn.length + ' to check', warn.length + ' ត្រូវពិនិត្យ') : lb('一切正常', 'All clear', 'ធម្មតាទាំងអស់')));
+  if (warn.length) txt += '\n' + warn.join('  ·  ');
+  if (day || D.trips.length <= 6) {
+    if (D.trips.length) txt += G.sec('🚐', lb('派車行程','Vehicle trips','ដំណើររថយន្ត')) + '\n' + D.trips.slice(0, 12).map(function (t) { return commuteTripLine(t, lang, !day); }).join('\n') + (D.trips.length > 12 ? '\n… +' + (D.trips.length - 12) : '');
+  }
+  if (!day && commuteScopeOn(st,'bike')) { var bars = commuteBikeBars(D, st, lang); if (bars.length) txt += G.sec('🏍', (st.ptype === 'week' ? lb('機車停車（每天）','Bike parking by day','ចំណតម៉ូតូប្រចាំថ្ងៃ') : lb('機車停車（日均）','Bike parking per day','ចំណតម៉ូតូ/ថ្ងៃ')) + ' · 🟦 A · 🟧 B') + '\n' + bars.join('\n'); }
+  if (day || D.gate.length <= 8) {
+    if (D.gate.length) txt += G.sec('🚛', lb('出入閘','Gate log','កំណត់ត្រាច្រក') + ' · ' + D.gate.length) + '\n' + commuteGateBlock(D.gate.slice(0, 10), lang, !day).join('\n') + (D.gate.length > 10 ? '\n… +' + (D.gate.length - 10) : '');
+  } else if (timeBad.length) {
+    txt += G.sec('⚠️', lb('時間有誤','Time to check','ម៉ោងត្រូវពិនិត្យ')) + '\n' + timeBad.slice(0, 6).map(function (r) { return '📅 ' + G.d(r.date) + ' ' + commuteGateLines(r, lang).join('\n'); }).join('\n');
+  }
+  if (day) {
+    if (D.late.length) txt += G.sec('⏰', lb('遲到','Late','មកយឺត') + ' · ' + D.late.length) + '\n' + D.late.slice(0, 20).map(commuteLateLine).join('\n') + (D.late.length > 20 ? '\n… +' + (D.late.length - 20) : '');
+  } else if (D.late.length) {
+    /* 20261106 精簡：週／月／年只放部門前 3 名＋遲到最多的前 5 人；完整部門表與名單在附圖（像餐費摘要的部門表）。 */
+    var dl = commuteLateByDept(D), top = dl.slice(0, 3);
+    txt += G.sec('⏰', lb('遲到','Late','មកយឺត') + ' · ' + D.late.length);
+    if (top.length) txt += '\n🏭 ' + top.map(function (x) { return SEC.esc(x.dept) + ' <b>' + x.n + '</b>'; }).join(' · ') + (dl.length > 3 ? ' · +' + (dl.length - 3) : '');
+    if (D.rep.length) {
+      var reps = D.rep.slice().sort(function (a, b) { return D.uniq[b].n - D.uniq[a].n; });
+      txt += '\n🔁 ' + lb('遲到最多','Most late','មកយឺតច្រើនជាងគេ') + '\n' + reps.slice(0, 5).map(function (key) { var u = D.uniq[key]; return '• ' + SEC.esc(u.id || '—') + ' <b>' + SEC.esc(u.name || key) + '</b> · <b>' + u.n + '</b>' + lb('次','×','ដង'); }).join('\n') + (reps.length > 5 ? '\n… +' + (reps.length - 5) + ' · 📊 ' + lb('完整名單見圖表','full list in chart','បញ្ជីពេញក្នុងតារាង') : '');
+    }
+  }
+  /* 數字核對（學考勤摘要）：機車 A＋B 要等於合計；對不上就列出是哪幾天 */
+  if (D.bike.length && commuteScopeOn(st,'bike')) {
+    var off = D.bike.filter(function (r) { return ((+r.a || 0) || (+r.b || 0)) && Math.abs((+r.a || 0) + (+r.b || 0) - (+r.total || 0)) > 0; });
+    txt += '\n\n' + (off.length ? '⚠️ ' + lb('機車 A＋B≠合計','Bikes A+B ≠ total','ម៉ូតូ A+B ≠ សរុប') + ' · ' + off.slice(0, 5).map(function (r) { return G.d(r.date); }).join(' ') : '✅ ' + lb('機車 A＋B＝合計，已核對正確','Bikes A+B = total — verified','ម៉ូតូ A+B = សរុប — បានផ្ទៀងផ្ទាត់'));
+  }
+  if (!D.car.length && !D.gate.length && !D.bike.length && !D.late.length) txt += '\n\nℹ️ ' + lb('這段期間沒有紀錄','No records in this period','គ្មានកំណត់ត្រាក្នុងរយៈពេលនេះ');
+  return txt;
+}
+
+
 function commuteSummary(st) {
+  if(st.scope==='bike')return commuteBikeLegacySummary(st);
   var lang = st.lang || 'zh', G = SEC.TG, lb = function (zh, en, km) { return G.lbl(lang, zh, en, km); }, D = commuteSummaryData(st), p = D.p;
   var day = st.ptype === 'day', avgB = D.bike.length ? Math.round(D.bike.reduce(function (s, r) { return s + (+r.total || 0); }, 0) / D.bike.length) : 0;
   var pax = D.gate.reduce(function (s2, r) { return s2 + (+r.pax || 0); }, 0), timeBad = D.gate.filter(function (r) { return commuteTimeIssue(r.outTime, r.inTime); });
