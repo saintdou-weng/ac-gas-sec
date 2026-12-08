@@ -1,7 +1,7 @@
 /* Gate, warehouse and forklift share the SEC ledger. The summary also reads the GA generator ledger. */
 (function(){
 'use strict';
-const S=window.SEC,A=window.SECAccessModel,L=(...v)=>S.L(...v),E=S.esc,$=id=>document.getElementById(id);
+const S=window.SEC,A=window.SECAccessModel,T=window.SECEntryTime,L=(...v)=>S.L(...v),E=S.esc,$=id=>document.getElementById(id);
 const toolbar=[
   ['gate','🚪','大門人車','Gate people & vehicles','ច្រកចេញចូល'],
   ['warehouse','📦','倉庫人員','Warehouse staff','បុគ្គលិកឃ្លាំង'],
@@ -49,7 +49,6 @@ const dateValid=d=>window.VRTLogScan?.date(d)||'';
 const exact=t=>window.VRTLogScan?.time(t,true)||'';
 const warehouseName=v=>translate(warehouses,v)||'';
 const categoryName=k=>{const x=toolbar.find(y=>y[0]===k);return x?L(...x.slice(2,5)):k;};
-const qtimes=Array.from({length:96},(_,i)=>String(Math.floor(i/4)).padStart(2,'0')+':'+String(i%4*15).padStart(2,'0'));
 const labelsFor=(id)=>({
   inDate:L('進入日期','In date','ថ្ងៃចូល'),inTime:L('進入時間','In time','ម៉ោងចូល'),
   outDate:L('離開日期','Out date','ថ្ងៃចេញ'),outTime:L('離開時間','Out time','ម៉ោងចេញ'),
@@ -150,7 +149,7 @@ function mountGenerator(){
     return;
   }
   if(!generator){
-    generator=GAUsage.mount(genRoot,{tabs:['gen'],tab:'gen',security:true,operatingLog:true,date:ref(),period:PER.mode});
+    generator=GAUsage.mount(genRoot,{tabs:['gen'],tab:'gen',security:true,operatingLog:true,date:ref(),period:PER.mode,timePicker:T});
     const body=genRoot.querySelector('.gu-body');
     if(body)new MutationObserver(()=>{void renderGeneratorPeriods();}).observe(body,{childList:true});
     void renderGeneratorPeriods();
@@ -300,8 +299,7 @@ function selectField(key,value,choices,required=false,caption=''){
   return '<label>'+E(caption||labelsFor(key))+'<select name="'+key+'"'+(required?' required':'')+'>'+option(choices,value)+'</select></label>';
 }
 function timeField(key,value){
-  return page==='forklift'?
-    selectField(key,value,[...new Set([...qtimes,value].filter(Boolean))].sort().map(v=>[v,v])):textField(key,value,'time');
+  return T.field({key,label:labelsFor(key),value,tr:L});
 }
 function filterForm(){
   return '<div class="access-controls"><label>'+E(L('日期','Date','ថ្ងៃ'))+'<input type="date" id="accessDate" value="'+E(ref())+'"></label>'+
@@ -450,20 +448,19 @@ function exportRows(){
 function formBody(row){
   const t=A.stamps(row);
   const isGate=page==='gate',isFork=page==='forklift',emp=textField('emp',row.emp,'text',{numeric:true,list:'accessEmployees'});
-  const quarter=isFork?now().slice(0,2)+':'+String(Math.floor(+now().slice(3)/15)*15).padStart(2,'0'):now();
-  const arrival=t.inTime||(!row.id?quarter:'');
+  const arrival=t.inTime||(!row.id?now():'');
   return '<div class="access-form-grid">'+
     textField('inDate',t.inDate||t.outDate||row.date||ref(),'date',{label:L('日期','Date','ថ្ងៃ'),required:true})+
     timeField('inTime',arrival)+timeField('outTime',t.outTime)+
     (t.inDate&&t.outDate&&t.inDate!==t.outDate?'<p class="hint">'+E(L('原離開日期','Recorded exit date','ថ្ងៃចេញដើម'))+' '+E(t.outDate)+'</p>':'')+
-    (isGate?textField('name',row.name)+textField('plate',row.plate)+selectField('visitorType',row.visitorType,
+    (isGate?textField('name',row.name)+emp+textField('plate',row.plate)+selectField('visitorType',row.visitorType,
       labels(typeMap).concat(row.visitorType&&!typeMap.some(v=>v[0]===row.visitorType)?[[row.visitorType,row.visitorType]]:[]),!row.id):
       isFork?selectField('plate',forkliftNumber(row.plate),[['1',L('1 號車','Forklift 1')],['2',L('2 號車','Forklift 2')]].concat(row.plate&&!['1','2'].includes(forkliftNumber(row.plate))?[[row.plate,row.plate]]:[]),true,L('叉車號','Forklift number'))+emp:
       emp+textField('name',row.name,'text',{label:L('姓名（訪客請填）','Name (required for visitors)','ឈ្មោះភ្ញៀវ')}))+
     (isFork?'<output id="accessEmployeeName" aria-live="polite">'+E([row.name,row.staffDept||row.dept].filter(Boolean).join(' · '))+'</output>':'')+
     selectField('reason',row.reason,labels(isFork?work:reasons).concat(row.reason&&!(isFork?work:reasons).some(v=>v[0]===row.reason)?[[row.reason,row.reason]]:[]),!row.id&&isFork)+
     '</div><details'+(isGate&&(row.host||row.dept||row.pass||row.org||row.note||row.reason)?' open':'')+'><summary>'+E(L('選填資料','Optional details','ព័ត៌មានជាជម្រើស'))+'</summary><div class="access-form-grid">'+
-    (isGate?emp+textField('pass',row.pass)+textField('org',row.org)+textField('host',row.host)+textField('dept',row.dept,'text',{list:'accessDepartments'}):'')+
+    (isGate?textField('pass',row.pass)+textField('org',row.org)+textField('host',row.host)+textField('dept',row.dept,'text',{list:'accessDepartments'}):'')+
     textField('note',row.note)+'</div><button type="button" class="btn gh sm" id="accessAttach">📷 '+E(L('附照片','Attach photo','ភ្ជាប់រូបថត'))+'</button>'+
     '<div id="accessAttachments"></div></details>'+
     '<datalist id="accessEmployees"></datalist><datalist id="accessDepartments">'+departments.map(v=>'<option value="'+E(v)+'"></option>').join('')+'</datalist>';
@@ -486,6 +483,7 @@ function presentEditor(row,scroll=true,draft){
     const details=form.querySelector('details');
     if(details)details.open=draft.details;
   }
+  T.bind(form,L);
   const attach=$('accessAttachments'),drawPhotos=()=>{
     attach.innerHTML=S.photoListHtml(photos,true);
     attach.querySelectorAll('.del').forEach((e,i)=>e.onclick=()=>{photos.splice(i,1);drawPhotos();});
@@ -508,7 +506,7 @@ function presentEditor(row,scroll=true,draft){
   };
   form.elements.emp.oninput=lookup;form.elements.emp.onfocus=lookup;
   form.onsubmit=async e=>{
-    e.preventDefault();if(busy)return;
+    e.preventDefault();if(busy||!T.validate(form,L))return;
     const fields=Object.fromEntries(new FormData(form)),kind=page==='warehouse'?'wh':page==='forklift'?'fk':fields.plate?'vehicle':'person';
     const prior=A.stamps(existing);
     fields.outDate=prior.inDate&&prior.outDate&&prior.inDate!==prior.outDate?prior.outDate:fields.inDate;
