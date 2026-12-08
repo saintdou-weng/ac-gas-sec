@@ -169,8 +169,35 @@
     });
   }
 
+
+  const twoShift=v=>/^(a|b|d|day|day shift|morning|afternoon|日班|早班|午班|中班|វេនថ្ងៃ)$/i.test(clean(v))?'D':/^(c|n|night|night shift|夜班|វេនយប់)$/i.test(clean(v))?'N':'';
+  const empKey=v=>{const k=key(v);return /^a?\d+$/.test(k)?k.replace(/^a/,'').replace(/^0+(?=\d)/,''):k;};
+  const gatePost=v=>/front\s*gate|main\s*gate|大門|正門|ច្រកធំ|ច្រកមុខ/i.test(clean(v));
+  function attendanceTeam(day,sh,staff,rows,raw,info){
+    const m=day.slice(0,7),d=day.slice(8),month=rows[m]||{};
+    const active=(staff||[]).filter(p=>!gatePost(p.post));
+    const result=[],unknown=[];
+    for(const p of active){
+      const aliases=[p.empId,p.id,p.name,p._attKey].filter(Boolean).map(empKey);
+      const matches=k=>aliases.includes(empKey(k));
+      const k=Object.keys(month).find(k=>matches(k));
+      const code=k===undefined?'':clean(month[k]?.[d]).toUpperCase();
+      const punches=(raw||[]).filter(r=>r.date===day&&(matches(r.empId)||matches(r.name)));
+      const working=punches.filter(r=>/^[WO]$/.test(clean(r.status).toUpperCase())||(!r.status&&(r.inTime||r.outTime)));
+      const rosterShift=twoShift(p.shift||info?.[m+'|'+k]?.shift);
+      const shifts=[...new Set(working.map(r=>twoShift(r.shift)).filter(Boolean))];
+      const assigned=shifts.length===1?shifts[0]:rosterShift;
+      if(assigned!==sh)continue;
+      if(code&&!/^[WO]$/.test(code))continue;
+      if(shifts.length>1){unknown.push(p);continue;}
+      if(/^[WO]$/.test(code)||working.length)result.push(p);
+      else if(!code&&!punches.length)unknown.push(p);
+    }
+    return {people:result,unknown};
+  }
+
   if(typeof module!=='undefined'&&module.exports){
-    module.exports={validDate,validTime,offset,ruleFor,shiftFor,emptyRule,normalizeRule,actualRounds,coverage,eventKey,sameEvent,shiftContext,assignedPoints,windowFor,guardTarget,pointGuards,shiftIds,batchWindows,batchPlan};
+    module.exports={validDate,validTime,offset,ruleFor,shiftFor,emptyRule,normalizeRule,actualRounds,coverage,eventKey,sameEvent,shiftContext,assignedPoints,windowFor,guardTarget,pointGuards,shiftIds,batchWindows,batchPlan,attendanceTeam,twoShift};
     return;
   }
 
@@ -195,6 +222,7 @@
 
 
   let quickShift='',quickNotice='',quickBusy=false,quickExcluded=new Set(),quickSelectionKey='';
+  let attRows={},attRaw=[],attInfo={},attLoading=true,attCloudTried=false;
   function renderQuick(){
     const host=$('patrolQuick'),planDate=$('patrolPlanDate');
     if(!host||!planDate)return;
@@ -208,7 +236,7 @@
     const issues=api.manualIssues?api.manualIssues(day,sh):[];
     const windows=batchPlan(base,day,sh,current,events,issues);
     const cov=coverage(base,day,sh,events,current);
-    const team=plan?.teams?.[sh]||[],staff=guardsFor(day),people=team.map(id=>staff.find(p=>staffKey(p)===key(id))).filter(Boolean);
+    const staff=guardsFor(day),attendance=attendanceTeam(day,sh,staff,attRows,attRaw,attInfo),people=attendance.people;
     const routePoints=api.chips(day),selected=windows.filter(w=>w.eligible&&!quickExcluded.has(w.start));
     const count=selected.reduce((n,w)=>n+w.remaining,0),blocked=windows.filter(w=>w.due&&w.blocked&&w.remaining);
     const bounds=(cfg.mode==='hour'&&windowFor(base,sh,cfg))||shiftBounds(base,sh),from=hm(bounds[0]),to=hm(bounds[1]);
@@ -217,19 +245,19 @@
       '<div class="row"><button type="button" class="btn '+(sh==='D'?'':'gh')+'" id="quickDay">☀️ '+E(label('D'))+'</button><button type="button" class="btn '+(sh==='N'?'':'gh')+'" id="quickNight">🌙 '+E(label('N'))+'</button></div>'+
       '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px"><label class="f">'+escL('班別日期','Shift date','ថ្ងៃវេន')+'<input id="quickDate" type="date" value="'+E(day)+'"></label><div><small>'+escL('巡邏時段／頻率','Hours / frequency','ម៉ោង / ចំនួនជុំ')+'</small><br><b>'+E(from+'–'+to+(sh==='N'?' +1':''))+'</b><br>'+E(freq)+'</div></div>'+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><div class="card" style="margin:0;padding:10px"><small>'+escL('已達成／應巡','Met / target','បានសម្រេច / គោលដៅ')+'</small><h2 style="margin:2px 0">'+cov.met+' / '+(cfg.mode==='off'?'—':cov.target)+'</h2></div><div class="card" style="margin:0;padding:10px"><small>'+escL('輪值人數','Rotation staff','អ្នកល្បាត')+'</small><h2 style="margin:2px 0">'+people.length+'</h2></div></div>'+
-      '<p style="margin:8px 0">📍 '+escL('整廠巡邏','Whole factory','រោងចក្រទាំងមូល')+' · '+routePoints.length+' · '+E(people.map(p=>p.name).join(' / '))+'</p>'+
+      (attendance.unknown.length?'<p class="hint">⚠️ '+escL('出勤未確認／班別待核對','Attendance or shift unconfirmed','វត្តមានមិនទាន់បញ្ជាក់')+' '+attendance.unknown.length+'</p>':'')+'<p style="margin:8px 0">📍 '+escL('整廠巡邏','Whole factory','រោងចក្រទាំងមូល')+' · '+routePoints.length+' · '+E(people.map(p=>p.name).join(' / '))+'</p>'+
       '<button type="button" class="btn" style="width:100%;min-height:48px" id="quickSave" '+(!people.length||!routePoints.length||!count||quickBusy?'disabled':'')+'>✅ '+escL('一鍵確認已完成','Confirm completed rounds','បញ្ជាក់ជុំដែលបានបញ្ចប់')+' '+count+' '+escL('趟','rounds','ជុំ')+'</button>'+
-      '<p class="hint" id="quickStatus" role="status">'+E(quickNotice||(!people.length?L('請先設定日夜班巡邏人員','Set shift patrol guards first','កំណត់អ្នកល្បាតជាមុន'):!rule||cfg.mode==='off'?L('請先設定巡邏頻率','Set patrol frequency first','កំណត់ចំនួនជុំជាមុន'):!count?L('目前沒有可確認的到期趟次','No eligible elapsed rounds','មិនមានជុំដល់ពេលបញ្ជាក់'):L('只確認實際完成的到期趟次；排定時間及輪值非實測。','Confirm only rounds actually completed; scheduled times and rotation are not measured evidence.','បញ្ជាក់តែជុំដែលបានធ្វើពិត។ ម៉ោងនិងវេនជាគម្រោង។')))+' </p>'+
+      '<p class="hint" id="quickStatus" role="status">'+E(quickNotice||(!people.length?(attLoading?L('讀取出勤中','Reading attendance','កំពុងអានវត្តមាន'):L('該日班別無已確認出勤的輪巡人員，請先核對出勤表','No confirmed attending patrol guards for this shift. Check attendance.','មិនមានអ្នកល្បាតដែលមានវត្តមាន។ ពិនិត្យវត្តមាន។')):!rule||cfg.mode==='off'?L('請先設定巡邏頻率','Set patrol frequency first','កំណត់ចំនួនជុំជាមុន'):!count?L('目前沒有可確認的到期趟次','No eligible elapsed rounds','មិនមានជុំដល់ពេលបញ្ជាក់'):L('只確認實際完成的到期趟次；排定時間及輪值非實測。','Confirm only rounds actually completed; scheduled times and rotation are not measured evidence.','បញ្ជាក់តែជុំដែលបានធ្វើពិត។ ម៉ោងនិងវេនជាគម្រោង។')))+' </p>'+
       (blocked.length?'<p class="hint">⚠️ '+escL('有異常記錄的時段不會批次補登，請核對。','Windows with recorded issues are excluded; review them.','ចន្លោះដែលមានបញ្ហាត្រូវពិនិត្យដោយឡែក។')+' '+blocked.length+'</p>':'')+
       '<details><summary>⚠️ '+escL('有漏巡？取消未完成時段','Missed rounds? Exclude unfinished slots','មានខកខាន? ដកចន្លោះមិនបានធ្វើ')+'</summary>'+
       windows.filter(w=>w.due&&w.remaining).map(w=>'<label style="display:flex;align-items:center;gap:8px;padding:8px 0"><input type="checkbox" data-quick-window="'+E(w.start)+'" '+(!quickExcluded.has(w.start)&&!w.blocked?'checked':'')+' '+(w.blocked?'disabled':'')+'> '+E(w.start.slice(11)+'–'+w.end.slice(11))+' · '+w.remaining+' '+escL('趟','rounds','ជុំ')+(w.blocked?' ⚠️':'')+'</label>').join('')+'</details>'+
-      '<div class="row" style="margin-top:8px"><button type="button" class="btn sm gh" id="quickRules">⚙️ '+escL('時段與頻率','Hours & frequency','ម៉ោង និងចំនួនជុំ')+'</button><button type="button" class="btn sm gh" id="quickStaff">👥 '+escL('日夜班巡邏人員','Shift patrol guards','អ្នកល្បាតតាមវេន')+'</button><button type="button" class="btn sm gh" id="quickSummary">📤 '+escL('群組摘要','Group summary','សង្ខេបក្រុម')+'</button></div>'+
-      '<details><summary>❔ '+escL('操作教學','How to use','របៀបប្រើ')+'</summary><p>1️⃣ '+escL('首次設定班別、頻率和輪值人員。','Set hours, frequency and patrol rotation once.','កំណត់ម៉ោង ចំនួនជុំ និងអ្នកល្បាតម្តង។')+'</p><p>2️⃣ '+escL('選日期及日班或夜班。實際巡完後一次確認全部已到期趟次。','Select date and shift. Confirm completed elapsed rounds together.','ជ្រើសថ្ងៃ និងវេន។ បញ្ជាក់ជុំដែលបានបញ្ចប់ទាំងអស់។')+'</p><p>3️⃣ '+escL('漏巡時段取消勾選，有異常用詳細補登。','Uncheck missed slots; use detailed entry for issues.','ដកចន្លោះខកខាន និងកត់ត្រាបញ្ហា។')+'</p><p>4️⃣ '+escL('按群組摘要，核對後發送。','Review the group summary before sending.','ពិនិត្យសង្ខេបមុនផ្ញើ។')+'</p></details>';
+      '<div class="row" style="margin-top:8px"><button type="button" class="btn sm gh" id="quickRules">⚙️ '+escL('時段與頻率','Hours & frequency','ម៉ោង និងចំនួនជុំ')+'</button><button type="button" class="btn sm gh" id="quickStaff">👥 '+escL('更新出勤人員','Refresh attendance','ធ្វើបច្ចុប្បន្នភាពវត្តមាន')+'</button><button type="button" class="btn sm gh" id="quickSummary">📤 '+escL('群組摘要','Group summary','សង្ខេបក្រុម')+'</button></div>'+
+      '<details><summary>❔ '+escL('操作教學','How to use','របៀបប្រើ')+'</summary><p>1️⃣ '+escL('首次設定班別及頻率；人員依每日出勤自動連動，固定大門除外。','Set hours and frequency once; daily attendance supplies patrol staff, excluding fixed gate posts.','កំណត់ម៉ោង និងចំនួនជុំម្តង។ អ្នកល្បាតយោងវត្តមាន លើកលែងអ្នកយាមច្រកថេរ។')+'</p><p>2️⃣ '+escL('選日期及日班或夜班。實際巡完後一次確認全部已到期趟次。','Select date and shift. Confirm completed elapsed rounds together.','ជ្រើសថ្ងៃ និងវេន។ បញ្ជាក់ជុំដែលបានបញ្ចប់ទាំងអស់។')+'</p><p>3️⃣ '+escL('漏巡時段取消勾選，有異常用詳細補登。','Uncheck missed slots; use detailed entry for issues.','ដកចន្លោះខកខាន និងកត់ត្រាបញ្ហា។')+'</p><p>4️⃣ '+escL('按群組摘要，核對後發送。','Review the group summary before sending.','ពិនិត្យសង្ខេបមុនផ្ញើ។')+'</p></details>';
     host.querySelectorAll('[data-quick-window]').forEach(b=>b.onchange=()=>{if(b.checked)quickExcluded.delete(b.dataset.quickWindow);else quickExcluded.add(b.dataset.quickWindow);renderQuick();host.querySelector('details').open=true;});
     function switchShift(value){quickShift=value;quickNotice='';renderQuick();}
     $('quickDay').onclick=()=>switchShift('D');$('quickNight').onclick=()=>switchShift('N');
     $('quickDate').onchange=e=>{if(validDate(e.target.value)){planDate.value=e.target.value;quickNotice='';renderCounts();}};
-    $('quickRules').onclick=openRules;$('quickStaff').onclick=openSetup;
+    $('quickRules').onclick=openRules;$('quickStaff').onclick=()=>readStaff(true);
     $('quickSummary').onclick=()=>{if(typeof g.openPatrolTelegram==='function')g.openPatrolTelegram();};
     $('quickSave').onclick=async()=>{
       if(quickBusy||!count)return;
@@ -301,7 +329,8 @@
       (!p.joinDate||p.joinDate<=day)&&(!p.resignDate||day<p.resignDate)&&
       (p.status==='active'||p.status==='resigned'&&p.resignDate&&day<p.resignDate));
   }
-  async function readStaff(){
+  async function readStaff(force=false){
+    attLoading=true;
     try {
       const data=await g.SEC.Personnel.read();
       roster=Array.isArray(data.db)?data.db:[];
@@ -310,11 +339,28 @@
         g.SEC.Personnel.pull({auto:true,silent:true}).then(readStaff).catch(()=>{});
       }
     }catch(_){roster=[];}
-    renderCounts();
+    try{
+      const [rows,raw,info,meta]=await Promise.all([g.SEC.dbGet('ac_sec_att_db',{}),g.SEC.dbGet('ac_sec_att_raw',[]),g.SEC.dbGet('ac_sec_att_staff_info_v1',{}),g.SEC.dbGet('ac_sec_att_meta_v1',{})]);
+      attRows=rows||{};attRaw=Array.isArray(raw)?raw:[];attInfo=info||{};
+      if(g.navigator.onLine&&(force===true||!attCloudTried)){
+        attCloudTried=true;
+        const remote=await g.SEC.cloudPull('attendance',{force:false});
+        if(remote){
+          const local=Object.entries(attRows).flatMap(([month,people])=>Object.entries(people).map(([k,detail])=>{const p=attInfo[month+'|'+k]||{};return {month,_attKey:k,empId:p.empId||'',name:p.name||k,shift:p.shift||'',post:p.post||'',detail,updatedAt:meta?.[month+'|'+k],_recordKey:'attendance|month|'+month+'|'+k};})).concat(attRaw.map(r=>({...r,_k:'raw'})));
+          const incoming=Array.from(remote),ex=remote._cloudExtra||{};
+          for(const [month,people] of Object.entries(ex.attendance||{}))for(const [k,detail] of Object.entries(people))incoming.push({month,_attKey:k,detail,_recordKey:'attendance|month|'+month+'|'+k});
+          if(Array.isArray(ex.raw))incoming.push(...ex.raw.map(r=>({...r,_k:'raw'})));
+          const merged=g.SEC.mergeRecords('attendance',local,incoming).records;
+          const next={},rawNext=[];
+          for(const r of merged){if(r.month&&r.detail){const k=r._attKey||r.empId||r.name;if(!k)continue;(next[r.month]??={})[k]=r.detail;attInfo[r.month+'|'+k]={...attInfo[r.month+'|'+k],...r};}else if(r._k==='raw'||/^AR-/.test(r.id||''))rawNext.push(r);}
+          attRows=next;attRaw=rawNext;
+        }
+      }
+    }catch(_){}
+    attLoading=false;renderCounts();
   }
   function shiftStaff(day,shift){
-    const list=guardsFor(day),ids=shiftIds(ruleFor(api.sites(),day),shift);
-    return ids.length?list.filter(p=>ids.includes(staffKey(p))):list;
+    return attendanceTeam(day,shift,guardsFor(day),attRows,attRaw,attInfo).people;
   }
   function matchGuard(day,name,id){
     const staff=guardsFor(day);
