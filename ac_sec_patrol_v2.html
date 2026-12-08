@@ -316,7 +316,7 @@
 </div>
 
 <div id="toastwrap"></div>
-<script src="./shared/sec-core.js?v=20261123b"></script>
+<script src="./shared/sec-core.js?v=20261208.9"></script>
 <script src="./shared/sec-visual-v1.js?v=20261207.0432" defer></script>
 <script src="./shared/sec-period-table.js?v=20261207.0432"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
@@ -325,7 +325,7 @@
 <script src="./shared/ac-report-doc.js?v=20261022a"></script>
 <script src="./shared/sec-report.js?v=20261022a"></script>
 <script src="./shared/sec-personnel.js?v=20261126b"></script>
-<script src="./shared/sec-patrol-operations.js?v=20261208.8"></script>
+<script src="./shared/sec-patrol-operations.js?v=20261208.9"></script>
 <script src="./shared/sec-smart-sync.js?v=20261106c"></script>
 <script>
 /* ═══ 相依防護：shared/sec-core.js 未載入時給明確提示，不讓整頁死掉 ═══ */
@@ -2105,7 +2105,36 @@ function patrolManualLine(r, lang, withDate) {
 function patrolCheckShift(r, lang) {
   return r.shift === 'N' ? ' 🌙 ' + SEC.TG.lbl(lang, '夜班', 'Night', 'យប់') : r.shift === 'D' ? ' ☀️ ' + SEC.TG.lbl(lang, '日班', 'Day', 'ថ្ងៃ') : '';
 }
+
+function patrolDailyCompact(st){
+  var lang=st.lang||'en',G=SEC.TG,lb=patrolLb(lang),day=patrolSummaryPeriod(st).range().from;
+  var next=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10);
+  var events=SECPatrolOps.actualRounds(MAN.filter(r=>r.date===day||r.date===next),ROUNDS.filter(r=>r.date===day||r.date===next),roundComplete);
+  var rule=SECPatrolOps.ruleFor(patrolVersions(PATROL_RULES),day)||SECPatrolOps.emptyRule();
+  var asOf=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',dateStyle:'short',timeStyle:'short',hourCycle:'h23'}).format(new Date()).replace(',','');
+  var lines=[G.head('🚨',lb('每日巡邏摘要','Daily patrol summary','សង្ខេបការល្បាតប្រចាំថ្ងៃ'),day,'')];
+  for(var sh of ['D','N']){
+    if(st.scope==='day'&&sh!=='D'||st.scope==='night'&&sh!=='N')continue;
+    var e=events.filter(r=>{var c=patrolShift(r.date,r.time);return c.day===day&&c.shift===sh;});
+    var c=SECPatrolOps.coverage(rule,day,sh,e,asOf);
+    var att=e.filter(r=>r.round?.confirmation).length,wand=e.filter(r=>r.source==='wand').length,manual=e.length-att-wand;
+    var label=sh==='D'?lb('日班','Day shift','វេនថ្ងៃ'):lb('夜班','Night shift','វេនយប់');
+    var issues=MAN.filter(r=>r.status==='issue'&&(r.shiftDate||patrolShift(r.date,r.time).day)===day&&r.shift===sh);
+    var formIssues=CHECK.filter(r=>r.date===day&&(r.shift===sh||r.shift==='all')&&(patrolCheckHasIssue(r)||r.note));
+    var incomplete=ROUNDS.filter(r=>{var x=patrolShift(r.date,String(r.start||'').slice(11,16));return x.day===day&&x.shift===sh&&!roundComplete(r)&&!patrolWandSuspect(r);});
+    var bad=issues.length+formIssues.length+incomplete.length,short=c.rows.length?c.due:Math.max(0,c.due-c.met);
+    lines.push((sh==='D'?'☀️ ':'🌙 ')+label+' · '+lb('完成／應巡','Met / target','បានសម្រេច / គោលដៅ')+' <b>'+(rule[sh].mode==='off'?e.length+' / —':c.met+' / '+c.target)+'</b>');
+    lines.push('🔄 '+lb('巡更棒','Wand','ឧបករណ៍')+' '+wand+' · '+lb('人工確認','Manual confirmation','បញ្ជាក់ដោយដៃ')+' '+(manual+att));
+    if(short)lines.push('⚠️ '+lb('到期未達','Elapsed shortfall','ខ្វះជុំ')+' '+short);
+    if(bad)lines.push('⚠️ '+lb('異常','Issues','បញ្ហា')+' '+bad+' · '+lb('另行通報','Report separately','រាយការណ៍ដោយឡែក'));
+    if(!bad&&!short&&rule[sh].mode!=='off'&&c.met>=c.target&&c.target>0)lines.push('✅ '+lb('已達巡邏目標','Patrol target met','បានសម្រេចគោលដៅ'));
+    if(att)lines.push('📝 '+lb('整班確認依班表補登，非實測','Shift confirmations use scheduled references, not measured scans','បញ្ជាក់វេនយោងកាលវិភាគ មិនមែនស្កេនពិត'));
+  }
+  return lines.join('\n');
+}
+
 function patrolSummary(st) {
+  if(st.ptype==='day')return patrolDailyCompact(st);
   var lang = st.lang || 'zh', G = SEC.TG, lb = patrolLb(lang), D = patrolSummaryData(st), p = D.p, day = st.ptype === 'day';
   var scope = st.scope === 'night' ? '🌙 ' + lb('夜班', 'Night shift', 'វេនយប់') : st.scope === 'day' ? '☀️ ' + lb('日班', 'Day shift', 'វេនថ្ងៃ') : '';
   var txt = G.head('🚨', lb('巡邏摘要', 'Patrol Summary', 'សេចក្តីសង្ខេបការល្បាត'), p.label(), scope);
@@ -2284,6 +2313,7 @@ function patrolSummaryChart(st) {
 }
 
 function patrolSummaryPageDefs(st){
+  if(st.ptype==='day')return [{text:patrolDailyCompact(st),photos:[]}];
   var lang=st.lang||'zh',G=SEC.TG,lb=patrolLb(lang),D=patrolSummaryData(st),chart=patrolSummaryChart(st),base=patrolSummaryPhotosBase(st)/* 20261106 週報附圖放第 1 張；base 先放異常照片、夜班照片在後，超過 4 張時先讓出夜班照片 */,defs=[{text:patrolSummary(st),photos:chart?[chart].concat(base).slice(0,4):base}];
   if(!st.includeDetails)return defs;
   var scope=st.scope==='night'?' · 🌙':st.scope==='day'?' · ☀️':'';
@@ -2304,7 +2334,6 @@ function patrolSummaryPhotosBase(st){
   var p=patrolSummaryPeriod(st),out=[],seen={};
   MAN.filter(function(r){return p.has(r.date)&&patrolScopeMatch(st,r,true)&&r.status==='issue';}).forEach(function(r){out=out.concat(r.photos||[]);});
   CHECK.filter(function(r){return p.has(r.date)&&(patrolCheckHasIssue(r)||patrolCheckMissing(r).length||r.note);}).forEach(function(r){out=out.concat(r.photos||[]);});
-  if(st.ptype==='week')CHECK.filter(function(r){return p.has(r.date)&&(r.shift==='N'||r.shift==='all');}).forEach(function(r){out=out.concat(r.photos||[]);});
   return out.filter(function(ph){var k=String(ph||'').length+'|'+String(ph||'').slice(0,64)+'|'+String(ph||'').slice(-32);if(!ph||seen[k])return false;seen[k]=1;return true;}).slice(0,4);
 }
 function patrolSummaryPages(st) { return patrolSummaryPageDefs(st).map(function(x){return x.text;}); }
@@ -2342,19 +2371,16 @@ async function patrolBeforeSummarySend(st) {
     if (!checks.length) warn.push(t('未填巡邏確認（摘要已註明）', 'patrol check not filled (noted in the summary)', 'មិនទាន់បញ្ជាក់ការល្បាត (បានកត់ក្នុងសេចក្តីសង្ខេប)'));
     else checks.forEach(function (c) { try { patrolValidateConfirmation(c); } catch (e) { warn.push(e.message); } });
   }
-  if (st.ptype === 'week' && new Date().getDay() === 1) {
-    var nightChecks = CHECK.filter(function(r){return p.has(r.date) && (r.shift === 'N' || r.shift === 'all');});
-    var photos = nightChecks.reduce(function(n,r){return n + (Array.isArray(r.photos) ? r.photos.length : 0);},0);
-    if (photos < 2) warn.push(t('週報沒有夜班巡邏照片（建議 2–4 張）', 'no night patrol photos in the weekly report (2–4 suggested)', 'គ្មានរូបថតល្បាតយប់ (ណែនាំ 2–4)'));
-  }
   if (warn.length) SEC.toast('ℹ️ ' + warn.join(' · '), 'warn', 6000);
   return true;
 }
 function openPatrolTelegram() {
-  return SEC.tgOpen({ module:'patrol', defaultType:PER.mode, defaultPeriod:PER.key(),
-    periods:patrolPeriods, currentPeriod:function (type) { return new SEC.Period(type, PER.at).key(); },
+  var today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',dateStyle:'short'}).format(new Date());
+  var yesterday=new Date(Date.parse(today+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+  return SEC.tgOpen({ module:'patrol', defaultType:'day', defaultPeriod:yesterday, defaultLang:'both', hideDetails:true, extraEnglishKhmer:true,
+    periods:patrolPeriods, currentPeriod:function (type) { return new SEC.Period(type, SEC.parseD(yesterday)).key(); },
     scopeOptions:[{value:'all',label:t('全天', 'All day', 'ពេញមួយថ្ងៃ')},{value:'day',label:t('日班', 'Day shift', 'វេនថ្ងៃ')},{value:'night',label:t('夜班', 'Night shift', 'វេនយប់')}],
-    defaultScope:'all', summaryPages:patrolSummaryPages, summaryPhotos:patrolSummaryPhotos, beforeSummarySend:patrolBeforeSummarySend });
+    defaultScope:'all', summaryPages:patrolSummaryPages, summaryPhotos:function(){return [];}, beforeSummarySend:patrolBeforeSummarySend });
 }
 function pushSummary() { return openPatrolTelegram(); }
 
