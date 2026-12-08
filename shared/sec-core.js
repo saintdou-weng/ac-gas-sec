@@ -1432,7 +1432,8 @@ function tgOpen(opt) {
   var firstType = opt.defaultType || 'month';
   /* en/km 介面預設用同語言發送，預覽不出現中文；使用者仍可自行改選。 */
   var defLang = opt.defaultLang || 'both';
-  if (_lang !== 'zh' && (defLang === 'both' || defLang === 'zh')) defLang = _lang;
+  if (opt.extraEnglishKhmer && _lang==='km' && defLang==='both') defLang='enkm';
+  else if (_lang !== 'zh' && (defLang === 'both' || defLang === 'zh')) defLang = _lang;
   var st = { mode:'summary', ptype:firstType, period:opt.defaultPeriod || '',
     lang:defLang, scope:opt.defaultScope || (opt.scopeOptions && opt.scopeOptions[0] ? opt.scopeOptions[0].value : ''),
     includeDetails:false };
@@ -1449,6 +1450,7 @@ function tgOpen(opt) {
     '<option value="zh">' + esc(L('繁體中文', 'Chinese', 'ភាសាចិន')) + '</option>' +
     '<option value="en">' + esc(L('English', 'English', 'អង់គ្លេស')) + '</option>' +
     '<option value="km">' + esc(L('ខ្មែរ（高棉文）', 'Khmer', 'ខ្មែរ')) + '</option>';
+  if(opt.extraEnglishKhmer) langHtml += '<option value="enkm">'+esc(L('English + Khmer','English + Khmer','អង់គ្លេស + ខ្មែរ'))+'</option>';
   var Lx = T();
   var sendText = L('✈️ 確認傳送', '✈️ Send', '✈️ ផ្ញើ');
   mask.innerHTML =
@@ -1546,7 +1548,7 @@ function tgOpen(opt) {
       if (Array.isArray(v)) return v.map(String).filter(Boolean);
       return [String(v || L('（本期間沒有資料）', '(No data in this period)', '(គ្មានទិន្នន័យក្នុងរយៈពេលនេះ)'))];
     }
-    if (st.lang !== 'both') return one(st).map(tgStrip);
+    if (st.lang !== 'both' && st.lang !== 'enkm') return one(st).map(tgStrip);
     function plain(s) { return String(s || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(); }
     function divider(s) { return /^[\s─━—_\-]+$/.test(String(s || '')); }
     function mergePage(zhPage, enPage) {
@@ -1567,8 +1569,8 @@ function tgOpen(opt) {
       }
       return merged.join('\n');
     }
-    var zh = one(Object.assign({}, st, { lang:'zh' }));
-    var en = one(Object.assign({}, st, { lang:'en' }));
+    var zh = one(Object.assign({}, st, { lang:st.lang==='enkm'?'en':'zh' }));
+    var en = one(Object.assign({}, st, { lang:st.lang==='enkm'?'km':'en' }));
     var n = Math.max(zh.length, en.length), out = [];
     for (var i = 0; i < n; i++) {
       out.push(tgStrip(mergePage(zh[i] || '（本頁沒有中文資料）', en[i] || '(No English data on this page)')));
