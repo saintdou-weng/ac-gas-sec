@@ -248,14 +248,14 @@ function paintCloud() {
   if (bar) bar.classList.toggle('offline', CLOUD === 'offline');
 }
 var MODS = [
-  { id:'patrol',    u:'ac_sec_patrol_v2.html?v=20261208.2',    ic:'🚨', zh:'保安巡邏', en:'Patrol',     km:'ល្បាត',
+  { id:'patrol',    u:'ac_sec_patrol_v2.html?v=20261208.3',    ic:'🚨', zh:'保安巡邏', en:'Patrol',     km:'ល្បាត',
     sub:'PATROL',    keys:['ac_sec_patrol_db','ac_sec_patrol_scan','ac_sec_chipmap'] },
   { id:'cctv',      u:'ac_sec_cctv_v2.html?v=20260914a',         ic:'📷', zh:'CCTV 監控', en:'CCTV',      km:'កាមេរ៉ា',
     sub:'CCTV',      keys:['ac_sec_cctv_db','ac_sec_cctv_log'] },
   { id:'container', u:'ac_sec_container_v2.html?v=20261208.2',    ic:'🚛', zh:'貨櫃出入', en:'Container',  km:'កុងតឺន័រ',
     sub:'CONTAINER', keys:['vrt_truck_v2','vr-container-inspections','vrt_v2'] },
-  { id:'gatelog',   u:'ac_sec_gate_v1.html?v=20261208.2',       ic:'🚪', zh:'進出登記', en:'Gate In/Out', km:'ចេញចូល',
-    sub:'GATE · WAREHOUSE · FORKLIFT', keys:['gatelog'] },
+  { id:'gatelog',   u:'ac_sec_gate_v1.html?v=20261208.3',       ic:'🚪', zh:'大門人車進出', en:'Gate people & vehicles', km:'ចេញចូល',
+    sub:'GATE', keys:['gatelog'] },
   { id:'expense',   u:'ac_sec_expense_v1.html?v=20260901b',   ic:'💰', zh:'保安費用', en:'Expense',    km:'ចំណាយ',
     sub:'EXPENSE',   keys:['ac_sec_expense_db'] },
   { id:'attendance',u:'ac_sec_attendance_v2.html?v=20260914a',   ic:'🕐', zh:'保安出勤', en:'Attendance', km:'វត្តមាន',
@@ -289,6 +289,14 @@ async function renderGrid() {
       '<span class="mb-ic">' + m.ic + '</span>' +
       '<span class="mb-t1">' + (m[L] || m.zh) + '</span>' +
       '<span class="mb-t2">' + m.sub + '</span></a>';
+  }).join('') + [
+    ['ac_sec_warehouse_v1.html','📦','倉庫人員進出','Warehouse staff','បុគ្គលិកឃ្លាំង','WAREHOUSE'],
+    ['ac_sec_forklift_v1.html','🚜','叉車進出','Forklift log','រថយន្តលើក','FORKLIFT'],
+    ['ac_sec_generator_v1.html','⚡','發電機供電','Generator power','ម៉ាស៊ីនភ្លើង','GENERATOR'],
+    ['ac_sec_access_summary_v1.html','📋','進出與用電總表','Combined ledger','បញ្ជីរួម','COMBINED LEDGER']
+  ].map(function (m) {
+    return '<a class="mod-btn" href="' + m[0] + '"><span class="mb-ic">' + m[1] + '</span><span class="mb-t1">' +
+      SEC.L(m[2],m[3],m[4]) + '</span><span class="mb-t2">' + m[5] + '</span></a>';
   }).join('') +
     /* 2026-11-28 證件參考＋叉車／發電機每日使用＋柴油核對：自己同步（與 GA-EXP 工務設備同一份資料），不列入「全部同步」 */
     '<a class="mod-btn" href="ac_sec_passes_v1.html?v=20261208.2"><span class="mb-ic">🪪</span>' +

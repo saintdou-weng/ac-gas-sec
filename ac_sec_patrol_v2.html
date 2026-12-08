@@ -55,6 +55,12 @@
 .patrol-route-list input{width:auto}
 .patrol-rule-dialog{box-sizing:border-box;width:min(93vw,720px);max-height:88vh;overflow:auto;background:Canvas;color:CanvasText;border:1px solid #94a3b8;border-radius:14px;padding:14px}
 #patrolBatch{scroll-margin-top:70px}
+.patrol-point-card{display:grid;gap:7px;align-content:start;margin:0}
+.patrol-point-card strong{font-size:1.05rem}
+.patrol-point-card button{justify-self:start}
+.patrol-rule-dialog fieldset label{display:block;margin:5px 0}
+.patrol-route-list .row{justify-content:space-between;gap:5px;min-height:33px}
+.patrol-round-entry[data-has-guard=false] .patrol-route-list{max-height:180px;overflow:auto}
 </style>
 </head>
 <body>
@@ -140,7 +146,7 @@
   <!-- ═══ 巡邏點 ═══ -->
   <div class="page" id="p-cp" style="display:none">
     <div class="card" id="patrolLocationList"></div>
-    <div class="card">
+    <details class="card"><summary data-zh="巡更棒晶片對照" data-en="Wand chip mapping">巡更棒晶片對照</summary>
       <h3>📍 <span data-zh="巡邏點命名對照表" data-en="Checkpoint Naming" data-km="តារាងឈ្មោះចំណុចល្បាត">巡邏點命名對照表</span>
         <span class="sp">
           <button class="btn sm" onclick="autoName()">✨ <span data-zh="套用建議名稱" data-en="Apply suggested names" data-km="ប្រើឈ្មោះដែលបានស្នើ">套用建議名稱</span></button>
@@ -148,7 +154,7 @@
         </span></h3>
       <p class="hint" style="margin-bottom:11px" id="cpHelp"></p>
       <div class="grid g3" id="cpList"></div>
-    </div>
+    </details>
     <div class="card">
       <h3>📊 <span data-zh="各巡邏點漏打統計" data-en="Miss Rate by Checkpoint" data-km="អត្រាខកខានតាមចំណុច">各巡邏點漏打統計</span></h3>
       <div class="tw"><table><thead id="cpStatHead"></thead>
@@ -180,8 +186,8 @@
   <!-- ═══ 線上登錄 ═══ -->
   <div class="page" id="p-new" style="display:none">
     <div class="card" id="patrolSetup"></div>
-    <div class="card" id="patrolCountsHost"></div>
     <div class="card" id="patrolBatch"></div>
+    <div class="card" id="patrolCountsHost"></div>
     <details class="card" id="patrolSingle">
       <summary data-zh="單點登記或異常補登" data-en="Log a single checkpoint" data-km="កត់ត្រាចំណុចមួយ">單點登記或異常補登</summary>
       <h3>➕ <span data-zh="人工巡邏登錄（免核可，與巡更棒資料並存）" data-en="Manual patrol entry (no approval needed)" data-km="បញ្ចូលការល្បាតដោយដៃ (មិនត្រូវការអនុម័ត)">人工巡邏登錄（免核可，與巡更棒資料並存）</span></h3>
@@ -313,7 +319,7 @@
 <script src="./shared/ac-report-doc.js?v=20261022a"></script>
 <script src="./shared/sec-report.js?v=20261022a"></script>
 <script src="./shared/sec-personnel.js?v=20261126b"></script>
-<script src="./shared/sec-patrol-operations.js?v=20261208.2"></script>
+<script src="./shared/sec-patrol-operations.js?v=20261208.3"></script>
 <script src="./shared/sec-smart-sync.js?v=20261106c"></script>
 <script>
 /* ═══ 相依防護：shared/sec-core.js 未載入時給明確提示，不讓整頁死掉 ═══ */
@@ -572,7 +578,8 @@ SEC.dataReady().then(load).then(function () {
   SECPatrolOps.init({
     rules:()=>patrolVersions(PATROL_RULES),
     sites:()=>patrolVersions(PATROL_SITES),saveSetup:savePatrolSetup,
-    chips:()=>chipOrder().map(id=>({id,label:chipRawName(id)})),
+    chips:day=>checkpointOrderForDate(day||SEC.ymd()).map(id=>({id,label:chipRawName(id)})),
+    showLocations:()=>{showTab('cp',true);renderAll();},
     points:patrolRoundPoints,rounds:(day)=>{
       const tomorrow=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10);
       const inRange=r=>r.date===day||r.date===tomorrow;
@@ -681,7 +688,7 @@ function roundAssigned(r){
   if(!r||!SECPatrolOps.validDate(r.date))return null;
   const ctx=patrolShift(r.date,String(r.start||'').slice(11,16)),plan=patrolSitesFor(ctx.day);
   if(!plan?.points?.length)return null;
-  const guardId=SECPatrolOps.guardIdFor(ctx.day,r.g),team=plan.teams?.[ctx.shift]||[];
+  const guardId=SECPatrolOps.guardIdFor(ctx.day,r.g),team=SECPatrolOps.shiftIds(plan,ctx.shift);
   const points=patrolRoundPoints(ctx.day,ctx.shift,guardId);
   return {points,allowed:!team.length||team.includes(guardId)};
 }

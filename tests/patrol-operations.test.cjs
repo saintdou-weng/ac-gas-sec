@@ -68,3 +68,13 @@ test('only returns checkpoints assigned to the current shift and guard',()=>{
   assert.deepEqual(P.assignedPoints(versions,'2026-12-07','N','a',[old]),[night]);
   assert.deepEqual(P.assignedPoints(versions,'2026-12-07','N','b',[old]),[]);
 });
+
+test('one checkpoint can have different guards on day and night shifts',()=>{
+  const p={id:'gate',shifts:['D','N'],guardsByShift:{D:['101'],N:['205','309']},guards:['legacy']};
+  const plan={teams:{D:['100'],N:['200']},points:[p]};
+  const sites={'2026-12-07':plan};
+  assert.deepEqual(P.assignedPoints(sites,'2026-12-07','D','101',[]),[p]);
+  assert.deepEqual(P.assignedPoints(sites,'2026-12-07','N','101',[]),[]);
+  assert.deepEqual(P.assignedPoints(sites,'2026-12-07','N','205',[]),[p]);
+  assert.deepEqual(P.shiftIds(plan,'N'),['200','205','309']);
+});

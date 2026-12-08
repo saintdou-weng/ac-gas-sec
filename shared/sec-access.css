@@ -1,0 +1,18 @@
+.access{max-width:1250px;margin:auto;padding:9px 12px 60px}
+.access-nav{display:flex;align-items:center;gap:6px;overflow:auto;scrollbar-width:thin;margin:0 0 12px;padding:3px 1px;white-space:nowrap}
+.access-nav a{display:inline-flex;align-items:center;text-decoration:none;flex:none;min-height:40px}
+.access-nav a[aria-current=page]{box-shadow:inset 0 0 0 2px var(--n1,#285285)}
+.access-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:8px;margin:7px 0}
+.access-form-grid label,.access-controls label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.access-form-grid input,.access-form-grid select,.access-controls input,.access-controls select{width:100%;min-width:0}
+.access-controls{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;margin:8px 0}
+.access-controls label{flex:1 1 135px}
+.access-ledger{overflow:auto;border:1px solid var(--line,#cbd5e1);border-radius:10px;max-height:70vh}
+.access-ledger table{min-width:100%;margin:0;border-collapse:collapse}
+.access-ledger :is(th,td){padding:6px 9px;white-space:nowrap;text-align:left}
+.access-ledger thead{position:sticky;top:0;z-index:1;background:var(--card,#fff)}
+.access-ledger td:first-child{font-variant-numeric:tabular-nums}
+.access-ledger td small{display:block}
+.access-summary{font-size:.9rem;margin:8px 0}
+.access [hidden]{display:none!important}
+@media(max-width:480px){.access h2{font-size:1.15rem;margin:.3rem 0}.access .card{padding:9px}.access-ledger td,.access-ledger th{font-size:.85rem}}

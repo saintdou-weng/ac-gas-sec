@@ -41,10 +41,17 @@
     const rule=ruleFor(rules,day)||emptyRule();
     return {day,shift:shiftFor(time||rule.dayStart,rule),rule};
   }
+  const pointGuards=(p,shift)=>p.guardsByShift?.[shift]||p.guards||[];
   function assignedPoints(sites,day,shift,guardId,fallback){
     const plan=ruleFor(sites,day);
     if(!plan||!Array.isArray(plan.points)||!plan.points.length)return fallback;
-    return plan.points.filter(p=>p.shifts.includes(shift)&&(!p.guards.length||!guardId||p.guards.some(id=>key(id)===key(guardId))));
+    return plan.points.filter(p=>(p.shifts||['D','N']).includes(shift)&&
+      (!pointGuards(p,shift).length||!guardId||pointGuards(p,shift).some(id=>key(id)===key(guardId))));
+  }
+  function shiftIds(plan,shift){
+    const team=plan?.teams?.[shift]||[];
+    if(!team.length)return [];
+    return [...new Set([...team,...(plan?.points||[]).filter(p=>(p.shifts||['D','N']).includes(shift)).flatMap(p=>pointGuards(p,shift))].map(key))];
   }
   function guardTarget(rule,shift,value){
     const from=clean(value.from),to=clean(value.to),min=Number(value.min||1);
@@ -128,7 +135,7 @@
   }
 
   if(typeof module!=='undefined'&&module.exports){
-    module.exports={validDate,validTime,offset,ruleFor,shiftFor,emptyRule,normalizeRule,actualRounds,coverage,eventKey,sameEvent,shiftContext,assignedPoints,windowFor,guardTarget};
+    module.exports={validDate,validTime,offset,ruleFor,shiftFor,emptyRule,normalizeRule,actualRounds,coverage,eventKey,sameEvent,shiftContext,assignedPoints,windowFor,guardTarget,pointGuards,shiftIds};
     return;
   }
 
@@ -208,12 +215,12 @@
     renderCounts();
   }
   function shiftStaff(day,shift){
-    const list=guardsFor(day),ids=ruleFor(api.sites(),day)?.teams?.[shift]||[];
+    const list=guardsFor(day),ids=shiftIds(ruleFor(api.sites(),day),shift);
     return ids.length?list.filter(p=>ids.includes(staffKey(p))):list;
   }
   function matchGuard(day,name,id){
     const staff=guardsFor(day);
-    const matches=staff.filter(p=>id?String(p.empId)===id:key(p.name)===key(name));
+    const matches=staff.filter(p=>id?staffKey(p)===key(id):key(p.name)===key(name));
     return matches.length===1?matches[0]:null;
   }
   function addRow(row={}){
@@ -227,17 +234,18 @@
       '<div class="grid g3"><label class="f">'+escL('實際日期','Actual date','កាលបរិច្ឆេទ')+'<input data-r-date type="date" value="'+E(day)+'"></label>'+
       '<label class="f">'+escL('實際時間','Actual time','ម៉ោងពិត')+'<input data-r-time type="time" value="'+E(row.time||'')+'"></label>'+
       '<label class="f">'+escL('班別','Shift','វេន')+'<output data-r-shift>'+E(label(initial.shift))+'</output></label>'+
-      '<label class="f">'+escL('巡邏員','Guard','អ្នកល្បាត')+'<input data-r-guard list="patrolStaffList" autocomplete="off" value="'+E(row.guard||'')+'"></label>'+
-      '<label class="f">'+escL('保安名冊','Guard roster','បញ្ជីសន្តិសុខ')+'<select data-r-roster><option value="">'+escL('選人員或輸入姓名','Choose or type a name','ជ្រើស ឬបញ្ចូលឈ្មោះ')+'</option></select></label>'+
+      '<label class="f">'+escL('巡邏員','Guard','អ្នកល្បាត')+'<select data-r-roster><option value="">'+escL('請選巡邏員','Select guard','ជ្រើសអ្នកល្បាត')+'</option></select></label>'+
+      '</div><div data-r-route><strong data-r-route-title></strong><div class="patrol-route-list"></div></div>'+
+      '<label class="f">'+escL('異常／漏巡備註','Issue or missed-point note','កំណត់ចំណាំ')+'<textarea data-r-note rows="1" placeholder="'+escL('有異常再填','Fill if there is an issue','បំពេញបើមានបញ្ហា')+'">'+E(row.note||'')+'</textarea></label>'+
+      '<details><summary>'+escL('其他選項・照片','More options · photos','ជម្រើស និងរូបថត')+'</summary><div class="grid g3">'+
+      '<label class="f">'+escL('名冊外姓名','Name outside roster','ឈ្មោះក្រៅបញ្ជី')+'<input data-r-guard list="patrolStaffList" autocomplete="off" value="'+E(row.guard||'')+'"></label>'+
       '<label class="f">'+escL('巡更棒狀態','Wand status','ស្ថានភាពឧបករណ៍')+'<select data-r-wand><option value="failed">'+escL('故障／無法打點','Unavailable','មិនដំណើរការ')+'</option><option value="manual">'+escL('一般人工補登','Other manual entry','បញ្ចូលដោយដៃ')+'</option></select></label>'+
       '<label class="f">'+escL('巡邏結果','Result','លទ្ធផល')+'<select data-r-result><option value="">'+escL('待確認','Review required','ត្រូវពិនិត្យ')+'</option><option value="ok">'+escL('正常','OK','ធម្មតា')+'</option><option value="issue">'+escL('異常','Issue','បញ្ហា')+'</option></select></label></div>'+
-      '<details data-r-route><summary></summary><div class="patrol-route-list"></div></details>'+
-      '<label class="f">'+escL('備註／漏巡原因','Note / reason for missed checkpoints','កំណត់ចំណាំ')+'<textarea data-r-note rows="2">'+E(row.note||'')+'</textarea></label>'+
-      '<details><summary>'+escL('照片（選填）','Photos (optional)','រូបថត')+'</summary><button type="button" class="btn sm gh" data-r-add-photo>'+escL('拍照或選圖','Camera or album','ថត ឬជ្រើសរូប')+'</button><div data-r-photos></div></details>';
+      '<button type="button" class="btn sm gh" data-r-add-photo>'+escL('拍照或選圖','Camera or album','ថត ឬជ្រើសរូប')+'</button><div data-r-photos></div></details>';
     let photos=(row.photos||[]).slice(0,4),personId=row.guardId||'', points=row.round?.points?.map(p=>({...p}))||route(initial.day,initial.shift,personId);
     const find=s=>entry.querySelector(s),date=find('[data-r-date]'), guard=find('[data-r-guard]');
     const result=find('[data-r-result]'),status=find('[data-r-wand]'),rosterSelect=find('[data-r-roster]');
-    const list=find('.patrol-route-list'),summary=find('summary'),clock=find('[data-r-time]');
+    const list=find('.patrol-route-list'),summary=find('[data-r-route-title]'),clock=find('[data-r-time]');
     if(row.status)result.value=row.status;
     status.value=row.round?.source==='failed'?'failed':'manual';
     function paintRoster(){
@@ -245,9 +253,10 @@
       const context=shiftContext(api.rules(),date.value,clock.value);
       find('[data-r-shift]').textContent=label(context.shift);
       const staff=shiftStaff(context.day,context.shift),selected=staff.find(p=>staffKey(p)===key(personId));
-      rosterSelect.innerHTML='<option value="">'+escL('選人員或輸入姓名','Choose or type a name','ជ្រើស ឬបញ្ចូលឈ្មោះ')+'</option>'+
+      rosterSelect.innerHTML='<option value="">'+escL('請選巡邏員','Select guard','ជ្រើសអ្នកល្បាត')+'</option>'+
         staff.map(p=>'<option value="'+E(p.empId||p.id)+'">'+E([p.empId,p.name].filter(Boolean).join(' · '))+'</option>').join('');
       if(selected)rosterSelect.value=selected.empId||selected.id;
+      entry.dataset.hasGuard=String(!!guard.value.trim());
     }
     function updateCount(){summary.textContent=L('已確認巡邏點','Checkpoints visited','ចំណុចបានទៅ')+' '+points.filter(p=>p.checked).length+'/'+points.length;}
     function paintRoute(){
@@ -311,9 +320,9 @@
       if(!validDate(d))return {date:d,time,guard:who,round:{points,source:status.value},status:result.value,note,photos};
       const ctx=shiftContext(api.rules(),d,time),staff=matchGuard(ctx.day,who,personId);
       const guardId=personId||staff?.empId||staff?.id||'';
-      const allowed=ruleFor(api.sites(),ctx.day)?.teams?.[ctx.shift]||[];
+      const allowed=shiftIds(ruleFor(api.sites(),ctx.day),ctx.shift);
       return {date:d,shiftDate:ctx.day,time,guard:who,guardId,shift:ctx.shift,assigned:!allowed.length||allowed.includes(key(guardId)),
-        status:points.some(p=>p.issue)?'issue':result.value,
+        status:points.some(p=>p.issue)?'issue':result.value||(points.length&&points.every(p=>p.checked)?'ok':''),
         note,photos,round:{source:status.value,points},location:'Manual round'};
     };
     host.append(entry);paintRoute();paintRoster();
@@ -415,35 +424,84 @@
   function renderSetup(day,staff){
     const host=$('patrolSetup'),pointsHost=$('patrolLocationList');
     const plan=ruleFor(api.sites(),day),names=new Map(staff.map(p=>[staffKey(p),p]));
-    host.innerHTML='<div class="row">'+btn('patrolSetupButton','編輯日夜班名單與巡邏點','Edit shift rosters and checkpoints','កែវេននិងចំណុចល្បាត')+
-      '<a class="btn sm gh" href="ac_sec_personnel_v1.html" target="_blank" rel="noopener">'+escL('保安人員名冊','Security personnel','បញ្ជីសន្តិសុខ')+' ↗</a></div>'+
-      '<div class="grid g2">'+['D','N'].map(sh=>{
-        const assigned=plan?.teams?.[sh]||[], active=assigned.map(id=>names.get(id)).filter(Boolean);
-        const link=(p)=>'<a href="ac_sec_personnel_v1.html" target="_blank" rel="noopener">'+E([p.empId,p.name].filter(Boolean).join(' · '))+'</a>';
-        return '<div><b>'+E(label(sh))+'</b><div>'+((assigned.length?active:staff).map(link).join(' · ')||
-          escL('目前沒有可選人員','No available personnel','គ្មានបុគ្គលិក'))+'</div>'+
-          (!assigned.length?'<small>'+escL('可選名冊人員，尚未指派此班','Roster available; shift assignment pending','មិនទាន់ចាត់វេន')+'</small>':'')+
-          (assigned.length>active.length?'<small>'+escL('部分原指派人員已不在當日名冊','Some assignments are outside this date’s roster','អ្នកខ្លះមិននៅក្នុងបញ្ជី')+'</small>':'')+'</div>';
-      }).join('')+'</div>';
+    host.innerHTML='<div class="row"><button class="btn sm gh" id="patrolGotoPoints">'+escL('📍 巡邏點／負責人','📍 Checkpoints and guards','📍 ចំណុច និងអ្នកល្បាត')+'</button>'+
+      btn('patrolSetupButton','班別與個人班表','Shift and guard schedules','វេន និងកាលវិភាគ')+'</div>';
+    $('patrolGotoPoints').onclick=api.showLocations;
     $('patrolSetupButton').onclick=openSetup;
     if(!pointsHost)return;
-    const points=plan?.points||api.points(day,'D','');
-    pointsHost.innerHTML='<div class="row">'+btn('patrolLocationButton','＋ 新增／編輯地點與設備','＋ Add or edit places and equipment','＋ កែទីតាំង និងឧបករណ៍')+
-      '<a class="btn sm gh" href="ac_sec_cctv_v2.html" target="_blank" rel="noopener">CCTV ↗</a></div>'+
-      (points.length?'<div class="grid g2">'+points.map(p=>'<article class="card"><b>'+E(p.label)+'</b><div>'+E([p.place,p.chip].filter(Boolean).join(' · '))+'</div>'+
-        '<div>'+E((p.shifts||['D','N']).map(label).join(' / '))+'</div>'+
-        (p.devices?.length?'<ul>'+p.devices.map(v=>'<li>'+E(v)+'</li>').join('')+'</ul>':'')+
-        (p.guards?.length?'<small>'+E(p.guards.map(id=>names.get(id)?.name||id).join(' / '))+'</small>':'')+
-        '</article>').join('')+'</div>':'');
-    $('patrolLocationButton').onclick=openSetup;
+    const points=plan?.points?.length?plan.points:api.chips(day).map(p=>({...p,chip:p.id}));
+    const guardLabels=(p,sh)=>{
+      const ids=pointGuards(p,sh);
+      if(!(p.shifts||['D','N']).includes(sh))return escL('不巡','Not scheduled','មិនល្បាត');
+      if(!ids.length)return escL('全班／未指定','Whole shift / unassigned','វេនទាំងមូល');
+      return ids.map(id=>E(names.get(key(id))?.name||id)).join('、');
+    };
+    pointsHost.innerHTML='<div class="row">'+btn('patrolLocationButton','＋ 新增巡邏點','＋ Add checkpoint','＋ បន្ថែមចំណុច')+
+      '<label class="f">'+escL('查看日期','View date','ថ្ងៃមើល')+'<input type="date" id="patrolPointDate" value="'+E(day)+'"></label>'+
+      '<a class="btn sm gh" href="ac_sec_personnel_v1.html" target="_blank" rel="noopener">'+escL('保安名冊','Guard roster','បញ្ជីសន្តិសុខ')+' ↗</a></div>'+
+      '<div class="grid g2 patrol-point-cards">'+points.map(p=>'<article class="card patrol-point-card"><strong>'+E(p.label)+'</strong>'+
+        (p.place?'<div>'+E(p.place)+'</div>':'')+(p.devices?.length?'<div class="hint">'+E(p.devices.join(' · '))+'</div>':'')+
+        '<div>☀️ '+E(label('D'))+' · '+guardLabels(p,'D')+'</div><div>🌙 '+E(label('N'))+' · '+guardLabels(p,'N')+'</div>'+
+        '<button type="button" class="btn sm gh" data-point-people="'+E(p.id)+'">👥 '+escL('人員／設定','People / settings','បុគ្គលិក / កំណត់')+'</button></article>').join('')+'</div>';
+    $('patrolLocationButton').onclick=()=>editPoint(day);
+    $('patrolPointDate').onchange=e=>{if(validDate(e.target.value)){$('patrolPlanDate').value=e.target.value;renderCounts();}};
+    pointsHost.querySelectorAll('[data-point-people]').forEach(b=>b.onclick=()=>editPoint(day,b.dataset.pointPeople));
+  }
+  function editPoint(day,id){
+    const current=ruleFor(api.sites(),day)||{teams:{D:[],N:[]},duty:{}};
+    const points=current.points?.length?current.points:api.chips(day).map(p=>({...p,chip:p.id,shifts:['D','N'],guards:[],devices:[]}));
+    const old=points.find(p=>p.id===id)||{},dialog=document.createElement('dialog');
+    dialog.className='patrol-rule-dialog';
+    const field=(name,caption,value,extra='')=>'<label class="f">'+E(caption)+'<input name="'+name+'" value="'+E(value||'')+'" '+extra+'></label>';
+    const checks=sh=>{
+      const ids=pointGuards(old,sh).map(key),all=new Map(guardsFor(day).map(p=>[staffKey(p),[p.empId,p.name].filter(Boolean).join(' · ')]));
+      ids.forEach(id=>{if(!all.has(id))all.set(id,id);});
+      return '<fieldset><legend>'+E(label(sh))+'</legend><label><input type="checkbox" name="enabled'+sh+'" '+((old.shifts||['D','N']).includes(sh)?'checked':'')+'> '+escL('這班要巡','Patrol this shift','ល្បាតវេននេះ')+'</label>'+
+        '<div class="grid g2">'+[...all].map(([id,n])=>'<label><input name="staff'+sh+'" type="checkbox" value="'+E(id)+'" '+(ids.includes(id)?'checked':'')+'> '+E(n)+'</label>').join('')+'</div></fieldset>';
+    };
+    dialog.innerHTML='<form><h3>'+E(old.label||L('新增巡邏點','Add checkpoint','បន្ថែមចំណុច'))+'</h3>'+
+      '<div class="grid g2">'+field('effective',L('生效日期','Effective date','ថ្ងៃចាប់ផ្តើម'),day,'type="date" required')+
+      field('name',L('巡邏點名稱','Checkpoint name','ឈ្មោះចំណុច'),old.label,'required')+field('place',L('地點','Place','ទីតាំង'),old.place)+'</div>'+
+      checks('D')+checks('N')+'<details><summary>'+escL('設備／巡更棒（選填）','Equipment / wand (optional)','ឧបករណ៍ (ជម្រើស)')+'</summary>'+
+      field('chip',L('晶片碼','Chip ID','លេខឈីប'),old.chip,'list="pointChips"')+
+      field('devices',L('設備編號或名稱（逗號分隔）','Equipment IDs or names (comma separated)','លេខឧបករណ៍'),(old.devices||[]).join(', '),'list="pointDevices"')+
+      '<datalist id="pointChips">'+api.chips(day).map(p=>'<option value="'+E(p.id)+'" label="'+E(p.label)+'"></option>').join('')+'</datalist>'+
+      '<datalist id="pointDevices">'+cameraChoices.map(p=>'<option value="'+E(p.code||p.name)+'" label="'+E(p.name||'')+'"></option>').join('')+'</datalist></details>'+
+      '<p role="status"></p><div class="row"><button type="submit" class="btn">'+escL('儲存','Save','រក្សាទុក')+'</button>'+
+      '<button type="button" class="btn gh" data-close>'+escL('取消','Cancel','បោះបង់')+'</button></div></form>';
+    document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+    const form=dialog.querySelector('form'),note=dialog.querySelector('[role=status]');
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const f=form.elements,target=f.effective.value;
+      if(!validDate(target)||!f.name.value.trim())return;
+      const latest=ruleFor(api.sites(),target)||current;
+      const saved=(latest.points?.length?latest.points:points).slice(),existing=saved.find(p=>p.id===id)||old;
+      const shifts=['D','N'].filter(sh=>f['enabled'+sh].checked);
+      const chip=f.chip.value.trim().toUpperCase();
+      if(chip&&saved.some(p=>p.id!==id&&key(p.chip)===key(chip))){
+        note.textContent=L('這個晶片碼已用在另一個點。','This chip ID belongs to another checkpoint.','លេខឈីបប្រើរួច។');return;
+      }
+      const point={...existing,id:id||'site-'+crypto.randomUUID(),label:f.name.value.trim(),place:f.place.value.trim(),chip,shifts,guards:[],
+        guardsByShift:Object.fromEntries(['D','N'].map(sh=>[sh,[...form.querySelectorAll('[name=staff'+sh+']:checked')].map(b=>b.value)])),
+        devices:[...new Set(f.devices.value.split(/[,，、]+/).map(s=>s.trim()).filter(Boolean))]};
+      const i=saved.findIndex(p=>p.id===id);if(i<0)saved.push(point);else saved[i]=point;
+      const button=form.querySelector('button[type=submit]');button.disabled=true;
+      try{
+        await api.saveSetup(target,{...latest,points:saved});
+        $('patrolPlanDate').value=target;
+        if(!editing&&[...$('patrolBatchRows').children].every(c=>!c.collect()))cancelEdit();
+        renderCounts();dialog.close();
+      }catch(err){note.textContent=err.message;button.disabled=false;}
+    };
   }
   function openSetup(){
     const dialog=document.createElement('dialog');
     dialog.className='patrol-rule-dialog';
     dialog.innerHTML='<form><h3>'+escL('日夜班名單、巡邏點與設備','Shift rosters, checkpoints and equipment','វេន ចំណុច និងឧបករណ៍')+'</h3>'+
       '<label class="f">'+escL('生效日期','Effective date','ថ្ងៃចាប់ផ្តើម')+'<input name="effective" type="date" required value="'+E($('patrolPlanDate').value||today())+'"></label>'+
-      '<div data-teams class="grid g2"></div><div data-points></div><button type="button" class="btn sm gh" data-add-point>'+
-      escL('＋ 新增巡邏點','＋ Add checkpoint','＋ បន្ថែមចំណុច')+'</button><p data-setup-note role="status"></p>'+
+      '<div data-teams class="grid g2"></div><p data-setup-note role="status"></p>'+
       '<div class="row"><button class="btn" type="submit">'+escL('儲存','Save','រក្សាទុក')+'</button>'+
       '<button class="btn gh" type="button" data-close>'+escL('取消','Cancel','បោះបង់')+'</button></div>'+
       '<datalist id="patrolChips">'+api.chips().map(x=>'<option value="'+E(x.id)+'" label="'+E(x.label)+'"></option>').join('')+'</datalist>'+
@@ -452,12 +510,7 @@
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     dialog.querySelector('[data-close]').onclick=()=>dialog.close();
     const form=dialog.querySelector('form'),day=form.elements.effective,note=dialog.querySelector('[data-setup-note]');
-    const teams=dialog.querySelector('[data-teams]'),points=dialog.querySelector('[data-points]');
-    const staffOptions=(selected,field)=>{
-      const all=new Map(guardsFor(day.value).map(p=>[staffKey(p),[p.empId,p.name].filter(Boolean).join(' · ')]));
-      selected.forEach(id=>{if(!all.has(id))all.set(id,id);});
-      return [...all].map(([id,name])=>'<label><input type="checkbox" '+field+' value="'+E(id)+'" '+(selected.includes(id)?'checked':'')+'> '+E(name)+'</label>').join('');
-    };
+    const teams=dialog.querySelector('[data-teams]');
     function teamPeople(sh,plan){
       const ids=plan?.teams?.[sh]||[],duty=plan?.duty?.[sh]||{};
       const people=new Map(guardsFor(day.value).map(p=>[staffKey(p),[p.empId,p.name].filter(Boolean).join(' · ')]));
@@ -473,53 +526,17 @@
       }).join('');
     }
     const selected=(root,key)=>[...root.querySelectorAll('input['+key+']:checked')].map(x=>x.value);
-    function addPoint(p={}){
-      const item=document.createElement('fieldset');
-      const field=(key,label,extra='')=>'<label class="f">'+E(label)+'<input data-point-'+key+' '+extra+' value="'+E(p[key]||'')+'"></label>';
-      item.className='patrol-site-field';
-      item.dataset.id=p.id||'site-'+crypto.randomUUID();
-      item.innerHTML='<legend>'+E(p.label||L('新增巡邏點','New checkpoint','ចំណុចថ្មី'))+'</legend><div class="grid g2">'+
-        field('label',L('巡邏點名稱','Checkpoint name','ឈ្មោះចំណុច'))+field('place',L('地點','Place','ទីតាំង'))+
-        field('chip',L('巡更棒晶片碼（選填）','Wand chip ID (optional)','លេខឈីប'),'list="patrolChips"')+'</div>'+
-        '<div data-devices></div><button type="button" class="btn sm gh" data-add-device>'+escL('＋ 加設備','＋ Add equipment','＋ បន្ថែមឧបករណ៍')+'</button>'+
-        '<div class="row">'+['D','N'].map(sh=>'<label><input type="checkbox" data-point-shift value="'+sh+'" '+((p.shifts||['D','N']).includes(sh)?'checked':'')+'> '+E(label(sh))+'</label>').join('')+'</div>'+
-        '<details><summary>'+escL('指定人員（可複選，留空為當班所有人）','Assign guards (optional, multiple)','ចាត់អ្នកល្បាត')+'</summary>'+
-        '<div class="grid g2">'+staffOptions(p.guards||[],'data-point-guard')+'</div></details>'+
-        '<button type="button" class="btn gh sm" data-remove-point>'+escL('移除這個點','Remove this checkpoint','ដកចំណុច')+'</button>';
-      function addDevice(value=''){
-        const line=document.createElement('label');line.className='f';
-        line.innerHTML=escL('設備編號或名稱','Equipment ID or name','លេខ ឬឈ្មោះឧបករណ៍')+
-          '<input data-point-device list="patrolDevices" value="'+E(value)+'">';
-        item.querySelector('[data-devices]').append(line);
-      }
-      (p.devices||[]).forEach(addDevice);
-      item.querySelector('[data-add-device]').onclick=()=>addDevice();
-      item.querySelector('[data-remove-point]').onclick=()=>item.remove();
-      points.append(item);
-    }
     function load(){
       if(!validDate(day.value))return;
       const plan=ruleFor(api.sites(),day.value);
       teams.innerHTML=['D','N'].map(sh=>'<details><summary>'+E(label(sh))+' · '+escL('選人員','Select guards','ជ្រើសអ្នកល្បាត')+
         '</summary><div>'+teamPeople(sh,plan)+'</div></details>').join('');
-      points.replaceChildren();
-      const existing=plan?.points||api.chips().map(p=>({...p,chip:p.id}));
-      existing.forEach(addPoint);
     }
     day.onchange=load;load();
-    dialog.querySelector('[data-add-point]').onclick=()=>addPoint();
     form.onsubmit=async e=>{
       e.preventDefault();
-      const list=[...points.children].map(item=>{
-        const val=k=>item.querySelector('[data-point-'+k+']').value.trim();
-        return {id:item.dataset.id,label:val('label'),place:val('place'),chip:val('chip').toUpperCase(),
-          shifts:selected(item,'data-point-shift'),guards:selected(item,'data-point-guard'),
-          devices:[...new Set([...item.querySelectorAll('[data-point-device]')].map(input=>input.value.trim()).filter(Boolean))]};
-      });
-      const chips=list.map(p=>p.chip).filter(Boolean);
-      if(!validDate(day.value)||list.some(p=>!p.label||!p.shifts.length)||new Set(chips).size!==chips.length){
-        note.textContent=L('請確認每個巡邏點有名稱和班別，晶片碼每個點各用一個。','Enter a name and shift for each checkpoint. Assign a chip ID to only one checkpoint.','បំពេញឈ្មោះ និងវេន ហើយកុំប្រើលេខឈីបស្ទួន។');return;
-      }
+      if(!validDate(day.value))return;
+      const plan=ruleFor(api.sites(),day.value);
       const target=day.value,button=form.querySelector('[type="submit"]');
       const duty={D:Object.create(null),N:Object.create(null)},rule=ruleFor(api.rules(),target)||emptyRule();
       for(const item of teams.querySelectorAll('[data-duty-id]')){
@@ -534,7 +551,7 @@
       }
       button.disabled=true;
       try{
-        await api.saveSetup(target,{teams:{D:selected(teams,'data-team-D'),N:selected(teams,'data-team-N')},points:list,duty});
+        await api.saveSetup(target,{teams:{D:selected(teams,'data-team-D'),N:selected(teams,'data-team-N')},points:plan?.points||[],duty});
         $('patrolPlanDate').value=target;
         if(!editing&&[...$('patrolBatchRows').children].every(c=>!c.collect()))cancelEdit();
         renderCounts();dialog.close();
@@ -566,5 +583,5 @@
     g.addEventListener('sec-personnel-updated',readStaff);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)readStaff();});
   }
-  g.SECPatrolOps={init,edit,refresh:()=>api&&renderCounts(),actualRounds,eventKey,sameEvent,validDate,shiftContext,assignedPoints,guardIdFor:(day,name)=>{const p=matchGuard(day,name,'');return p?staffKey(p):'';}};
+  g.SECPatrolOps={init,edit,shiftIds,refresh:()=>api&&renderCounts(),actualRounds,eventKey,sameEvent,validDate,shiftContext,assignedPoints,guardIdFor:(day,name)=>{const p=matchGuard(day,name,'');return p?staffKey(p):'';}};
 })(typeof window==='undefined'?globalThis:window);
