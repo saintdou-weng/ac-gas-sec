@@ -110,7 +110,7 @@
       const c=list[0].round.confirmation;
       let realCount=0;
       real.forEach((r,i)=>{const t=stamp(r.date,r.time);if(!counted.has(i)&&t>=c.windowStart&&t<c.windowEnd){counted.add(i);realCount++;}});
-      list.sort((a,b)=>eventKey(a).localeCompare(eventKey(b))).slice(0,Math.max(0,c.target-realCount)).forEach(r=>add(r,'manual'));
+      list.sort((a,b)=>eventKey(a).localeCompare(eventKey(b))).slice(0,Math.max(0,Math.max(...list.map(r=>Number(r.round.confirmation.target)||0))-realCount)).forEach(r=>add(r,'manual'));
     }
     // Count-only attestations are shift totals. Expand only for aggregate reporting;
     // never represent their reference time as a wand scan or hourly coverage.
@@ -361,7 +361,7 @@
       const hist=hourlyHistory(history,rules,day.slice(0,4),sh),draft=hourlyDraft(day,sh,rule,hist,people,events,time);
       const issues=api.manualIssues?api.manualIssues(day,sh):[];
       for(const w of draft.windows){w.blocked=issues.some(r=>stamp(r.date,r.time)>=w.start&&stamp(r.date,r.time)<w.end);const old=hourEdits.get(w.start);if(old!==undefined)w.count=Math.max(w.actual,old);if(w.blocked&&old===undefined)w.count=w.actual;}
-      return {sh,att,people,events,hist,...draft};
+      return {sh,att,people,events,hist,...draft,legacy:draft.legacy||!!api.countRecords?.(day,sh)?.length};
     });
     const ready=b=>!attLoading&&b.people.length>0&&route.length>0&&!b.legacy&&b.windows.some(w=>w.due&&w.count>w.actual)&&b.windows.every(w=>w.target!==null||hourEdits.has(w.start));
     const sum=b=>b.windows.reduce((n,w)=>n+w.count,0),guard=p=>p?(p.name||p.empId)+(p._provisional?' *':''):'—';
@@ -385,7 +385,7 @@
       const out=[],confirmedAt=new Date().toISOString();
       for(const b of selected.filter(ready))for(const w of b.windows.filter(w=>w.due&&w.count>w.actual)){
         if(!w.guard)continue;
-        for(let j=w.actual;j<w.count;j++){const p=b.people[(b.windows.indexOf(w)+j)%b.people.length];out.push({date:w.start.slice(0,10),time:w.start.slice(11),shiftDate:day,shift:b.sh,guard:p.name,guardId:p.empId||p.id,status:'ok',note:'',photos:[],location:'Whole factory',round:{source:'hour-confirmed',points:route.map(p=>({...p,checked:true})),confirmation:{slot:[day,b.sh,w.start,'hour',j].join('|'),windowStart:w.start,windowEnd:w.end,target:w.count,confirmedAt,shiftDate:day,timeBasis:'hour-window',guardBasis:p._provisional?'roster-suggested':'attendance-rotation'}}});}
+        for(let j=w.actual;j<w.count;j++){const p=b.people[(b.windows.indexOf(w)+j-w.actual)%b.people.length];out.push({date:w.start.slice(0,10),time:w.start.slice(11),shiftDate:day,shift:b.sh,guard:p.name,guardId:p.empId||p.id,status:'ok',note:'',photos:[],location:'Whole factory',round:{source:'hour-confirmed',points:route.map(p=>({...p,checked:true})),confirmation:{slot:[day,b.sh,w.start,'hour',j].join('|'),windowStart:w.start,windowEnd:w.end,target:w.count,confirmedAt,shiftDate:day,timeBasis:'hour-window',guardBasis:p._provisional?'roster-suggested':'attendance-rotation'}}});}
       }
       quickBusy=true;try{const n=await api.save(out,'');quickNotice=L('✅ 已確認 '+n+' 趟','✅ Confirmed '+n+' rounds','✅ បានបញ្ជាក់ '+n+' ជុំ');hourEdits.clear();}catch(e){quickNotice=e.message;}finally{quickBusy=false;renderCounts();}
     }
@@ -495,7 +495,7 @@
     }catch(_){roster=[];}
     try{
       const [rows,raw,info,meta]=await Promise.all([g.SEC.dbGet('ac_sec_att_db',{}),g.SEC.dbGet('ac_sec_att_raw',[]),g.SEC.dbGet('ac_sec_att_staff_info_v1',{}),g.SEC.dbGet('ac_sec_att_meta_v1',{})]);
-      attRows=rows||{};attRaw=Array.isArray(raw)?raw:[];attInfo=info||{};
+      attRows=rows||{};attRaw=Array.isArray(raw)?raw:[];attInfo=info||{};attLoading=false;renderCounts();
       if(g.navigator.onLine&&(force===true||!attCloudTried)){
         attCloudTried=true;
         const remote=await g.SEC.cloudPull('attendance',{force:true});
@@ -918,5 +918,5 @@
     g.addEventListener('sec-personnel-updated',()=>readStaff(true));
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)readStaff();});
   }
-  g.SECPatrolOps={init,edit,shiftIds,coverage,ruleFor,emptyRule,makeShiftDraft:(day,shift)=>currentDraft(day,shift).draft,openCount:(day,shift)=>{hourMode=false;quickShift=shift;$('patrolPlanDate').value=day;quickEdited.clear();renderCounts();$('patrolQuick').scrollIntoView({block:'start'});},refresh:()=>api&&renderCounts(),actualRounds,eventKey,sameEvent,validDate,shiftContext,assignedPoints,guardIdFor:(day,name)=>{const p=matchGuard(day,name,'');return p?staffKey(p):'';}};
+  g.SECPatrolOps={init,edit,shiftIds,coverage,ruleFor,emptyRule,hourlyHistory,hourlyDraft,makeShiftDraft:(day,shift)=>currentDraft(day,shift).draft,openCount:(day,shift)=>{hourMode=false;quickShift=shift;$('patrolPlanDate').value=day;quickEdited.clear();renderCounts();$('patrolQuick').scrollIntoView({block:'start'});},refresh:()=>api&&renderCounts(),actualRounds,eventKey,sameEvent,validDate,shiftContext,assignedPoints,guardIdFor:(day,name)=>{const p=matchGuard(day,name,'');return p?staffKey(p):'';}};
 })(typeof window==='undefined'?globalThis:window);
