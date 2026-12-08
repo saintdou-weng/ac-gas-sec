@@ -325,7 +325,7 @@
 <script src="./shared/ac-report-doc.js?v=20261022a"></script>
 <script src="./shared/sec-report.js?v=20261022a"></script>
 <script src="./shared/sec-personnel.js?v=20261126b"></script>
-<script src="./shared/sec-patrol-operations.js?v=20261208.7"></script>
+<script src="./shared/sec-patrol-operations.js?v=20261208.8"></script>
 <script src="./shared/sec-smart-sync.js?v=20261106c"></script>
 <script>
 /* ═══ 相依防護：shared/sec-core.js 未載入時給明確提示，不讓整頁死掉 ═══ */
@@ -591,6 +591,7 @@ SEC.dataReady().then(load).then(function () {
       const inRange=r=>r.date===day||r.date===tomorrow;
       return SECPatrolOps.actualRounds(MAN.filter(inRange),ROUNDS.filter(inRange),roundComplete);
     },
+    manualIssues:(day,sh)=>MAN.filter(r=>r.status==='issue'&&(r.shiftDate||patrolShift(r.date,r.time).day)===day&&r.shift===sh),
     save:savePatrolRounds,saveRule:savePatrolRule,onStaff:staff=>{PATROL_ROSTER=staff;fillGuards();}
   });
   PATROL_DAILY.at=SEC.parseD(patrolLatestDate());
@@ -1400,7 +1401,7 @@ function renderPatrolDaily(){
     const shift=r.shift||'D',periodDay=r.shiftDate||r.date;
     if(!PATROL_DAILY.has(periodDay)||PATROL_DAILY_SHIFT&&PATROL_DAILY_SHIFT!==shift)return;
     const points=r.round?.points||[];
-    rows.push({date:r.date,time:r.time,shift,guard:r.guard,source:t('人工','Manual','ដោយដៃ'),ok:r.status!=='issue',
+    rows.push({date:r.date,time:r.time,shift,guard:r.guard,source:r.round?.confirmation?t('整班確認（排定時間／輪值）','Shift attestation (scheduled time / rotation)','បញ្ជាក់វេន (ម៉ោងគ្រោង / វេន)'):t('人工','Manual','ដោយដៃ'),ok:r.status!=='issue',
       visited:points.length?points.filter(p=>p.checked).length+'/'+points.length:dispName(r.location||''),
       details:r.note,id:r.id});
   });
@@ -1437,7 +1438,7 @@ function renderManual() {
       var id = SEC.esc(String(r.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
       return '<tr' + (r.id === MAN_EDIT_ID ? ' style="background:#fff7ed"' : '') + '><td>' + SEC.esc(r.date) + '</td><td>' + SEC.esc(r.time || '') + '</td>' +
         '<td>' + (r.shift === 'N' ? '🌙 ' + t('夜', 'Night', 'យប់') : '☀️ ' + t('日', 'Day', 'ថ្ងៃ')) + '</td><td>' + SEC.esc(r.guard || '') + '</td>' +
-        '<td>' + SEC.esc(r.round?t('人工整趟','Manual round','ជុំដោយដៃ')+' '+r.round.points.filter(p=>p.checked).length+'/'+r.round.points.length:dispName(r.location || '')) + '</td>' +
+        '<td>' + SEC.esc(r.round?(r.round.confirmation?t('整班確認（排定時間／輪值）','Shift attestation (scheduled time / rotation)','បញ្ជាក់វេន (ម៉ោងគ្រោង / វេន)'):t('人工整趟','Manual round','ជុំដោយដៃ'))+' '+r.round.points.filter(p=>p.checked).length+'/'+r.round.points.length:dispName(r.location || '')) + '</td>' +
         '<td>' + (r.status === 'issue' ? '<span class="tag err">⚠️ ' + t('異常', 'Issue', 'បញ្ហា') + '</span>' : '<span class="tag ok">✅ ' + t('正常', 'Normal', 'ធម្មតា') + '</span>') + '</td>' +
         '<td>' + SEC.esc(r.note || '') + (r.photos && r.photos.length ? ' 📷' + r.photos.length : '') + '</td>' +
         '<td style="white-space:nowrap"><button class="btn sm gh" title="' + SEC.esc(t('編輯', 'Edit', 'កែ')) + '" onclick="editMan(\'' + id + '\')">✏️</button> <button class="btn sm err" title="' + SEC.esc(t('刪除', 'Delete', 'លុប')) + '" onclick="delMan(\'' + id + '\')">🗑</button></td></tr>';
@@ -2046,7 +2047,7 @@ function patrolWandSuspect(r) { return !!r && !roundComplete(r) && (r.chips || [
 function patrolSummaryData(st) {
   var p = patrolSummaryPeriod(st);
   var list = ROUNDS.filter(function (r) { return p.has(r.date) && patrolScopeMatch(st, r, false); }).slice().sort(function (a, b) { return a.start.localeCompare(b.start); });
-  var manual = MAN.filter(function (r) { return p.has(r.date) && patrolScopeMatch(st, r, true); }).slice().sort(function (a, b) { return String(a.date + (a.time || '')).localeCompare(String(b.date + (b.time || ''))); });
+  var manual = MAN.filter(function (r) { return p.has(r.shiftDate||r.round?.confirmation?.shiftDate||r.date) && patrolScopeMatch(st, r, true); }).slice().sort(function (a, b) { return String(a.date + (a.time || '')).localeCompare(String(b.date + (b.time || ''))); });
   var checks = CHECK.filter(function (r) { return p.has(r.date) && patrolCheckScopeMatch(st, r); }).slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
   var byG = {}, byD = {};
   list.forEach(function (r) {
@@ -2099,7 +2100,7 @@ function patrolManualLine(r, lang, withDate) {
   var G = SEC.TG, lb = patrolLb(lang);
   /* 2026-11-13：欄位固定 🌙／☀️｜日期 時間｜👮 巡邏員｜📍 地點｜結果｜📷 */
   return (r.shift === 'N' ? '🌙' : '☀️') + ' <code>' + (withDate ? G.d(r.date) + ' ' : '') + (G.time(r.time) || '--:--') + '</code> · 👮 <b>' + SEC.esc(r.guard || '—') + '</b> · 📍 ' + SEC.esc(dispName(r.location || '—', patrolNameLang(lang))) +
-    (r.status === 'issue' ? ' · ⚠️ ' + lb('異常', 'Issue', 'បញ្ហា') : ' · ✅') + ((r.photos || []).length ? ' · 📷' + r.photos.length : '');
+    (r.round?.confirmation?' · '+lb('整班確認：排定時間及輪值，非實測','Shift attestation: scheduled time and rotation, not measured','បញ្ជាក់វេន៖ ម៉ោងគ្រោង មិនមែនម៉ោងវាស់'):'') + (r.status === 'issue' ? ' · ⚠️ ' + lb('異常', 'Issue', 'បញ្ហា') : ' · ✅') + ((r.photos || []).length ? ' · 📷' + r.photos.length : '');
 }
 function patrolCheckShift(r, lang) {
   return r.shift === 'N' ? ' 🌙 ' + SEC.TG.lbl(lang, '夜班', 'Night', 'យប់') : r.shift === 'D' ? ' ☀️ ' + SEC.TG.lbl(lang, '日班', 'Day', 'ថ្ងៃ') : '';
@@ -2333,7 +2334,7 @@ function patrolValidateConfirmation(rec) {
 /* 2026-10-23 Paul：沒存巡邏確認也直接發，不擋；摘要本文會自己標「⚠️ 尚未儲存巡邏確認」。這裡只提醒，不丟錯。 */
 async function patrolBeforeSummarySend(st) {
   var p = patrolSummaryPeriod(st);
-  var hasData = ROUNDS.some(function(r){return p.has(r.date) && patrolScopeMatch(st,r,false);}) || MAN.some(function(r){return p.has(r.date) && patrolScopeMatch(st,r,true);});
+  var hasData = ROUNDS.some(function(r){return p.has(r.date) && patrolScopeMatch(st,r,false);}) || MAN.some(function(r){return p.has(r.shiftDate||r.round?.confirmation?.shiftDate||r.date) && patrolScopeMatch(st,r,true);});
   if (!hasData) throw new Error(t('所選期間沒有巡邏資料，不能發送空白摘要', 'No patrol data in the selected period', 'គ្មានទិន្នន័យល្បាតក្នុងរយៈពេលដែលបានជ្រើស'));
   var warn = [];
   if (st.ptype === 'day') {
@@ -2378,7 +2379,7 @@ function expRounds() {
   }) }, { name: 'Manual', rows: MAN.filter(function (r) { return PER.has(r.date); }).map(function (r) {
     var o = {}; o[H.date] = r.date; o[t('時間','Time','ម៉ោង')] = r.time || ''; o[H.shift] = r.shift === 'N' ? t('夜班','Night','វេនយប់') : t('日班','Day','វេនថ្ងៃ');
     o[H.guard] = r.guard || ''; o[t('巡邏點','Checkpoint','ចំណុចល្បាត')] = dispName(r.location || '');
-    if(r.round){o['Manual source']=r.round.source;o['Guard ID']=r.guardId||'';
+    if(r.round){o['Manual source']=r.round.source;o['Guard ID']=r.guardId||'';if(r.round.confirmation){o['Time basis']='Scheduled, not measured';o['Guard basis']='Rotation';o['Confirmed at']=r.round.confirmation.confirmedAt;o['Shift date']=r.round.confirmation.shiftDate;}
       o['Visited checkpoints']=r.round.points.filter(p=>p.checked).map(p=>p.label).join(' / ');
       o['Missed checkpoints']=r.round.points.filter(p=>!p.checked).map(p=>p.label).join(' / ');}
     o[t('狀態','Status','ស្ថានភាព')] = r.status === 'issue' ? t('異常','Abnormal','មិនប្រក្រតី') : t('正常','Normal','ធម្មតា'); o[t('備註','Remark','កំណត់ចំណាំ')] = r.note || '';
@@ -2439,7 +2440,7 @@ function patrolCloudRecords() {
   })).concat(MAN.map(function (r) {
     return { _k:'manual', id:r.id, date: r.date, time: r.time, guard: r.guard, shift: r.shift === 'N' ? 'C' : 'A',
       location: r.location, points: r.round?r.round.points.filter(p=>p.checked).length:1, expected: r.round?r.round.points.length:1, status: r.status, manual: true,
-      ...(r.round?{round:r.round,guardId:r.guardId||''}:{}),
+      ...(r.round?{round:r.round,guardId:r.guardId||'',shiftDate:r.shiftDate||r.round.confirmation?.shiftDate||patrolShift(r.date,r.time).day}:{}),
       note:r.note || '', photos:Array.isArray(r.photos) ? r.photos.slice(0, 4) : [], updatedAt:r.updatedAt || r.createdAt || '' };
   })).concat(CHECK.map(function (r) { return Object.assign({_k:'check'}, r); }));
 }
@@ -2462,7 +2463,7 @@ async function doDownload(opts) {
     if (r._k === 'scan' || r._k === 'check') return r;
     return { _k:'manual', id: r.id || ('CL-' + [r.date, r.time, r.guard, r.location].join('|')), date: r.date, time: r.time,
       shift: r.shift === 'C' ? 'N' : 'D', guard: r.guard, location: r.location, status: r.status,
-      ...(r.round?{round:r.round,guardId:r.guardId||''}:{}),
+      ...(r.round?{round:r.round,guardId:r.guardId||'',shiftDate:r.shiftDate||r.round.confirmation?.shiftDate||patrolShift(r.date,r.time).day}:{}),
       note:r.note || '', photos:Array.isArray(r.photos) ? r.photos.slice(0, 4) : [], updatedAt:r.updatedAt || '' };
   });
   var m = SEC.mergeRecords('patrol', local, remote);
