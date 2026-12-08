@@ -1,3 +1,5 @@
+/* 20261209: pause once on migration; retain all settings and subsequent manual changes. */
+(function(){try{const k='ac_sec_visual_v1',m=k+'_pause_20261209';if(!localStorage.getItem(m)){const p=JSON.parse(localStorage.getItem(k)||'{}')||{};p.on=false;localStorage.setItem(k,JSON.stringify(p));localStorage.setItem(m,'1')}}catch(_){}})();
 /* SEC visual-only overlay v20261204.1 */
 (function secVisual(){
 'use strict';
@@ -62,7 +64,7 @@ function place(){let b=d.getElementById('sv-settings');if(!b){b=d.createElement(
  for(const id of ['vmPanel','vpPanel']){let panel=d.getElementById(id);if(!panel||panel.hidden||panel.querySelector('.sv-footer'))continue;let row=d.createElement('div');row.className='sv-footer';row.innerHTML='<button type="button" data-sv-open>⚙ 特效 / FX</button><button type="button" data-sv-done>完成 / Done</button>';panel.append(row)}
 }
 d.addEventListener('click',e=>{const b=e.target.closest?.('[data-sv-open],[data-sv-done]');if(!b||!b.closest('#vmPanel,#vpPanel'))return;e.preventDefault();e.stopImmediatePropagation();b.closest('#vmPanel,#vpPanel').hidden=true;if(b.hasAttribute('data-sv-open'))settings()},true);
-function scan(){for(const x of seen)if(!x.isConnected){detachVisual(x);seen.delete(x);vis.delete(x);if(nums.has(x))restoreNum(x)}for(const c of charts.keys())if(!c.canvas?.isConnected)charts.delete(c);
+function scan(){if(!active()){place();return;}for(const x of seen)if(!x.isConnected){detachVisual(x);seen.delete(x);vis.delete(x);if(nums.has(x))restoreNum(x)}for(const c of charts.keys())if(!c.canvas?.isConnected)charts.delete(c);
  d.querySelectorAll(BARS).forEach(x=>{if(!x.classList.contains('sv-bar'))x.classList.add('sv-bar');if(x.dataset.vt!=='off')x.dataset.vt='off'});
  d.querySelectorAll('canvas,'+NUM+','+BARS).forEach(x=>{if(x.closest('.sv-dialog,#vmPanel,#vpPanel'))return;let c=x.tagName==='CANVAS'?chartFor(x):null;if(x.tagName==='CANVAS'&&!c)return;let k=c?JSON.stringify([c.id,c.data.labels,c.data.datasets.map(y=>y.data)]):x.matches(NUM)?x.textContent.trim():(x.style.width||'')+'|'+(x.style.height||'');let prev=sig.get(x);sig.set(x,k);watch(x);if(prev!==undefined&&prev!==k&&vis.has(x)&&active()){if(nums.has(x))restoreNum(x);x.classList.remove('sv-play');void x.offsetWidth;play(x)}});network();place()
 }
