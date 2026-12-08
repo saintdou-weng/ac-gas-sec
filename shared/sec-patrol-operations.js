@@ -157,6 +157,67 @@
     const points=api.points(day,shift,guardId);
     return points.map(p=>({...p,checked:false}));
   }
+
+  let quickShift='',quickDate='',quickClock='',quickActualDate='',quickGuard='',quickNotice='',quickBusy=false;
+  function renderQuick(){
+    const host=$('patrolQuick'),planDate=$('patrolPlanDate');
+    if(!host||!planDate)return;
+    const day=planDate.value||today(),rules=api.rules(),rule=ruleFor(rules,day),plan=ruleFor(api.sites(),day);
+    const current=now(),ctx=shiftContext(rules,current.slice(0,10),current.slice(11,16));
+    if(!quickShift)quickShift=ctx.shift;
+    const sh=quickShift,base=rule||emptyRule(),cfg=base[sh];
+    const events=api.rounds(day).filter(r=>{const c=shiftContext(rules,r.date,r.time);return c.day===day&&c.shift===sh;});
+    const cov=coverage(base,day,sh,events,current);
+    const team=plan?.teams?.[sh]||[],staff=guardsFor(day),people=team.map(id=>staff.find(p=>staffKey(p)===key(id))).filter(Boolean);
+    const routePoints=api.chips(day);
+    const suggested=people.length?staffKey(people[events.length%people.length]):'';
+    if(quickDate!==day){quickDate=day;quickClock='';quickActualDate='';quickGuard='';}
+    if(!people.some(p=>staffKey(p)===quickGuard))quickGuard=suggested;
+    const bounds=shiftBounds(base,sh),from=hm(bounds[0]),to=hm(bounds[1]);
+    const freq=cfg.mode==='hour'?cfg.min+' '+L('趟／小時','rounds/hour','ជុំ/ម៉ោង'):cfg.mode==='shift'?cfg.min+' '+L('趟／班','rounds/shift','ជុំ/វេន'):cfg.mode==='times'?cfg.times.join(', '):L('尚未設定','Not configured','មិនទាន់កំណត់');
+    const defaultDate=ctx.day===day&&ctx.shift===sh?current.slice(0,10):day;
+    const defaultTime=ctx.day===day&&ctx.shift===sh?current.slice(11,16):'';
+    const actualDate=quickActualDate||defaultDate,actualClock=quickClock||defaultTime;
+    host.innerHTML='<h3>🛡️ '+escL('快速巡邏登記','Quick patrol log','កត់ត្រាល្បាតរហ័ស')+'</h3>'+
+      '<div class="row"><button type="button" class="btn '+(sh==='D'?'':'gh')+'" id="quickDay">☀️ '+E(label('D'))+'</button><button type="button" class="btn '+(sh==='N'?'':'gh')+'" id="quickNight">🌙 '+E(label('N'))+'</button></div>'+
+      '<div class="grid g2" style="margin-top:10px"><label class="f">'+escL('班別日期','Shift date','ថ្ងៃវេន')+'<input id="quickDate" type="date" value="'+E(day)+'"></label>'+
+      '<div class="f"><label>'+escL('巡邏時段／頻率','Shift hours / frequency','ម៉ោងវេន / ចំនួនជុំ')+'</label><strong>'+E(from+'–'+to+(sh==='N'?' +1':''))+'</strong><small>'+E(freq)+'</small></div></div>'+
+      '<div class="grid g2" style="margin-top:10px"><div class="card" style="margin:0"><small>'+escL('已完成／應巡','Completed / target','បានល្បាត / គោលដៅ')+'</small><h2 style="margin:4px 0">'+cov.actual+' / '+(cfg.mode==='off'?'—':cov.target)+'</h2></div><div class="card" style="margin:0"><small>'+escL('輪值巡邏員','Rotating patrol guards','អ្នកល្បាតប្តូរវេន')+'</small><h2 style="margin:4px 0">'+people.length+'</h2></div></div>'+
+      '<p style="margin:10px 0"><b>📍 '+escL('整廠巡邏（包含全部有效巡更點）','Whole factory (all active wand checkpoints)','ល្បាតរោងចក្រទាំងមូល (គ្រប់ចំណុចសកម្ម)')+'</b> · '+routePoints.length+'</p>'+
+      '<label class="f">'+escL('本趟巡邏員（依完成趟次輪值建議，可更換）','Guard for this round (suggested rotation; editable)','អ្នកល្បាតជុំនេះ (ប្តូរវេន អាចកែបាន)')+'<select id="quickGuard"><option value="">'+escL('請先設定當班巡邏員','Set shift patrol guards first','កំណត់អ្នកល្បាតជាមុន')+'</option>'+people.map(p=>'<option value="'+E(staffKey(p))+'">'+E([p.empId,p.name].filter(Boolean).join(' · '))+'</option>').join('')+'</select></label>'+
+      '<details style="margin-top:8px" '+(defaultTime?'':'open')+'><summary>🕒 '+escL('實際完成時間／補登','Actual completion time / backfill','ម៉ោងបញ្ចប់ពិត / កត់ត្រាបន្ថែម')+'</summary><div class="grid g2"><label class="f">'+escL('實際日期','Actual date','ថ្ងៃពិត')+'<input type="date" id="quickActualDate" value="'+E(actualDate)+'"></label><label class="f">'+escL('實際時間','Actual time','ម៉ោងពិត')+'<input type="time" id="quickClock" value="'+E(actualClock)+'"></label></div><button type="button" class="btn sm gh" id="quickNow">'+escL('使用現在時間','Use current time','ប្រើម៉ោងឥឡូវ')+'</button></details>'+
+      '<button type="button" class="btn" style="width:100%;margin-top:12px;min-height:48px" id="quickSave" '+(!people.length||!routePoints.length||quickBusy?'disabled':'')+'>✅ '+escL('確認已完成整廠巡邏','Confirm whole-factory round completed','បញ្ជាក់បានល្បាតរោងចក្រទាំងមូល')+'</button>'+
+      '<p class="hint" id="quickStatus" role="status">'+E(quickNotice)+'</p>'+
+      '<div class="row" style="margin-top:8px"><button type="button" class="btn sm gh" id="quickRules">⚙️ '+escL('時段與頻率','Hours & frequency','ម៉ោង និងចំនួនជុំ')+'</button><button type="button" class="btn sm gh" id="quickStaff">👥 '+escL('日夜班巡邏人員','Shift patrol guards','អ្នកល្បាតតាមវេន')+'</button><button type="button" class="btn sm gh" id="quickSummary">📤 '+escL('群組摘要','Group summary','សង្ខេបក្រុម')+'</button></div>'+
+      '<details style="margin-top:10px"><summary>❔ '+escL('操作教學','How to use','របៀបប្រើ')+'</summary><p>1️⃣ '+escL('首次設定時段、頻率及日夜班輪值人員；固定大門值守者不要加入輪巡名單。','Set hours, frequency and rotating guards once; exclude fixed gate-duty staff from the rotation.','កំណត់ម៉ោង ចំនួនជុំ និងអ្នកល្បាត។ កុំបញ្ចូលអ្នកយាមច្រកថេរ។')+'</p><p>2️⃣ '+escL('選日班或夜班及日期，系統建議下一位巡邏員。','Choose shift and date; the system suggests the next guard.','ជ្រើសវេន និងថ្ងៃ ប្រព័ន្ធណែនាំអ្នកបន្ទាប់។')+'</p><p>3️⃣ '+escL('實際巡完全廠後按確認；有異常或漏點請用下方詳細補登。','Confirm only after completing the whole route. Use detailed entry for issues or missed points.','បញ្ជាក់ក្រោយល្បាតចប់។ ប្រើកំណត់ត្រាលម្អិតបើមានបញ្ហា ឬខកខាន។')+'</p><p>4️⃣ '+escL('班後開啟群組摘要，確認內容再發送。','After the shift, review the group summary before sending.','ក្រោយវេន ពិនិត្យសង្ខេបមុនផ្ញើ។')+'</p></details>';
+    $('quickGuard').value=quickGuard;
+    $('quickGuard').onchange=e=>{quickGuard=e.target.value;};
+    $('quickActualDate').onchange=e=>{quickActualDate=e.target.value;};
+    $('quickClock').onchange=e=>{quickClock=e.target.value;};
+    $('quickNow').onclick=()=>{const n=now();quickActualDate=n.slice(0,10);quickClock=n.slice(11,16);$('quickActualDate').value=quickActualDate;$('quickClock').value=quickClock;};
+    function switchShift(value){quickShift=value;quickActualDate='';quickClock='';quickGuard='';quickNotice='';renderQuick();}
+    $('quickDay').onclick=()=>switchShift('D');$('quickNight').onclick=()=>switchShift('N');
+    $('quickDate').onchange=e=>{if(validDate(e.target.value)){planDate.value=e.target.value;quickNotice='';renderCounts();}};
+    $('quickRules').onclick=openRules;$('quickStaff').onclick=openSetup;
+    $('quickSummary').onclick=()=>{if(typeof g.openPatrolTelegram==='function')g.openPatrolTelegram();};
+    $('quickSave').onclick=async()=>{
+      if(quickBusy)return;
+      const person=people.find(p=>staffKey(p)===$('quickGuard').value),d=$('quickActualDate').value,time=$('quickClock').value;
+      const message=$('quickStatus'),n=now();
+      if(!person||!validDate(d)||!validTime(time)||stamp(d,time)>n){message.textContent=L('請選巡邏員及已完成的實際時間。','Select the guard and a valid past completion time.','ជ្រើសអ្នកល្បាត និងម៉ោងបញ្ចប់ពិត។');return;}
+      const c=shiftContext(rules,d,time);
+      if(c.day!==day||c.shift!==sh){message.textContent=L('實際日期及時間不屬於所選班次。夜班跨日請使用實際日期。','The actual time is outside this shift. For overnight patrols, use the actual calendar date.','ម៉ោងពិតមិនស្ថិតក្នុងវេននេះ។ វេនយប់ប្រើថ្ងៃពិត។');return;}
+      if(!routePoints.length)return;
+      const row={date:d,shiftDate:day,time,guard:person.name,guardId:person.empId||person.id,shift:sh,status:'ok',note:'',photos:[],location:'Manual round',round:{source:'failed',points:routePoints.map(p=>({...p,checked:true}))}};
+      if(events.some(r=>sameEvent(r,row))){message.textContent=L('同一人同一時間已有完整巡邏紀錄。','A complete round already exists for this guard and time.','មានកំណត់ត្រាជុំពេញលេញរួច។');return;}
+      if(!g.confirm(L('確認已實際巡完全廠所有有效巡邏點？','Confirm that all active factory checkpoints were actually visited?','បញ្ជាក់ថាបានល្បាតគ្រប់ចំណុចពិតប្រាកដ?')))return;
+      quickBusy=true;$('quickSave').disabled=true;
+      try{const count=await api.save([row],'');quickNotice=count?L('✅ 已儲存 1 趟','✅ Saved 1 round','✅ បានរក្សាទុក ១ ជុំ'):L('已略過重複紀錄','Duplicate skipped','រំលងកំណត់ត្រាស្ទួន');quickGuard='';quickClock='';quickActualDate='';}
+      catch(err){quickNotice=err.message;}
+      finally{quickBusy=false;renderCounts();}
+    };
+  }
+
   function renderCounts(){
     const host=$('patrolCounts'),input=$('patrolPlanDate');
     if(!host||!input)return;
@@ -166,6 +227,7 @@
     guardList.innerHTML=staff.map(p=>'<option value="'+E(p.name)+'" label="'+E(p.empId||'')+'"></option>').join('');
     api.onStaff(staff);
     renderSetup(day,staff);
+    renderQuick();
     if(!rule&&!ruleFor(api.sites(),day)?.duty){host.textContent=L('尚未設定日夜規定。可直接登記已完成的巡邏。','Set shift targets when ready. Completed rounds can already be logged.','អាចកត់ត្រាការល្បាតដែលបានបញ្ចប់។');return;}
     const schedule=rule||emptyRule(),events=api.rounds(day),plan=ruleFor(api.sites(),day);
     const people=new Map(staff.map(p=>[staffKey(p),p.name]));
@@ -359,6 +421,7 @@
   function edit(row){
     editing=row.id;$('patrolBatchRows').replaceChildren();addRow(row);
     $('patrolBatchStatus').textContent=L('編輯已存的巡邏趟次','Editing a saved patrol round','កែជុំល្បាតដែលបានរក្សាទុក');
+    if($('patrolAdvanced'))$('patrolAdvanced').open=true;
     $('patrolBatch').scrollIntoView({block:'start'});
   }
   async function save(){
@@ -602,6 +665,12 @@
       addRow({date:previous||$('patrolPlanDate').value});
     };
     $('patrolBatchSave').onclick=save;
+    const quick=document.createElement('section');quick.id='patrolQuick';quick.className='card';
+    const setup=$('patrolSetup'),batch=$('patrolBatch'),counts=$('patrolCountsHost');
+    setup.before(quick);
+    const advanced=document.createElement('details');advanced.className='card';advanced.id='patrolAdvanced';
+    const summary=document.createElement('summary');summary.textContent=L('詳細補登／巡邏點與統計設定','Detailed entry / checkpoint and target settings','កំណត់ត្រាលម្អិត / កំណត់ចំណុច');advanced.append(summary);
+    quick.after(advanced);advanced.append(setup,batch,counts);
     cancelEdit();renderCounts();readStaff();
     g.SEC.dbGet('ac_sec_cctv_db',[]).then(cams=>{
       cameraChoices=Array.isArray(cams)?cams.filter(c=>c&&!(c._deleted||c._del)&&c.status!=='removed'):[];
