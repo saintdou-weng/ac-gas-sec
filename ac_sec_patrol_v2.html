@@ -1581,8 +1581,16 @@ function wandHeaderMap(rows) {
 function wandChip(v) {
   return patrolCanonicalChip(SEC.str(v), '');
 }
+function patrolReviewImport(title,rows,format){
+  return new Promise(resolve=>{
+    const d=document.createElement('dialog');d.className='patrol-rule-dialog';d.style.maxWidth='min(95vw,720px)';
+    d.innerHTML='<h3>'+SEC.esc(title)+'</h3><p>'+SEC.esc(t('待匯入','Pending import','រង់ចាំនាំចូល'))+' '+rows.length+' · '+SEC.esc(t('顯示前200筆','First 200 shown','បង្ហាញ ២០០ ដំបូង'))+'</p><div style="max-height:55vh;overflow:auto">'+rows.slice(0,200).map(r=>'<p>'+SEC.esc(format(r))+'</p>').join('')+'</div><div class="row"><button type="button" class="btn" data-ok>'+SEC.esc(t('確認匯入','Confirm import','បញ្ជាក់ការនាំចូល'))+'</button><button type="button" class="btn gh" data-cancel>'+SEC.esc(t('取消','Cancel','បោះបង់'))+'</button></div>';
+    document.body.append(d);let accepted=false;d.querySelector('[data-ok]').onclick=()=>{accepted=true;d.close();};d.querySelector('[data-cancel]').onclick=()=>d.close();d.addEventListener('close',()=>{d.remove();resolve(accepted);},{once:true});d.showModal();
+  });
+}
 function impWand() {
-  SEC.pickExcel(function (sheets) {
+  SEC.pickExcel(async function (sheets) {
+    var staged=[];
     var added = 0, dup = 0, badTime = 0, badChip = 0, log = [], importedDates = {},
       incomingOrder = [], incomingNames = {};
     /* 已有打點建立分鐘精度索引：同一 Chip 相差 ≤59 秒視為重複（新舊匯入方式差幾秒也不會重複）。 */
@@ -1609,7 +1617,7 @@ function impWand() {
         var ev = SEC.str(R[map.event]);
         var rec = { t: tm, g: g, c: chip, e: /night|夜|យប់/i.test(ev) ? 'N' : 'D', r: SEC.str(R[map.reader]) };
         seen.add(tm, chip, rec);
-        SCAN.push(rec);
+        staged.push(rec);
         n++; added++;
       }
       log.push('· <b>' + SEC.esc(sh.name) + '</b>: ' + t('新增 <b>' + n + '</b> 筆', '<b>' + n + '</b> added', 'បន្ថែម <b>' + n + '</b>') +
@@ -1619,6 +1627,8 @@ function impWand() {
         ' (' + t('標題第 ', 'header row ', 'ជួរចំណងជើង ') + (hr + 1) + (hdr.dualHeader ? ', ' + (hr + 2) : '') +
         (hdr.fallback ? ', ' + t('固定欄位備援', 'fixed-column fallback', 'ប្រើជួរឈរថេរ') : '') + ')');
     });
+    if(!staged.length||!await patrolReviewImport(t('巡更棒匯入預覽','Wand import preview','មើលទិន្នន័យល្បាតជាមុន'),staged,r=>[r.t,r.g,r.c].join(' · ')))return;
+    var fresh=new ScanIndex();SCAN.forEach(r=>{if(r&&r.t)fresh.add(r.t,scanChip(r),r);});added=0;staged.forEach(r=>{if(fresh.find(r.t,r.c,r.g)){dup++;return;}fresh.add(r.t,r.c,r);SCAN.push(r);added++;});
     var cpChange = reconcileCheckpoints(incomingOrder, incomingNames, sheets.map(function (s) { return s.name; }).join(', '));
     if (cpChange.confirmed) { CP_BASELINE_APPLIED = '20260821a'; SEC.dbPut(LS_CP_BASELINE, CP_BASELINE_APPLIED); }
     saveScan();
@@ -1680,7 +1690,8 @@ var SPEC = {
   status:['狀態','status','ស្ថានភាព'], note:['備註','remark','note','កំណត់ចំណាំ'],
 };
 function impGeneric() {
-  SEC.pickExcel(function (sheets) {
+  SEC.pickExcel(async function (sheets) {
+    var staged=[];
     var added = 0, updated=0, skipped=0, log = [], importedDates = {};
     sheets.forEach(function (sh) {
       var res = SEC.parseSheet(sh.rows, SPEC, { minScore: 2 });
@@ -1696,13 +1707,15 @@ function impGeneric() {
           guard: guard, location: loc || sh.name,
           status: /異常|abnorm|issue|fail|បញ្ហា/i.test(SEC.str(o.status)) ? 'issue' : 'ok',
           note: SEC.str(o.note), photos: [], src: sh.name,updatedAt:new Date().toISOString() };
-        var old=MAN.filter(function(x){return !x.round&&x.date===row.date&&x.time===row.time&&String(x.guard||'').toLowerCase()===String(row.guard||'').toLowerCase()&&String(x.location||'').toLowerCase()===String(row.location||'').toLowerCase();})[0];
-        if(old){if(old.shift===row.shift&&old.status===row.status&&String(old.note||'')===String(row.note||''))skipped++;else{row.id=old.id;row.photos=old.photos||[];Object.assign(old,row);updated++;}}else{MAN.push(row);added++;}
+        staged.push(row);
         importedDates[importedDate] = true;
         n++;
       });
       log.push('· <b>' + SEC.esc(sh.name) + '</b>: ' + t('匯入 <b>' + n + '</b> 筆（標題第 ' + (res.header.row + 1) + ' 列）', '<b>' + n + '</b> imported (header row ' + (res.header.row + 1) + ')', 'បាននាំចូល <b>' + n + '</b> (ជួរចំណងជើង ' + (res.header.row + 1) + ')'));
     });
+    if(!staged.length||!await patrolReviewImport(t('一般巡邏表匯入預覽','Patrol sheet import preview','មើលតារាងល្បាតជាមុន'),staged,r=>[r.date,r.time,r.guard,r.location,r.status].join(' · ')))return;
+    staged.forEach(function(row){var old=MAN.filter(function(x){return !x.round&&x.date===row.date&&x.time===row.time&&String(x.guard||'').toLowerCase()===String(row.guard||'').toLowerCase()&&String(x.location||'').toLowerCase()===String(row.location||'').toLowerCase();})[0];
+        if(old){if(old.shift===row.shift&&old.status===row.status&&String(old.note||'')===String(row.note||''))skipped++;else{row.id=old.id;row.photos=old.photos||[];Object.assign(old,row);updated++;}}else{MAN.push(row);added++;}});
     saveMan(); renderAll();
     Object.keys(importedDates).forEach(function (d) { SEC.scheduleAutoCloudSync(TOOL, 'patrol-generic-import', d); });
     document.getElementById('impLog').innerHTML = '<b>' + t('匯入結果', 'Import result', 'លទ្ធផលនាំចូល') + '</b><br>' + log.join('<br>');
