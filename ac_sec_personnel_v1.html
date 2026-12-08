@@ -44,18 +44,18 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
   <div class="page" id="p-ros">
     <div class="grid g4" style="margin-bottom:12px">
       <div class="kpi"><div class="v" id="k1">0</div><div class="l" data-zh="在職人數" data-en="Active" data-km="កំពុងធ្វើការ">在職人數</div></div>
-      <div class="kpi ok"><div class="v" id="k2">0</div><div class="l" data-zh="A 早班" data-en="Shift A (morning)" data-km="វេន A (ព្រឹក)">A 早班</div></div>
-      <div class="kpi warn"><div class="v" id="k3">0</div><div class="l" data-zh="B 中班" data-en="Shift B (afternoon)" data-km="វេន B (រសៀល)">B 中班</div></div>
-      <div class="kpi"><div class="v" id="k4">0</div><div class="l" data-zh="C 夜班" data-en="Shift C (night)" data-km="វេន C (យប់)">C 夜班</div></div>
+      <div class="kpi ok"><div class="v" id="k2">0</div><div class="l" data-zh="日班" data-en="Day shift" data-km="វេនថ្ងៃ">日班</div></div>
+      <div hidden id="k3">0</div>
+      <div class="kpi"><div class="v" id="k4">0</div><div class="l" data-zh="夜班" data-en="Night shift" data-km="វេនយប់">夜班</div></div>
     </div>
     <div class="card">
       <h3>👮 <span data-zh="保安人員名冊" data-en="Security Roster" data-km="បញ្ជីបុគ្គលិកសន្តិសុខ">保安人員名冊</span>
         <span class="sp">
           <select id="fShift" style="width:auto" onchange="renderRos()">
             <option value="" data-zh="全部班別" data-en="All shifts" data-km="គ្រប់វេន">全部班別</option>
-            <option value="A" data-zh="A 早班" data-en="A morning" data-km="A វេនព្រឹក">A 早班</option>
-            <option value="B" data-zh="B 中班" data-en="B afternoon" data-km="B វេនរសៀល">B 中班</option>
-            <option value="C" data-zh="C 夜班" data-en="C night" data-km="C វេនយប់">C 夜班</option></select>
+            <option value="A" data-zh="日班" data-en="Day shift" data-km="វេនថ្ងៃ">日班</option>
+
+            <option value="C" data-zh="夜班" data-en="Night shift" data-km="វេនយប់">夜班</option></select>
           <select id="fStat" style="width:auto" onchange="renderRos()">
             <option value="active" data-zh="在職" data-en="Active" data-km="កំពុងធ្វើការ">在職</option>
             <option value="resigned" data-zh="已離職" data-en="Resigned" data-km="បានឈប់">已離職</option>
@@ -194,7 +194,7 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 <script src="./shared/sec-import-hub.js?v=20261022a"></script>
 <script src="./shared/ac-report-doc.js?v=20261022a"></script>
 <script src="./shared/sec-report.js?v=20261022a"></script>
-<script src="./shared/sec-personnel.js?v=20261126b"></script>
+<script src="./shared/sec-personnel.js?v=20261208.9"></script>
 <script src="./shared/sec-smart-sync.js?v=20261024d"></script>
 <script>
 /* ═══ 相依防護：shared/sec-core.js 未載入時給明確提示，不讓整頁死掉 ═══ */
@@ -219,7 +219,8 @@ var BUSY = {}, OPENING_EDIT = false;
 function L(zh, en, km) { return SEC.L(zh, en, km); }
 /* Telegram：依摘要視窗選的語言輸出單一語言（km 缺值退回英文）。 */
 function tl(lang, zh, en, km) { return lang === 'en' ? en : lang === 'km' ? (km || en) : zh; }
-var SHIFT_NAMES = { A:['A 早班','A morning','A វេនព្រឹក'], B:['B 中班','B afternoon','B វេនរសៀល'], C:['C 夜班','C night','C វេនយប់'], D:['D 日班','D day','D វេនថ្ងៃ'], '':['未排班','Unassigned','មិនទាន់កំណត់វេន'] };
+var SHIFT_NAMES = { A:['日班','Day shift','វេនថ្ងៃ'], B:['日班（舊代碼）','Day shift (legacy code)','វេនថ្ងៃ (កូដចាស់)'], C:['夜班','Night shift','វេនយប់'], D:['D 日班','D day','D វេនថ្ងៃ'], '':['未排班','Unassigned','មិនទាន់កំណត់វេន'] };
+function rosterShift(s){return ['A','B','D'].includes(s)?'A':['C','N'].includes(s)?'C':'';}
 function shiftName(s, lang) { var x = SHIFT_NAMES[s || '']; return x ? (lang ? tl(lang, x[0], x[1], x[2]) : L(x[0], x[1], x[2])) : String(s); }
 function statusName(s, lang) {
   var x = s === 'removed' ? ['移出名冊','Removed','ដកចេញពីបញ្ជី'] : s === 'resigned' ? ['離職','Resigned','បានឈប់'] : ['在職','Active','កំពុងធ្វើការ'];
@@ -382,10 +383,10 @@ SEC.registerReport(TOOL, { title:{ zh:'保安人員', en:'Personnel', km:'បុ
   scopeOptions:[{ value:'allChanges', label:{ zh:'本期全部異動', en:'All changes in period', km:'ការផ្លាស់ប្តូរទាំងអស់ក្នុងរយៈពេល' } }, { value:'changes', label:{ zh:'未送異動', en:'Unsent changes', km:'ការផ្លាស់ប្តូរមិនទាន់ផ្ញើ' } }],
   summary:function (st) { return personnelSummaryPages(st); },
   kpis:function (st) { var a = SEC.Personnel.list(DB, personnelReportMonth(st)), byS = { A:0, B:0, C:0 };
-    a.forEach(function (r) { if (r.shift in byS) byS[r.shift]++; });
+    a.forEach(function (r) { var k=rosterShift(r.shift); if(k in byS)byS[k]++; });
     return [{ label:{ zh:'在職人數', en:'Active headcount', km:'បុគ្គលិកកំពុងធ្វើការ' }, value:a.length }, { label:{ zh:'本期新進', en:'Joined', km:'ចូលថ្មី' }, value:personnelReportChanges(st, ['join']).length },
       { label:{ zh:'本期離職', en:'Left', km:'ចេញ' }, value:personnelReportChanges(st, ['resign', 'remove']).length },
-      { label:{ zh:'A 班', en:'Shift A', km:'វេន A' }, value:byS.A }, { label:{ zh:'B 班', en:'Shift B', km:'វេន B' }, value:byS.B }, { label:{ zh:'C 班', en:'Shift C', km:'វេន C' }, value:byS.C }]; },
+      { label:{ zh:'日班', en:'Day shift', km:'វេនថ្ងៃ' }, value:byS.A }, { label:{ zh:'夜班', en:'Night shift', km:'វេនយប់' }, value:byS.C }]; },
   rows:function (st) { var lang = st.lang || 'zh';
     return { widths:[1100, 2300, 800, 1600, 1300, 1300, 1300], head:[['工號', 'ID', 'អត្តលេខ'], ['姓名', 'Name', 'ឈ្មោះ'], ['班別', 'Shift', 'វេន'], ['崗位', 'Post', 'ប៉ុស្តិ៍'], ['狀態', 'Status', 'ស្ថានភាព'], ['到職日', 'Join date', 'ថ្ងៃចូល'], ['離職日', 'Leave date', 'ថ្ងៃចេញ']],
       rows:personnelReportRows(st).map(function (r) { return [r.empId || '', r.name || '', r.shift || '', r.post || '', statusName(r.status, lang), r.joinDate || '', r.status === 'active' ? '' : (r.resignDate || '')]; }) }; },
@@ -450,14 +451,14 @@ function renderRos() {
   var sf = document.getElementById('fShift').value;
   var q = (document.getElementById('q').value || '').toLowerCase();
   if (st) list = list.filter(function (r) { return (r.status || 'active') === st; });
-  if (sf) list = list.filter(function (r) { return r.shift === sf; });
+  if (sf) list = list.filter(function (r) { return rosterShift(r.shift) === sf; });
   if (q) list = list.filter(function (r) {
     return (r.name || '').toLowerCase().indexOf(q) >= 0 || String(r.empId || '').toLowerCase().indexOf(q) >= 0;
   });
   var a = active();
   document.getElementById('k1').textContent = a.length;
   ['A','B','C'].forEach(function (s, i) {
-    document.getElementById('k' + (i + 2)).textContent = a.filter(function (r) { return r.shift === s; }).length;
+    document.getElementById('k' + (i + 2)).textContent = a.filter(function (r) { return rosterShift(r.shift) === s; }).length;
   });
   paintRosStatBar();
   var tb = document.getElementById('tbRos');
@@ -626,11 +627,11 @@ function renderShift() {
   var posts = {};
   a.forEach(function (r) { posts[r.post || NO_POST] = 1; });
   var pk = Object.keys(posts).sort();
-  var shifts = ['A','B','C',''];
+  var shifts = ['A','C',''];
   var thead = '<tr><th>' + SEC.esc(L('崗位', 'Post', 'ប៉ុស្តិ៍')) + '</th>' + shifts.map(function (s) { return '<th class="num">' + SEC.esc(shiftName(s)) + '</th>'; }).join('') + '<th class="num">' + SEC.esc(L('合計', 'Total', 'សរុប')) + '</th></tr>';
   var body = pk.map(function (p) {
     var cells = shifts.map(function (s) {
-      var n = a.filter(function (r) { return (r.post || NO_POST) === p && (r.shift || '') === s; }).length;
+      var n = a.filter(function (r) { return (r.post || NO_POST) === p && rosterShift(r.shift) === s; }).length;
       var cls = (s === 'C' && n === 0) ? ' style="background:#fff5f5;color:#b91c1c;font-weight:800"' : '';
       return '<td class="num"' + cls + '>' + (n || '') + '</td>';
     }).join('');
@@ -638,7 +639,7 @@ function renderShift() {
     return '<tr><td><b>' + SEC.esc(postLabel(p)) + '</b></td>' + cells + '<td class="num"><b>' + tot + '</b></td></tr>';
   }).join('');
   var totRow = '<tr style="background:#eef4f8"><td><b>' + SEC.esc(L('合計', 'Total', 'សរុប')) + '</b></td>' + shifts.map(function (s) {
-    return '<td class="num"><b>' + a.filter(function (r) { return (r.shift || '') === s; }).length + '</b></td>';
+    return '<td class="num"><b>' + a.filter(function (r) { return rosterShift(r.shift) === s; }).length + '</b></td>';
   }).join('') + '<td class="num"><b>' + a.length + '</b></td></tr>';
   var tbl = document.getElementById('tblMatrix');
   tbl.querySelector('thead').innerHTML = thead;
@@ -713,8 +714,8 @@ function pushRoster() {
 /* ═══ 統計 ═══ */
 function renderAna() {
   var a = active();
-  var order = ['A','B','C',''], s = { A:0, B:0, C:0, '':0 };
-  a.forEach(function (r) { var k = r.shift === 'A' || r.shift === 'B' || r.shift === 'C' ? r.shift : ''; s[k]++; });
+  var order = ['A','C',''], s = { A:0, C:0, '':0 };
+  a.forEach(function (r) { var k = rosterShift(r.shift); s[k]++; });
   chart('ch1', 'doughnut', order.map(function (k) { return shiftName(k); }), [{ data: order.map(function (k) { return s[k]; }),
     backgroundColor: ['#4ade80','#fbbf24','#0f2b46','#cbd5e1'] }]);
   var p = {};
@@ -1234,7 +1235,7 @@ function personnelRosterSummary(st) {
   var p = personnelSummaryPeriod(st), a = active(), resigned = DB.filter(function (r) { return r.status === 'resigned'; }),
       changes = CHG.filter(function (r) { return !r._deleted && r.date && p.has(r.date); }).sort(function (x, y) { return String(x.date).localeCompare(String(y.date)); }),
       roster = personnelPeople(st), byS = {}, byPost = {};
-  a.forEach(function (r) { var s = r.shift || '—'; byS[s] = (byS[s] || 0) + 1; var q = r.post || '—'; byPost[q] = (byPost[q] || 0) + 1; });
+  a.forEach(function (r) { var s = rosterShift(r.shift) || '—'; byS[s] = (byS[s] || 0) + 1; var q = r.post || '—'; byPost[q] = (byPost[q] || 0) + 1; });
   var txt = G.head('👮', lb('保安人員名冊', 'Security personnel', 'បុគ្គលិកសន្តិសុខ'), p.label());
   txt += '\n' + G.verdict('ok', lb('在職 ' + a.length + ' 人', a.length + ' active', a.length + ' កំពុងធ្វើការ'));
   txt += '\n' + G.kpis([
