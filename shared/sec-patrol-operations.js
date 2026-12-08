@@ -222,7 +222,7 @@
 
 
   let quickShift='',quickNotice='',quickBusy=false,quickExcluded=new Set(),quickSelectionKey='';
-  let attRows={},attRaw=[],attInfo={},attLoading=true,attCloudTried=false;
+  let attRows={},attRaw=[],attInfo={},attLoading=true,attCloudTried=false,attRemote=[];
   function renderQuick(){
     const host=$('patrolQuick'),planDate=$('patrolPlanDate');
     if(!host||!planDate)return;
@@ -345,7 +345,10 @@
       if(g.navigator.onLine&&(force===true||!attCloudTried)){
         attCloudTried=true;
         const remote=await g.SEC.cloudPull('attendance',{force:false});
-        if(remote){
+        if(remote)attRemote=remote;
+      }
+      if(attRemote.length){
+          const remote=attRemote;
           const local=Object.entries(attRows).flatMap(([month,people])=>Object.entries(people).map(([k,detail])=>{const p=attInfo[month+'|'+k]||{};return {month,_attKey:k,empId:p.empId||'',name:p.name||k,shift:p.shift||'',post:p.post||'',detail,updatedAt:meta?.[month+'|'+k],_recordKey:'attendance|month|'+month+'|'+k};})).concat(attRaw.map(r=>({...r,_k:'raw'})));
           const incoming=Array.from(remote),ex=remote._cloudExtra||{};
           for(const [month,people] of Object.entries(ex.attendance||{}))for(const [k,detail] of Object.entries(people))incoming.push({month,_attKey:k,detail,_recordKey:'attendance|month|'+month+'|'+k});
@@ -354,7 +357,6 @@
           const next={},rawNext=[];
           for(const r of merged){if(r.month&&r.detail){const k=r._attKey||r.empId||r.name;if(!k)continue;(next[r.month]??={})[k]=r.detail;attInfo[r.month+'|'+k]={...attInfo[r.month+'|'+k],...r};}else if(r._k==='raw'||/^AR-/.test(r.id||''))rawNext.push(r);}
           attRows=next;attRaw=rawNext;
-        }
       }
     }catch(_){}
     attLoading=false;renderCounts();
@@ -759,8 +761,8 @@
     g.SEC.dbGet('ac_sec_cctv_db',[]).then(cams=>{
       cameraChoices=Array.isArray(cams)?cams.filter(c=>c&&!(c._deleted||c._del)&&c.status!=='removed'):[];
     }).catch(()=>{});
-    g.addEventListener('sec-personnel-updated',readStaff);
+    g.addEventListener('sec-personnel-updated',()=>readStaff(true));
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)readStaff();});
   }
-  g.SECPatrolOps={init,edit,shiftIds,refresh:()=>api&&renderCounts(),actualRounds,eventKey,sameEvent,validDate,shiftContext,assignedPoints,guardIdFor:(day,name)=>{const p=matchGuard(day,name,'');return p?staffKey(p):'';}};
+  g.SECPatrolOps={init,edit,shiftIds,coverage,ruleFor,emptyRule,refresh:()=>api&&renderCounts(),actualRounds,eventKey,sameEvent,validDate,shiftContext,assignedPoints,guardIdFor:(day,name)=>{const p=matchGuard(day,name,'');return p?staffKey(p):'';}};
 })(typeof window==='undefined'?globalThis:window);
