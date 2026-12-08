@@ -22,6 +22,10 @@ const day=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',dateSt
 const now=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
 const typeMap=[['personal','個人','Individual','បុគ្គល'],['company','公司','Company','ក្រុមហ៊ុន'],['government','政府','Government','រដ្ឋាភិបាល'],['employee','員工','Employee','បុគ្គលិក'],['other','其他','Other','ផ្សេងៗ']];
 const warehouses=[['finished','成品倉','Finished goods','ឃ្លាំងទំនិញសម្រេច'],['material','主料倉','Main materials','ឃ្លាំងវត្ថុធាតុដើម']];
+const knownWarehouse=k=>warehouses.some(w=>w[0]===k);
+const validWarehouseTab=k=>knownWarehouse(k)||k==='legacy';
+let warehouseScope=validWarehouseTab(params.get('warehouse'))?params.get('warehouse'):'finished';
+const warehouseTabFor=place=>knownWarehouse(normalWarehouse(place))?normalWarehouse(place):'legacy';
 const work=[['load','上櫃／裝櫃','Container loading','ផ្ទុកកុងតឺន័រ'],['transport','運送','Transport','ដឹកជញ្ជូន']];
 const reasons=[
   ['visit','拜訪／會議','Visit / meeting'],['delivery','收料／送貨','Delivery'],['pickup','取貨','Collection'],
@@ -53,14 +57,17 @@ PER.at=S.parseD(dateValid(params.get('date'))||day());
 let rows=[],generators=[],hrPromise,employees=[],editId='',editBase,photos=[],busy=false,ready=false;
 let generator,summarySynced=false;
 const editorDrafts=new Map();
-const filtersByTab=Object.fromEntries(toolbar.map(([key])=>[key,{kind:'',place:'',status:'',query:'',limit:80}]));
-let filters=filtersByTab[page];
+const filterKeys=toolbar.map(([key])=>key).concat(['warehouse:finished','warehouse:material','warehouse:legacy']);
+const filtersByTab=Object.fromEntries(filterKeys.map(key=>[key,{kind:'',status:'',query:'',limit:80}]));
+const panelKey=()=>page==='warehouse'?'warehouse:'+warehouseScope:page;
+let filters=filtersByTab[panelKey()];
 
 function ref(){return S.ymd(PER.at);}
-function routeURL(tab,date=ref(),period=PER.mode){
+function routeURL(tab,date=ref(),period=PER.mode,warehouse=warehouseScope){
   const url=new URL(location.href);
   url.searchParams.delete('type');
   url.searchParams.set('tab',tab);
+  if(tab==='warehouse')url.searchParams.set('warehouse',warehouse);else url.searchParams.delete('warehouse');
   url.searchParams.set('date',date);
   url.searchParams.set('period',period);
   return url;
@@ -91,11 +98,25 @@ function paintNav(){
 }
 function rememberEditor(){
   const form=$('accessForm');
-  if(form)editorDrafts.set(page,{id:editId,base:editBase,fields:Object.fromEntries(new FormData(form)),photos:photos.slice(),details:!!form.querySelector('details')?.open});
-  else editorDrafts.delete(page);
+  if(form)editorDrafts.set(panelKey(),{id:editId,base:editBase,fields:Object.fromEntries(new FormData(form)),photos:photos.slice(),details:!!form.querySelector('details')?.open});
+  else editorDrafts.delete(panelKey());
+}
+function legacyWarehouse(){return page==='warehouse'&&warehouseScope==='legacy';}
+function warehouseHeading(){
+  return warehouseScope==='legacy'?L('舊倉紀錄','Legacy warehouse records','កំណត់ត្រាឃ្លាំងចាស់'):warehouseName(warehouseScope);
+}
+function warehouseTabs(){
+  if(page!=='warehouse')return '';
+  const showLegacy=warehouseScope==='legacy'||rows.some(r=>A.live(r)&&r.kind==='wh'&&warehouseTabFor(r.place)==='legacy');
+  return '<div class="access-warehouse-tabs" role="group" aria-label="'+E(labelsFor('place'))+'">'+warehouses.map(([id,...label])=>
+    '<button class="btn sm'+(id===warehouseScope?' on':' gh')+'" type="button" data-warehouse-tab="'+id+'" aria-pressed="'+(id===warehouseScope)+'">'+
+    (id==='finished'?'📦 ':'🧵 ')+E(L(...label))+'</button>').join('')+'</div>'+
+    (showLegacy?'<button class="btn sm gh access-warehouse-history" type="button" data-warehouse-tab="legacy" aria-pressed="'+(warehouseScope==='legacy')+'">'+
+      E(L('舊倉紀錄','Legacy warehouse records','កំណត់ត្រាឃ្លាំងចាស់'))+'</button>':'')+
+    '<h3>'+E(warehouseHeading())+'</h3>';
 }
 function setHeaderTools(){
-  for(const [id,hide] of [['btnHub',['generator','summary'].includes(page)],['btnReport',true],['btnUp',page==='summary'],['btnSmart',page==='summary']]){
+  for(const [id,hide] of [['btnHub',['generator','summary'].includes(page)||legacyWarehouse()],['btnReport',true],['btnUp',page==='summary'],['btnSmart',page==='summary'||legacyWarehouse()]]){
     const b=$(id);if(b)b.style.display=hide?'none':'';
     document.querySelectorAll('[data-proxy="'+id+'"]').forEach(el=>{el.style.display=hide?'none':'';});
   }
@@ -119,18 +140,20 @@ function generatorPeriod(){
   if(dateValid(generator.state.day))PER.at=S.parseD(generator.state.day);
   if(periods.includes(generator.state.period))PER.mode=generator.state.period;
 }
-function showTab(tab,{date,period,fromHistory=false}={}){
+function showTab(tab,{date,period,warehouse,fromHistory=false}={}){
   if(busy||document.querySelector('.gu-ov, dialog[open]')){
     if(fromHistory)updateLocation('replaceState');
     return;
   }
-  if(tab===page&&!date&&!period)return;
+  const nextWarehouse=validWarehouseTab(warehouse)?warehouse:warehouseScope;
+  const changePanel=tab!==page||tab==='warehouse'&&nextWarehouse!==warehouseScope;
+  if(!changePanel&&!date&&!period)return;
   generatorPeriod();
   if(page!=='generator')rememberEditor();
   if(dateValid(date))PER.at=S.parseD(date);
   if(periods.includes(period))PER.mode=period;
-  if(!fromHistory&&tab!==page)updateLocation('replaceState');
-  page=tab;filters=filtersByTab[page];editId='';
+  if(!fromHistory&&changePanel)updateLocation('replaceState');
+  page=tab;warehouseScope=nextWarehouse;filters=filtersByTab[panelKey()];editId='';
   if(!fromHistory)updateLocation('pushState');
   render();
   if(page==='summary')void readSummary();
@@ -147,14 +170,16 @@ nav.addEventListener('keydown',e=>{
   e.preventDefault();showTab(toolbar[j][0]);$('access-tab-'+page).focus();
 });
 root.addEventListener('click',e=>{
+  const warehouse=e.target.closest('[data-warehouse-tab]');
+  if(warehouse){showTab('warehouse',{warehouse:warehouse.dataset.warehouseTab});return;}
   const a=e.target.closest('[data-access-link]');
   if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
   const q=new URL(a.href).searchParams;
-  e.preventDefault();showTab(requestedTab(q),{date:q.get('date'),period:q.get('period')});
+  e.preventDefault();showTab(requestedTab(q),{date:q.get('date'),period:q.get('period'),warehouse:q.get('warehouse')});
 });
 window.addEventListener('popstate',()=>{
   const q=new URLSearchParams(location.search);
-  showTab(requestedTab(q),{date:q.get('date'),period:q.get('period'),fromHistory:true});
+  showTab(requestedTab(q),{date:q.get('date'),period:q.get('period'),warehouse:q.get('warehouse')||'finished',fromHistory:true});
 });
 function savePhotoHtml(entries){
   return entries?.length?'<details><summary>📷 '+E(L('檢視照片','View photos','មើលរូបថត'))+'</summary>'+S.photoListHtml(entries,false)+'</details>':'';
@@ -249,7 +274,6 @@ function timeField(key,value){
 function filterForm(){
   return '<div class="access-controls"><label>'+E(L('日期','Date','ថ្ងៃ'))+'<input type="date" id="accessDate" value="'+E(ref())+'"></label>'+
     (page==='summary'?'<label>'+E(L('類別','Category','ប្រភេទ'))+'<select id="accessKind">'+option(toolbar.slice(0,4).map(x=>[x[0],categoryName(x[0])]),filters.kind,L('全部','All','ទាំងអស់'))+'</select></label>':'')+
-    (page==='warehouse'?'<label>'+E(labelsFor('place'))+'<select id="accessPlace">'+option(labels(warehouses).concat([['legacy',L('舊倉別','Legacy warehouses','ឃ្លាំងចាស់')]]),filters.place,L('全部','All','ទាំងអស់'))+'</select></label>':'')+
     '<label>'+E(L('進出狀態','Status','ស្ថានភាព'))+'<select id="accessStatus">'+option([['open',L('已進，待補出','Entered / awaiting out','បានចូល')],['closed',L('已有進出','Both times','គ្រប់ម៉ោង')],['exit',L('僅有離開','Exit only','ចេញតែប៉ុណ្ណោះ')]],filters.status,L('全部','All','ទាំងអស់'))+'</select></label>'+
     '<label>'+E(L('搜尋紀錄','Search records','ស្វែងរក'))+'<input type="search" id="accessSearch" value="'+E(filters.query)+'" placeholder="'+E(L('工號／姓名／車牌／證號','ID / name / plate / pass'))+'"></label></div>';
 }
@@ -266,11 +290,10 @@ function render(){
     mountGenerator();
     return;
   }
-  root.innerHTML='<h2>'+E(categoryName(page))+'</h2>'+
-    (page==='summary'?'':('<div class="row"><button class="btn" id="accessAdd">＋ '+E(L('新增一列','Add a row','បន្ថែមជួរ'))+'</button>'+
+  root.innerHTML='<h2>'+E(categoryName(page))+'</h2>'+warehouseTabs()+
+    (page==='summary'||legacyWarehouse()?'':('<div class="row"><button class="btn" id="accessAdd">＋ '+E(L('新增一列','Add a row','បន្ថែមជួរ'))+'</button>'+
       '<button class="btn gh" id="accessPhoto">📷 '+E(L('直拍辨識','Scan with camera','ថតស្កេន'))+'</button>'+
-      '<button class="btn gh" id="accessImport">📥 '+E(L('選照片／PDF／Excel','Photo / PDF / Excel','រូបថត / PDF / Excel'))+'</button></div>'+
-      '<section id="accessEditor"></section>'))+
+      '<button class="btn gh" id="accessImport">📥 '+E(L('選照片／PDF／Excel','Photo / PDF / Excel','រូបថត / PDF / Excel'))+'</button></div>'))+(page==='summary'?'':'<section id="accessEditor"></section>')+
     '<div class="card" style="margin-top:8px">'+S.periodNavHtml('accessPeriod')+filterForm()+
     '<button class="btn sm gh" id="accessExport">⬇ Excel</button><div id="accessList"></div></div>';
   S.bindPeriodNav('accessPeriod',PER,()=>{filters.limit=80;$('accessDate').value=ref();updateLocation('replaceState');renderList();});
@@ -279,20 +302,22 @@ function render(){
     root.querySelector('.plabel').textContent=PER.label();
     renderList();
   };
-  for(const [id,key] of [['accessKind','kind'],['accessPlace','place'],['accessStatus','status'],['accessSearch','query']]){
+  for(const [id,key] of [['accessKind','kind'],['accessStatus','status'],['accessSearch','query']]){
     const field=$(id);
     if(field)field.onchange=e=>{filters[key]=e.target.value.trim();filters.limit=80;renderList();};
   }
   $('accessExport').onclick=exportRows;
   if(page!=='summary'){
-    $('accessAdd').onclick=()=>presentEditor();
-    $('accessPhoto').onclick=()=>scan(true);
-    $('accessImport').onclick=()=>scan(false);
-    const draft=editorDrafts.get(page);
+    if(!legacyWarehouse()){
+      $('accessAdd').onclick=()=>presentEditor();
+      $('accessPhoto').onclick=()=>scan(true);
+      $('accessImport').onclick=()=>scan(false);
+    }
+    const draft=editorDrafts.get(panelKey());
     if(draft){
       const original=draft.id?rows.find(r=>r.id===draft.id&&A.live(r)):null;
       if(original||!draft.id)presentEditor(draft.base||original,false,draft);
-      else editorDrafts.delete(page);
+      else editorDrafts.delete(panelKey());
     }
   }
   renderList();
@@ -303,7 +328,7 @@ function listRows(){
   const range=PER.range(),query=filters.query.toLowerCase();
   return all.filter(r=>{
     if(!A.within(r,range)||filters.kind&&A.pageKind(r)!==filters.kind)return false;
-    if(filters.place&&(filters.place==='legacy'?!['whA','whB'].includes(r.place):r.place!==filters.place))return false;
+    if(page==='warehouse'&&warehouseTabFor(r.place)!==warehouseScope)return false;
     const t=A.stamps(r),state=t.inTime?(t.outTime?'closed':'open'):'exit';
     return (!filters.status||state===filters.status)&&(!query||[r.plate,r.emp,r.name,r.pass,r.dept,r.staffDept,r.org,r.host,r.unit,r.reason,r.note].join(' ').toLowerCase().includes(query));
   }).sort((a,b)=>{
@@ -336,7 +361,7 @@ function renderList(){
         page==='forklift'?[r.plate,r.emp,r.name,translate(work,r.reason),r.note]:[who,summaryDetails(r)];
       const action=t.outTime?showStamp(t.outDate,t.outTime,r.date):E(L('登記出','Record out','កត់ត្រាចេញ'));
       const out=page==='summary'?showStamp(t.outDate,t.outTime,r.date):'<button class="btn sm gh" data-open="'+E(r.id)+'" data-exit="'+(!t.outTime)+'" aria-label="'+E(t.outTime?L('編輯這一列','Edit row','កែជួរ'):L('登記出','Record out','កត់ត្រាចេញ'))+'">'+action+'</button>';
-      return '<tr><td>'+E(r.date)+'</td>'+(page==='summary'?'<td><a data-access-link href="'+E(routeURL(category,r.date,'day').href)+'">'+E(categoryName(category))+'</a></td>':'')+
+      return '<tr><td>'+E(r.date)+'</td>'+(page==='summary'?'<td><a data-access-link href="'+E(routeURL(category,r.date,'day',category==='warehouse'?warehouseTabFor(r.place):undefined).href)+'">'+E(categoryName(category))+'</a></td>':'')+
         '<td>'+showStamp(t.inDate,t.inTime,r.date)+'</td><td>'+out+'</td>'+details.map((v,i)=>'<td>'+E(v||'')+(i===details.length-1&&(r.scanId||r.photos?.length)?' 📎':'')+'</td>').join('')+'</tr>';
     }).join('')+(!count?'<tr><td colspan="'+captions.length+'">'+E(L('這段期間沒有紀錄','No records in this period','គ្មានកំណត់ត្រា'))+'</td></tr>':'')+
     '</tbody></table></div>'+(count>filters.limit?'<button class="btn gh sm" id="accessMore">'+E(L('更多紀錄','More records','កំណត់ត្រាបន្ថែម'))+'</button>':'');
@@ -350,12 +375,11 @@ function renderList(){
 function exportRows(){
   const list=listRows();
   S.exportExcel([{name:'Ledger',rows:[['Type','Date','In Date','In Time','Out Date','Out Time','Employee ID','Name','Plate','Unit','Visitor Type','Visitor Pass','Organization','Person Visited','Department Visited','Warehouse','Reason','Note'],
-    ...list.map(r=>{const t=A.stamps(r);return [A.pageKind(r),r.date,t.inDate,t.inTime,t.outDate,t.outTime,r.emp||'',r.name||'',r.plate||'',r.unit||'',r.visitorType||'',r.pass||'',r.org||'',r.host||'',r.dept||'',r.place||'',r.reason||'',r.note||''];})]}],'sec_'+page+'_'+PER.key()+'.xlsx');
+    ...list.map(r=>{const t=A.stamps(r);return [A.pageKind(r),r.date,t.inDate,t.inTime,t.outDate,t.outTime,r.emp||'',r.name||'',r.plate||'',r.unit||'',r.visitorType||'',r.pass||'',r.org||'',r.host||'',r.dept||'',r.place||'',r.reason||'',r.note||''];})]}],'sec_'+page+(page==='warehouse'?'_'+warehouseScope:'')+'_'+PER.key()+'.xlsx');
 }
 function formBody(row){
   const t=A.stamps(row);
   const isGate=page==='gate',isFork=page==='forklift',emp=textField('emp',row.emp,'text',{numeric:true,list:'accessEmployees'});
-  const club=page==='warehouse'?labels(warehouses).concat(row.place&&!warehouses.some(w=>w[0]===row.place)?[[row.place,historicalPlace(row.place)]]:[]):[];
   const quarter=isFork?now().slice(0,2)+':'+String(Math.floor(+now().slice(3)/15)*15).padStart(2,'0'):now();
   const arrival=t.inTime||(!row.id?quarter:'');
   return '<div class="access-form-grid">'+
@@ -363,7 +387,7 @@ function formBody(row){
     (isGate?textField('name',row.name)+textField('plate',row.plate)+selectField('visitorType',row.visitorType,
       labels(typeMap).concat(row.visitorType&&!typeMap.some(v=>v[0]===row.visitorType)?[[row.visitorType,row.visitorType]]:[]),!row.id):
       isFork?selectField('plate',forkliftNumber(row.plate),[['1',L('1 號車','Forklift 1')],['2',L('2 號車','Forklift 2')]].concat(row.plate&&!['1','2'].includes(forkliftNumber(row.plate))?[[row.plate,row.plate]]:[]),true,L('叉車號','Forklift number'))+emp:
-      selectField('place',row.place,club,true)+emp)+
+      emp)+
     (!isGate?'<output id="accessEmployeeName" aria-live="polite">'+E([row.name,row.staffDept||row.dept].filter(Boolean).join(' · '))+'</output>':'')+
     (isFork?selectField('reason',row.reason,labels(work).concat(row.reason&&!work.some(v=>v[0]===row.reason)?[[row.reason,row.reason]]:[]),!row.id):'')+
     '</div><details'+(isGate&&(row.host||row.dept||row.pass||row.org||row.note||row.reason)?' open':'')+'><summary>'+E(L('選填資料','Optional details','ព័ត៌មានជាជម្រើស'))+'</summary><div class="access-form-grid">'+
@@ -374,11 +398,11 @@ function formBody(row){
     '<datalist id="accessEmployees"></datalist><datalist id="accessDepartments">'+departments.map(v=>'<option value="'+E(v)+'"></option>').join('')+'</datalist>';
 }
 function presentEditor(row,scroll=true,draft){
-  const existing=row||{},section=$('accessEditor');if(!section)return;
+  const existing=row||{},section=$('accessEditor');if(!section||!row&&legacyWarehouse())return;
   editBase=existing;editId=existing.id||'';photos=(draft?.photos||existing.photos||[]).slice();
   const scan=rows.find(r=>r.id===existing.scanId);
   section.innerHTML='<form class="card" id="accessForm"><h3>'+E(editId?L('編輯這一列','Edit this row','កែជួរនេះ'):L('新增一列','New row','ជួរថ្មី'))+'</h3>'+
-    formBody(existing)+'<p id="accessError" role="status"></p><div class="row"><button type="submit" class="btn">'+E(L('儲存','Save','រក្សាទុក'))+'</button>'+
+    (page==='warehouse'?'<p><strong>'+E(historicalPlace(existing.place)||warehouseHeading())+'</strong></p>':'')+formBody(existing)+'<p id="accessError" role="status"></p><div class="row"><button type="submit" class="btn">'+E(L('儲存','Save','រក្សាទុក'))+'</button>'+
     (!editId?'<button type="submit" class="btn gh" value="next">'+E(L('儲存並續登','Save & add next','រក្សាទុក និងបន្ថែម'))+'</button>':'<button type="button" id="accessDelete" class="btn err sm">'+E(L('刪除','Delete','លុប'))+'</button>')+
     '<button type="button" id="accessCancel" class="btn gh sm">'+E(L('關閉','Close','បិទ'))+'</button></div>'+savePhotoHtml(scan?.photos)+'</form>';
   const form=$('accessForm');
@@ -396,7 +420,7 @@ function presentEditor(row,scroll=true,draft){
     attach.querySelectorAll('.del').forEach((e,i)=>e.onclick=()=>{photos.splice(i,1);drawPhotos();});
   };
   drawPhotos();
-  $('accessCancel').onclick=()=>{editorDrafts.delete(page);editId='';section.replaceChildren();};
+  $('accessCancel').onclick=()=>{editorDrafts.delete(panelKey());editId='';section.replaceChildren();};
   $('accessAttach').onclick=()=>{if(photos.length<4)S.pickPhoto(img=>{if(!form.isConnected||photos.length>=4)return;photos.push(img);drawPhotos();},800,4-photos.length);};
   const lookup=async()=>{
     await getHR();if(!form.isConnected)return;
@@ -411,6 +435,7 @@ function presentEditor(row,scroll=true,draft){
   form.onsubmit=async e=>{
     e.preventDefault();if(busy)return;
     const fields=Object.fromEntries(new FormData(form)),kind=page==='warehouse'?'wh':page==='forklift'?'fk':fields.plate?'vehicle':'person';
+    if(page==='warehouse')fields.place=existing.id?existing.place:warehouseScope;
     const changedId=fields.emp!==existing.emp;
     const row=normalize({...existing,...fields,kind,photos,staffDept:changedId?'':existing.staffDept,src:existing.src||'online'});
     if(changedId&&page!=='gate')row.name='';
@@ -430,9 +455,9 @@ function presentEditor(row,scroll=true,draft){
         return old?current.map(r=>r.id===old.id?saved:r):current.concat(saved);
       });
       S.clearDeleted(TOOL,saved);schedule(saved);
-      editorDrafts.delete(page);setDay(row.inDate||row.outDate);editId='';render();
+      editorDrafts.delete(panelKey());setDay(row.inDate||row.outDate);editId='';render();
       S.toast('✓ '+L('已儲存','Saved','បានរក្សាទុក'),'ok');
-      if(e.submitter?.value==='next')presentEditor({...(page==='forklift'?{plate:row.plate,reason:row.reason}:page==='warehouse'?{place:row.place}:{})});
+      if(e.submitter?.value==='next')presentEditor({...(page==='forklift'?{plate:row.plate,reason:row.reason}:{})});
     }catch(err){$('accessError').textContent=err.message;}
     finally{busy=false;}
   };
@@ -442,7 +467,7 @@ function presentEditor(row,scroll=true,draft){
     const tomb={...existing,_del:true,updatedAt:new Date().toISOString()};
     try{
       await write(list=>list.map(r=>r.id===tomb.id?tomb:r));S.markDeleted(TOOL,tomb);schedule(tomb);
-      editorDrafts.delete(page);editId='';render();
+      editorDrafts.delete(panelKey());editId='';render();
     }catch(e){$('accessError').textContent=e.message;}
     finally{busy=false;}
   };
@@ -475,7 +500,8 @@ function reportInvalid(){
   $('accessError').textContent=L('請確認進出時間、日期及人員／車號。離開跨日請選離開日期。','Check both dates and times and the identifier. Set the exit date for an overnight visit.','ពិនិត្យថ្ងៃ ម៉ោង និងលេខសម្គាល់។');
 }
 function scan(capture){
-  const scan=VRTLogScan,C=scan.common,gate=page==='gate',fk=page==='forklift',wh=page==='warehouse';
+  if(legacyWarehouse())return;
+  const scan=VRTLogScan,C=scan.common,gate=page==='gate',fk=page==='forklift',wh=page==='warehouse',targetWarehouse=warehouseScope;
   const f=(key,alias,type='text',other={})=>({key,label:labelsFor(key)||key,alias,type,...other});
   const fields=[
     f('date',C.date,'date',{hidden:true}),
@@ -485,7 +511,7 @@ function scan(capture){
     f('outTime',[...C.tout,'Out','出','離開','Departure Time'],'time',{preserveSeconds:true}),
     f('time',C.time,'time',{hidden:true}),f('dir',['Direction','In/Out','方向','進出'],'text',{hidden:true}),
     f('kind',['Type','Category','Kind','類別'],'text',{hidden:true}),
-    ...(wh?[f('place',['Warehouse','Place','Location','倉庫','地點'])]:[]),
+    ...(wh?[f('place',['Warehouse','Place','Location','倉庫','地點'],'text',{hidden:true})]:[]),
     f('emp',C.emp),f('name',C.name),
     ...(!wh?[f('plate',[...C.plate,'Forklift No','Forklift','叉車號','堆高機號','Plate / vehicle'], 'text',fk?{options:[['1','1'],['2','2']]}:{})]:[]),
     ...(gate?[
@@ -498,24 +524,26 @@ function scan(capture){
   ];
   const identify=o=>wh?'wh':fk?'fk':o.plate?'vehicle':'person';
   return scan.open({
-    L,title:categoryName(page),fields,identities:['emp','name','pass','plate'],detailKeys:['inTime','outTime','time'],
-    carry:['inDate','place'],dateOptional:true,
+    L,title:wh?warehouseName(targetWarehouse):categoryName(page),fields,identities:['emp','name','pass','plate'],detailKeys:['inTime','outTime','time'],
+    carry:['inDate'],dateOptional:true,
     blank:()=>({inDate:ref()}),
     prepare:(row,p)=>{
       const k=A.token(row.kind),file=A.token(p.label);
       if(['gate','warehouse','forklift','generator'].includes(k)&&k!==page)return [];
+      const declaredWarehouse=wh&&(row.place||(/成品|finished/.test(file)?'finished':/主料|material/.test(file)?'material':''));
+      if(declaredWarehouse&&warehouseTabFor(declaredWarehouse)!==targetWarehouse)return [];
       const marks=['load','transport'].filter(v=>/^(1|x|v|p|yes|true|ok|✓|✔|√)$/i.test(A.text(row[v])));
       const arrived=exact(row.inTime),left=exact(row.outTime),other=exact(row.time),isOut=/^(out|出|離|ចេញ)$/i.test(A.text(row.dir));
       const recognizedDate=dateValid(row.inDate||row.date);
       if(recognizedDate)p.accessDate=recognizedDate;
       const inDate=recognizedDate||p.accessDate||'',outDate=dateValid(row.outDate||row.date||inDate);
       return [normalize({...row,kind:identify(row),
-        place:row.place||(wh&&(/成品|finished/.test(file)?'finished':/主料|material/.test(file)?'material':'')),
+        place:wh?targetWarehouse:row.place,
         inDate,outDate,inTime:arrived||(!isOut?other:''),outTime:left||(isOut?other:''),
         reason:row.reason||(fk&&marks.length===1?marks[0]:'')
       })];
     },
-    normalize:o=>normalize({...o,kind:identify(o)}),
+    normalize:o=>normalize({...o,kind:identify(o),...(wh?{place:targetWarehouse}:{})}),
     valid:r=>valid(r,{source:true}),
     invalid:L('請核對進出日期、時間和人員或車號。','Check entry/exit dates, times and identification.','ពិនិត្យថ្ងៃ ម៉ោង និងលេខសម្គាល់។'),
     commit:async(batch,file)=>{
