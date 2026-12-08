@@ -75,4 +75,4 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
 })();
 
 /* VRT appearance v14 (Admin OS excluded) */
-(function(){if(!/\/(?:ac-hra-pay|ac-hra-portal|ac-gascheck|ac-gas-sec|ac-ga-exp|ac-audit|vrt-prod|PSJHR)\//i.test(location.pathname)||window.VRTSurface14||document.querySelector('script[src*="vrt-surface-v14.js"]'))return;let x=document.createElement('script');x.src='https://saintdou-weng.github.io/ac-hra-pay/shared/vrt-surface-v14.js?v=20261206.23';x.defer=true;(document.head||document.documentElement).append(x)})();
+(function(){if(!/\/(?:ac-hra-pay|ac-hra-portal|ac-gascheck|ac-gas-sec|ac-ga-exp|ac-audit|vrt-prod|PSJHR)\//i.test(location.pathname)||window.VRTSurface14||document.querySelector('script[src*="sec-surface-lite.js"],script[src*="vrt-surface-v14.js"]'))return;let x=document.createElement('script');x.src='./shared/sec-surface-lite.js?v=20261209.3';x.defer=true;(document.head||document.documentElement).append(x)})();
