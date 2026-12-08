@@ -325,7 +325,7 @@
 <script src="./shared/ac-report-doc.js?v=20261022a"></script>
 <script src="./shared/sec-report.js?v=20261022a"></script>
 <script src="./shared/sec-personnel.js?v=20261126b"></script>
-<script src="./shared/sec-patrol-operations.js?v=20261208.9"></script>
+<script src="./shared/sec-patrol-operations.js?v=20261208.10"></script>
 <script src="./shared/sec-smart-sync.js?v=20261106c"></script>
 <script>
 /* ═══ 相依防護：shared/sec-core.js 未載入時給明確提示，不讓整頁死掉 ═══ */
@@ -591,6 +591,8 @@ SEC.dataReady().then(load).then(function () {
       const inRange=r=>r.date===day||r.date===tomorrow;
       return SECPatrolOps.actualRounds(MAN.filter(inRange),ROUNDS.filter(inRange),roundComplete);
     },
+    history:()=>{const yr=SEC.ymd().slice(0,4),from=yr+'-07-01',to=yr+'-10-02';return SECPatrolOps.actualRounds(MAN.filter(r=>r.date>=from&&r.date<to&&!r.round?.confirmation),ROUNDS.filter(r=>r.date>=from&&r.date<to),roundComplete);},
+    countRecords:(day,sh)=>MAN.filter(r=>r.round?.confirmation?.timeBasis==='shift-total'&&(r.shiftDate||r.date)===day&&r.shift===sh),
     manualIssues:(day,sh)=>MAN.filter(r=>r.status==='issue'&&(r.shiftDate||patrolShift(r.date,r.time).day)===day&&r.shift===sh),
     save:savePatrolRounds,saveRule:savePatrolRule,onStaff:staff=>{PATROL_ROSTER=staff;fillGuards();}
   });
@@ -1030,6 +1032,13 @@ async function savePatrolRounds(rows,id){
   const existing=draft.filter(r=>r.round&&r.id!==id);
   for(const row of rows){
     const key=SECPatrolOps.eventKey(row);
+    if(row.round?.confirmation?.timeBasis==='shift-total'){
+      const match=existing.find(r=>SECPatrolOps.sameEvent(r,row));
+      if(match&&Number(match.round.confirmation.count)===Number(row.round.confirmation.count)&&match.status===row.status&&(match.note||'')===(row.note||'')&&JSON.stringify(match.photos||[])===JSON.stringify(row.photos||[]))continue;
+      const r={...match,...row,id:match?.id||'MR|'+encodeURIComponent(key),updatedAt:stamp};
+      if(match){draft[draft.indexOf(match)]=r;existing[existing.indexOf(match)]=r;}else{draft.push(r);existing.push(r);}
+      added.push(r);continue;
+    }
     if(existing.some(r=>SECPatrolOps.sameEvent(r,row))){
       if(id)throw Error(t('這位巡邏員在該時間已有一趟。','The guard already has a round at that time.','អ្នកល្បាតនេះមានកំណត់ត្រារួច។'));
       continue;
@@ -1308,7 +1317,7 @@ function nightKeyOf(r) {
   return d;
 }
 function nightPatrolRounds(){
-  const rounds=SECPatrolOps.actualRounds(MAN,ROUNDS,roundComplete).filter(r=>r.source==='manual'&&r.shift==='N');
+  const rounds=SECPatrolOps.actualRounds(MAN,ROUNDS,roundComplete).filter(r=>r.source==='manual'&&r.shift==='N'&&!r.countOnly);
   const duplicates=new Set(rounds.map(r=>[r.date,r.time,SEC.norm(r.guard)].join('|')));
   const wand=ROUNDS.filter(r=>r.night&&!duplicates.has([r.date,r.start.slice(11,16),SEC.norm(r.g)].join('|')));
   return wand.concat(rounds.map(r=>({date:r.date,night:true,g:r.guard,start:r.date+' '+r.time,end:r.date+' '+r.time,
@@ -1401,8 +1410,9 @@ function renderPatrolDaily(){
     const shift=r.shift||'D',periodDay=r.shiftDate||r.date;
     if(!PATROL_DAILY.has(periodDay)||PATROL_DAILY_SHIFT&&PATROL_DAILY_SHIFT!==shift)return;
     const points=r.round?.points||[];
-    rows.push({date:r.date,time:r.time,shift,guard:r.guard,source:r.round?.confirmation?t('整班確認（排定時間／輪值）','Shift attestation (scheduled time / rotation)','បញ្ជាក់វេន (ម៉ោងគ្រោង / វេន)'):t('人工','Manual','ដោយដៃ'),ok:r.status!=='issue',
-      visited:points.length?points.filter(p=>p.checked).length+'/'+points.length:dispName(r.location||''),
+    const countRecord=r.round?.confirmation?.timeBasis==='shift-total';
+    rows.push({date:r.date,time:countRecord?'':r.time,shift,guard:r.guard,source:countRecord?t('整班人員趟數確認','Guard shift count','ចំនួនជុំតាមវេន'):r.round?.confirmation?t('整班確認（排定時間／輪值）','Shift attestation (scheduled time / rotation)','បញ្ជាក់វេន (ម៉ោងគ្រោង / វេន)'):t('人工','Manual','ដោយដៃ'),ok:r.status!=='issue',
+      visited:countRecord?r.round.confirmation.count+' '+t('趟','rounds','ជុំ'):points.length?points.filter(p=>p.checked).length+'/'+points.length:dispName(r.location||''),
       details:r.note,id:r.id});
   });
   rows.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
@@ -1436,9 +1446,9 @@ function renderManual() {
   tb.innerHTML = list.length ? list.slice().sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); })
     .map(function (r) {
       var id = SEC.esc(String(r.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
-      return '<tr' + (r.id === MAN_EDIT_ID ? ' style="background:#fff7ed"' : '') + '><td>' + SEC.esc(r.date) + '</td><td>' + SEC.esc(r.time || '') + '</td>' +
+      return '<tr' + (r.id === MAN_EDIT_ID ? ' style="background:#fff7ed"' : '') + '><td>' + SEC.esc(r.date) + '</td><td>' + SEC.esc(r.round?.confirmation?.timeBasis==='shift-total'?'—':r.time || '') + '</td>' +
         '<td>' + (r.shift === 'N' ? '🌙 ' + t('夜', 'Night', 'យប់') : '☀️ ' + t('日', 'Day', 'ថ្ងៃ')) + '</td><td>' + SEC.esc(r.guard || '') + '</td>' +
-        '<td>' + SEC.esc(r.round?(r.round.confirmation?t('整班確認（排定時間／輪值）','Shift attestation (scheduled time / rotation)','បញ្ជាក់វេន (ម៉ោងគ្រោង / វេន)'):t('人工整趟','Manual round','ជុំដោយដៃ'))+' '+r.round.points.filter(p=>p.checked).length+'/'+r.round.points.length:dispName(r.location || '')) + '</td>' +
+        '<td>' + SEC.esc(r.round?.confirmation?.timeBasis==='shift-total'?r.round.confirmation.count+' '+t('趟（人員確認）','rounds (guard confirmation)','ជុំ (បញ្ជាក់)'):r.round?(r.round.confirmation?t('整班確認（排定時間／輪值）','Shift attestation (scheduled time / rotation)','បញ្ជាក់វេន (ម៉ោងគ្រោង / វេន)'):t('人工整趟','Manual round','ជុំដោយដៃ'))+' '+r.round.points.filter(p=>p.checked).length+'/'+r.round.points.length:dispName(r.location || '')) + '</td>' +
         '<td>' + (r.status === 'issue' ? '<span class="tag err">⚠️ ' + t('異常', 'Issue', 'បញ្ហា') + '</span>' : '<span class="tag ok">✅ ' + t('正常', 'Normal', 'ធម្មតា') + '</span>') + '</td>' +
         '<td>' + SEC.esc(r.note || '') + (r.photos && r.photos.length ? ' 📷' + r.photos.length : '') + '</td>' +
         '<td style="white-space:nowrap"><button class="btn sm gh" title="' + SEC.esc(t('編輯', 'Edit', 'កែ')) + '" onclick="editMan(\'' + id + '\')">✏️</button> <button class="btn sm err" title="' + SEC.esc(t('刪除', 'Delete', 'លុប')) + '" onclick="delMan(\'' + id + '\')">🗑</button></td></tr>';
@@ -1791,6 +1801,7 @@ function saveNewNow(notify) {
 }
 function editMan(id){
   var r=MAN.filter(function(x){return x.id===id;})[0];if(!r)return;
+  if(r.round?.confirmation?.timeBasis==='shift-total'){showTab('new',true);renderAll();SECPatrolOps.openCount(r.shiftDate||r.date,r.shift);return;}
   if(r.round){showTab('new',true);renderAll();SECPatrolOps.edit(r);return;}
   document.getElementById('patrolSingle').open=true;
   /* 先切到「線上登錄」（切換會清除舊編輯狀態），再載入這一筆 */
@@ -2098,6 +2109,7 @@ function patrolDailyLines(byD, lang, onlyBad) {
 }
 function patrolManualLine(r, lang, withDate) {
   var G = SEC.TG, lb = patrolLb(lang);
+  if(r.round?.confirmation?.timeBasis==='shift-total')return (r.shift==='N'?'🌙':'☀️')+' '+SEC.esc(r.shiftDate||r.date)+' · '+SEC.esc(r.guard||'—')+' · '+r.round.confirmation.count+' '+lb('趟（整班人員確認）','rounds (guard shift confirmation)','ជុំ (បញ្ជាក់វេន)')+(r.status==='issue'?' ⚠️':'');
   /* 2026-11-13：欄位固定 🌙／☀️｜日期 時間｜👮 巡邏員｜📍 地點｜結果｜📷 */
   return (r.shift === 'N' ? '🌙' : '☀️') + ' <code>' + (withDate ? G.d(r.date) + ' ' : '') + (G.time(r.time) || '--:--') + '</code> · 👮 <b>' + SEC.esc(r.guard || '—') + '</b> · 📍 ' + SEC.esc(dispName(r.location || '—', patrolNameLang(lang))) +
     (r.round?.confirmation?' · '+lb('整班確認：排定時間及輪值，非實測','Shift attestation: scheduled time and rotation, not measured','បញ្ជាក់វេន៖ ម៉ោងគ្រោង មិនមែនម៉ោងវាស់'):'') + (r.status === 'issue' ? ' · ⚠️ ' + lb('異常', 'Issue', 'បញ្ហា') : ' · ✅') + ((r.photos || []).length ? ' · 📷' + r.photos.length : '');
@@ -2122,13 +2134,13 @@ function patrolDailyCompact(st){
     var issues=MAN.filter(r=>r.status==='issue'&&(r.shiftDate||patrolShift(r.date,r.time).day)===day&&r.shift===sh);
     var formIssues=CHECK.filter(r=>r.date===day&&(r.shift===sh||r.shift==='all')&&(patrolCheckHasIssue(r)||r.note));
     var incomplete=ROUNDS.filter(r=>{var x=patrolShift(r.date,String(r.start||'').slice(11,16));return x.day===day&&x.shift===sh&&!roundComplete(r)&&!patrolWandSuspect(r);});
-    var bad=issues.length+formIssues.length+incomplete.length,short=c.rows.length?c.due:Math.max(0,c.due-c.met);
-    lines.push((sh==='D'?'☀️ ':'🌙 ')+label+' · '+lb('完成／應巡','Met / target','បានសម្រេច / គោលដៅ')+' <b>'+(rule[sh].mode==='off'?e.length+' / —':c.met+' / '+c.target)+'</b>');
+    var bad=issues.length+formIssues.length+incomplete.length,short=c.countOnly?Math.max(0,c.target-c.actual):c.rows.length?c.due:Math.max(0,c.due-c.met);
+    lines.push((sh==='D'?'☀️ ':'🌙 ')+label+' · '+lb('完成／應巡','Met / target','បានសម្រេច / គោលដៅ')+' <b>'+(rule[sh].mode==='off'?e.length+' / —':(c.countOnly?c.actual:c.met)+' / '+c.target)+'</b>');
     lines.push('🔄 '+lb('巡更棒','Wand','ឧបករណ៍')+' '+wand+' · '+lb('人工確認','Manual confirmation','បញ្ជាក់ដោយដៃ')+' '+(manual+att));
     if(short)lines.push('⚠️ '+lb('到期未達','Elapsed shortfall','ខ្វះជុំ')+' '+short);
     if(bad)lines.push('⚠️ '+lb('異常','Issues','បញ្ហា')+' '+bad+' · '+lb('另行通報','Report separately','រាយការណ៍ដោយឡែក'));
-    if(!bad&&!short&&rule[sh].mode!=='off'&&c.met>=c.target&&c.target>0)lines.push('✅ '+lb('已達巡邏目標','Patrol target met','បានសម្រេចគោលដៅ'));
-    if(att)lines.push('📝 '+lb('整班確認依班表補登，非實測','Shift confirmations use scheduled references, not measured scans','បញ្ជាក់វេនយោងកាលវិភាគ មិនមែនស្កេនពិត'));
+    if(!bad&&!short&&!c.countOnly&&rule[sh].mode!=='off'&&c.met>=c.target&&c.target>0)lines.push('✅ '+lb('已達巡邏目標','Patrol target met','បានសម្រេចគោលដៅ'));
+    if(c.countOnly)lines.push('📝 '+lb('人員確認整班趟數；逐小時達成無法核實','Guard-confirmed shift totals; hourly compliance not verified','បញ្ជាក់ចំនួនជុំតាមវេន មិនបានផ្ទៀងផ្ទាត់តាមម៉ោង'));else if(att)lines.push('📝 '+lb('整班確認依班表補登，非實測','Shift confirmations use scheduled references, not measured scans','បញ្ជាក់វេនយោងកាលវិភាគ មិនមែនស្កេនពិត'));
   }
   return lines.join('\n');
 }
@@ -2403,7 +2415,7 @@ function expRounds() {
   }) }, { name: 'Manual', rows: MAN.filter(function (r) { return PER.has(r.date); }).map(function (r) {
     var o = {}; o[H.date] = r.date; o[t('時間','Time','ម៉ោង')] = r.time || ''; o[H.shift] = r.shift === 'N' ? t('夜班','Night','វេនយប់') : t('日班','Day','វេនថ្ងៃ');
     o[H.guard] = r.guard || ''; o[t('巡邏點','Checkpoint','ចំណុចល្បាត')] = dispName(r.location || '');
-    if(r.round){o['Manual source']=r.round.source;o['Guard ID']=r.guardId||'';if(r.round.confirmation){o['Time basis']='Scheduled, not measured';o['Guard basis']='Rotation';o['Confirmed at']=r.round.confirmation.confirmedAt;o['Shift date']=r.round.confirmation.shiftDate;}
+    if(r.round){o['Manual source']=r.round.source;o['Guard ID']=r.guardId||'';if(r.round.confirmation){o['Time basis']=r.round.confirmation.timeBasis==='shift-total'?'Shift total, no exact time':'Scheduled, not measured';o['Guard basis']=r.round.confirmation.timeBasis==='shift-total'?'Confirmed guard':'Rotation';if(r.round.confirmation.timeBasis==='shift-total')o['Confirmed round count']=r.round.confirmation.count;o['Confirmed at']=r.round.confirmation.confirmedAt;o['Shift date']=r.round.confirmation.shiftDate;}
       o['Visited checkpoints']=r.round.points.filter(p=>p.checked).map(p=>p.label).join(' / ');
       o['Missed checkpoints']=r.round.points.filter(p=>!p.checked).map(p=>p.label).join(' / ');}
     o[t('狀態','Status','ស្ថានភាព')] = r.status === 'issue' ? t('異常','Abnormal','មិនប្រក្រតី') : t('正常','Normal','ធម្មតា'); o[t('備註','Remark','កំណត់ចំណាំ')] = r.note || '';
