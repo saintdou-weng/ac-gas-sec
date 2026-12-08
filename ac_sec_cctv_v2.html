@@ -250,7 +250,7 @@
 <button class="btn" id="eSaveBtn" onclick="saveEdit()" data-t="save">儲存</button></div></div></div>
 
 <div id="toastwrap"></div>
-<script src="./shared/sec-core.js?v=20261123b"></script>
+<script src="./shared/sec-core.js?v=20261208.14"></script>
 <script src="./shared/sec-visual-v1.js?v=20261207.0432" defer></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
 <script src="./shared/ac-tg-chart.js?v=20261106d"></script>
@@ -1356,7 +1356,8 @@ async function cctvBeforeSummarySend(st) {
   return true;
 }
 function openCctvTelegram(defaultType, defaultPeriod) {
-  return SEC.tgOpen({ module:'cctv', reportKind:'inspection', modalTitle:t('CCTV 巡檢摘要', 'CCTV inspection summary', 'សេចក្តីសង្ខេបការត្រួតពិនិត្យ CCTV'), defaultType:defaultType || PER.mode, defaultPeriod:defaultPeriod || PER.key(), periods:cctvPeriods,
+  var now=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',dateStyle:'short'}).format(new Date()),d=new Date(now+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7)-7);var lastMonday=d.toISOString().slice(0,10);
+  return SEC.tgOpen({ module:'cctv', defaultLang:'enkm', extraEnglishKhmer:true, reportKind:'inspection', modalTitle:t('CCTV 巡檢摘要', 'CCTV inspection summary', 'សេចក្តីសង្ខេបការត្រួតពិនិត្យ CCTV'), defaultType:defaultType || 'week', defaultPeriod:defaultPeriod || lastMonday, periods:cctvPeriods,
     currentPeriod:function (type) { return new SEC.Period(type, PER.at).key(); }, scopeOptions:cctvScopeOptions(), defaultScope:'all',
     summaryPages:cctvSummaryPages, summaryPhotos:cctvSummaryPhotos, beforeSummarySend:cctvBeforeSummarySend });
 }
