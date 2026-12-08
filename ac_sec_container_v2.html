@@ -360,7 +360,7 @@
 <button class="btn" id="tkSaveBtn" onclick="tkSaveEdit()" data-zh="儲存並執行" data-en="Save & process" data-km="រក្សាទុក និងដំណើរការ">儲存並執行</button></div></div></div>
 
 <div id="toastwrap"></div>
-<script src="./shared/sec-core.js?v=20261123b"></script>
+<script src="./shared/sec-core.js?v=20261208.14"></script>
 <script src="./shared/sec-visual-v1.js?v=20261207.0432" defer></script>
 <script src="./shared/sec-period-table.js?v=20261207.0432"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
@@ -1511,21 +1511,21 @@ function containerSummary(st) {
   var lang = st.lang || 'zh', G = SEC.TG, lb = function (zh, en, km) { return G.lbl(lang, zh, en, km); }, D = containerSummaryData(st), day = st.ptype === 'day', month = st.ptype === 'month';
   var txt = G.head('🚛', lb('進出口貨櫃', 'Import / Export Containers', 'កុងតឺន័រនាំចូល / នាំចេញ'), D.p.label());
   var departed=live(TK).filter(function(r){return !truckDateProblem(r)&&truckExitDate(r)&&D.p.has(truckExitDate(r));});
-  txt+='\n'+lb('入廠車次（按入廠日）','Entry visits (entry date)','ចំនួនចូល')+': '+D.tk.length+' · '+lb('出廠車次（按出廠日）','Exit visits (exit date)','ចំនួនចេញ')+': '+departed.length+'\n'+lb('以下貨櫃方向及尺寸按入廠日期統計。','Container direction and size totals below use entry date.','ចំនួនតាមថ្ងៃចូល។');
+  txt+='\n'+G.kpis([['📥',lb('入廠車次','Entries','ចំនួនចូល'),D.tk.length],['📤',lb('出廠車次','Exits','ចំនួនចេញ'),departed.length]],2);
   var cross=departed.filter(function(r){return !D.p.has(r.date);});if(cross.length)txt+='\n'+lb('前期入廠、本期出廠','Earlier entry, exit this period','ចូលមុន ចេញក្នុងរយៈពេលនេះ')+': '+cross.length+'\n'+cross.slice(0,5).map(function(r){return containerTruckLines(r,lang,true)[0];}).join('\n');
   var warn = [];
   if (D.timeBad.length) warn.push('⚠️ ' + lb('時間有誤', 'Time to check', 'ម៉ោងត្រូវពិនិត្យ') + ' <b>' + D.timeBad.length + '</b>');
   if (D.fail.length) warn.push('❌ ' + lb('檢查不合格', 'Inspection fail', 'ត្រួតពិនិត្យមិនជាប់') + ' <b>' + D.fail.length + '</b>');
   if (day && D.inside.length) warn.push('🏭 ' + lb('仍在廠內', 'Still inside', 'នៅក្នុងរោងចក្រ') + ' <b>' + D.inside.length + '</b>');
-  txt += '\n' + G.verdict(D.timeBad.length || D.fail.length ? 'bad' : warn.length ? 'warn' : 'ok',
-    warn.length ? lb(warn.length + ' 項需注意', warn.length + ' to check', warn.length + ' ត្រូវពិនិត្យ') : (D.tk.length ? lb('一切正常', 'All clear', 'ធម្មតាទាំងអស់') : lb('沒有貨櫃', 'No containers', 'គ្មានកុងតឺន័រ')));
+  txt = txt.replace('━━━━━━━━━━━━','━━━━━━━━━━━━\n'+G.verdict(D.timeBad.length || D.fail.length ? 'bad' : warn.length || !(D.tk.length||departed.length||D.ci.length) ? 'warn' : 'ok',
+    warn.length ? lb(warn.length + ' 項需注意', warn.length + ' to check', warn.length + ' ត្រូវពិនិត្យ') : (D.tk.length ? lb('一切正常', 'All clear', 'ធម្មតាទាំងអស់') : lb('沒有貨櫃', 'No containers', 'គ្មានកុងតឺន័រ'))));
   var sz = D.sizes, impS = containerSizeText(sz.imp, lang), expS = containerSizeText(sz.exp, lang);
   txt += '\n📦 ' + lb('貨櫃', 'Containers', 'កុងតឺន័រ') + ' <b>' + D.tk.length + '</b>' + (D.avg ? '  ·  ⏱ ' + lb('平均在廠', 'Avg in factory', 'មធ្យមក្នុងរោងចក្រ') + ' <b>' + G.dur(D.avg) + '</b>' : '') + (!day && D.inside.length ? '  ·  🏭 ' + lb('仍在廠內', 'Still inside', 'នៅក្នុងរោងចក្រ') + ' <b>' + D.inside.length + '</b>' : '');
   /* 2026-11-12：一條分色比例條＋各類數量／比例；進口、出口各一行（同樣三色分類）；本月累計同一格式 */
   var cc = containerCatCounts(D.tk), ci2 = containerCatCounts(D.tk.filter(function (r) { return r.isImport; })), ce2 = containerCatCounts(D.tk.filter(function (r) { return r.isExport; }));
   var dirN = ci2.n + ce2.n, noDir = D.tk.filter(function (r) { return !r.isImport && !r.isExport; }).length;
   if (D.tk.length) {
-    txt += '\n' + containerCatBar(cc) + '\n' + containerCatLine(cc, lang, true);
+    txt += '\n'+lb('以下依入廠日','By entry date','តាមថ្ងៃចូល')+'\n' + containerCatBar(cc) + '\n' + containerCatLine(cc, lang, true);
     txt += '\n📥 ' + lb('進口', 'Import', 'នាំចូល') + ' <b>' + ci2.n + '</b>' + (dirN ? ' ' + Math.round(ci2.n / dirN * 100) + '%' : '') + (ci2.n ? '：' + containerCatLine(ci2, lang, false) : '');
     txt += '\n📤 ' + lb('出口', 'Export', 'នាំចេញ') + ' <b>' + ce2.n + '</b>' + (dirN ? ' ' + Math.round(ce2.n / dirN * 100) + '%' : '') + (ce2.n ? '：' + containerCatLine(ce2, lang, false) : '');
     if (noDir) txt += '\n⚠️ ' + lb('沒填進口／出口', 'Import/export not set', 'មិនបានកំណត់នាំចូល/នាំចេញ') + ' <b>' + noDir + '</b>';
@@ -1699,7 +1699,7 @@ function containerSummaryPhotos(st,pageIndex){
 }
 function openContainerTelegram() {
   return SEC.tgOpen({ module:'container', defaultType:PER.mode, defaultPeriod:PER.key(),
-    defaultLang: SEC.lang() === 'zh' ? 'both' : SEC.lang(),
+    defaultLang:'enkm', extraEnglishKhmer:true,
     modalTitle: L('Telegram 摘要', 'Telegram summary', 'សង្ខេប Telegram'),
     periods:containerPeriods, currentPeriod:function (type) { return new SEC.Period(type, PER.at).key(); },
     summaryPages:containerSummaryPages, summaryPhotos:containerSummaryPhotos });
