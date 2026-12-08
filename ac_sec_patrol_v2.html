@@ -2362,16 +2362,14 @@ function patrolValidateConfirmation(rec) {
 }
 /* 2026-10-23 Paul：沒存巡邏確認也直接發，不擋；摘要本文會自己標「⚠️ 尚未儲存巡邏確認」。這裡只提醒，不丟錯。 */
 async function patrolBeforeSummarySend(st) {
-  var p = patrolSummaryPeriod(st);
-  var hasData = ROUNDS.some(function(r){return p.has(r.date) && patrolScopeMatch(st,r,false);}) || MAN.some(function(r){return p.has(r.shiftDate||r.round?.confirmation?.shiftDate||r.date) && patrolScopeMatch(st,r,true);});
-  if (!hasData) throw new Error(t('所選期間沒有巡邏資料，不能發送空白摘要', 'No patrol data in the selected period', 'គ្មានទិន្នន័យល្បាតក្នុងរយៈពេលដែលបានជ្រើស'));
-  var warn = [];
-  if (st.ptype === 'day') {
-    var checks = patrolCheckRecordsForDailySummary(st, p);
-    if (!checks.length) warn.push(t('未填巡邏確認（摘要已註明）', 'patrol check not filled (noted in the summary)', 'មិនទាន់បញ្ជាក់ការល្បាត (បានកត់ក្នុងសេចក្តីសង្ខេប)'));
-    else checks.forEach(function (c) { try { patrolValidateConfirmation(c); } catch (e) { warn.push(e.message); } });
-  }
-  if (warn.length) SEC.toast('ℹ️ ' + warn.join(' · '), 'warn', 6000);
+  var p=patrolSummaryPeriod(st);
+  var hasData=ROUNDS.some(function(r){
+    var ctx=patrolShift(r.date,String(r.start||'').slice(11,16));
+    return p.has(ctx.day)&&(!st.scope||st.scope==='all'||(st.scope==='day'?ctx.shift==='D':ctx.shift==='N'));
+  })||MAN.some(function(r){
+    return p.has(r.shiftDate||r.round?.confirmation?.shiftDate||r.date)&&patrolScopeMatch(st,r,true);
+  });
+  if(!hasData)throw new Error(t('所選期間沒有巡邏資料，不能發送空白摘要','No patrol data in the selected period','គ្មានទិន្នន័យល្បាតក្នុងរយៈពេលដែលបានជ្រើស'));
   return true;
 }
 function openPatrolTelegram() {
