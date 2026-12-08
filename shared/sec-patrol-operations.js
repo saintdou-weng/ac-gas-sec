@@ -185,25 +185,26 @@
   const twoShift=v=>/^(a|b|d|day|day shift|morning|afternoon|日班|早班|午班|中班|វេនថ្ងៃ)$/i.test(clean(v))?'D':/^(c|n|night|night shift|夜班|វេនយប់)$/i.test(clean(v))?'N':'';
   const empKey=v=>{const k=key(v);return /^a?\d+$/.test(k)?k.replace(/^a/,'').replace(/^0+(?=\d)/,''):k;};
   const gatePost=v=>/front\s*gate|main\s*gate|大門|正門|ច្រកធំ|ច្រកមុខ/i.test(clean(v));
-  function attendanceTeam(day,sh,staff,rows,raw,info){
+  function attendanceTeam(day,sh,staff,rows,raw,info,schedule={}){
     const m=day.slice(0,7),d=day.slice(8),month=rows[m]||{};
     const active=(staff||[]).filter(p=>!gatePost(p.post));
     const result=[],unknown=[];
     for(const p of active){
       const aliases=[p.empId,p.id,p.name,p._attKey].filter(Boolean).map(empKey);
       const matches=k=>aliases.includes(empKey(k));
-      const k=Object.keys(month).find(k=>matches(k));
+      const ks=Object.keys(month).filter(k=>matches(k));const k=ks.find(k=>clean(month[k]?.[d]||month[k]?.[String(Number(d))]))??ks[0];
       const code=k===undefined?'':clean(month[k]?.[d]||month[k]?.[String(Number(d))]).toUpperCase();
       const punches=(raw||[]).filter(r=>r.date===day&&(matches(r.empId)||matches(r.name)));
       const working=punches.filter(r=>/^[WO]$/.test(clean(r.status).toUpperCase())||(!r.status&&(r.inTime||r.outTime)));
-      const rosterShift=twoShift(p.shift||info?.[m+'|'+k]?.shift);
+      const planned=Object.entries(schedule[m]||{}).filter(([k,r])=>matches(k)||matches(r?.empId)||matches(r?.id)||matches(r?.name));const rv=planned.length===1?clean(planned[0][1]?.days?.[d]||planned[0][1]?.days?.[String(Number(d))]).toUpperCase():'';
+      const daily=twoShift(info?.[m+'|'+k]?.dayShift?.[d]);const rosterShift=daily||(/^(D|N|DAY|NIGHT)$/.test(rv)?twoShift(rv):'')||twoShift(p.shift||info?.[m+'|'+k]?.shift);
       const shifts=[...new Set(working.map(r=>twoShift(r.shift)).filter(Boolean))];
       const assigned=shifts.length===1?shifts[0]:rosterShift;
       if(assigned!==sh)continue;
       if(code&&!/^[WO]$/.test(code))continue;
       if(shifts.length>1){unknown.push(p);continue;}
       if(/^[WO]$/.test(code)||working.length)result.push(p);
-      else if(!code&&!punches.length)unknown.push(p);
+      else if(!code&&!punches.length&&!/^(R|REST|OFF|L|LEAVE|A|ABSENT|H|HOLIDAY)$/.test(rv))unknown.push(p);
     }
     return {people:result,unknown};
   }
@@ -288,9 +289,9 @@
 
 
   let quickShift='D',quickNotice='',quickBusy=false,quickDraft=null,quickEdited=new Map(),hourEdits=new Map(),hourDay='',hourMode=true;
-  let attRows={},attRaw=[],attInfo={},attLoading=true,attCloudTried=false,attRemote=[];
+  let attRows={},attRaw=[],attInfo={},attSchedule={},attLoading=true,attCloudTried=false,attRemote=[];
   function currentDraft(day,sh){
-    const rules=api.rules(),staff=guardsFor(day),att=attendanceTeam(day,sh,staff,attRows,attRaw,attInfo);
+    const rules=api.rules(),staff=guardsFor(day),att=attendanceTeam(day,sh,staff,attRows,attRaw,attInfo,attSchedule);
     const events=api.rounds(day).filter(r=>{const c=shiftContext(rules,r.date,r.time);return c.day===day&&c.shift===sh;});
     const history=historySuggestions(api.history?api.history():[],rules,day.slice(0,4),sh);
     const stored=api.countRecords?api.countRecords(day,sh):[];
@@ -356,7 +357,7 @@
     const day=planDate.value||offset(today(),-1),rules=api.rules(),rule=ruleFor(rules,day)||emptyRule(),time=now(),route=api.chips(day);
     if(hourDay!==day){hourEdits.clear();hourDay=day;}
     const staff=guardsFor(day),history=api.history?api.history():[],blocks=['D','N'].map(sh=>{
-      const att=attendanceTeam(day,sh,staff,attRows,attRaw,attInfo),people=att.people.concat(att.unknown.map(p=>({...p,_provisional:true})));
+      const att=attendanceTeam(day,sh,staff,attRows,attRaw,attInfo,attSchedule),people=att.people.concat(att.unknown.map(p=>({...p,_provisional:true})));
       const events=api.rounds(day).filter(r=>{const c=shiftContext(rules,r.date,r.time);return c.day===day&&c.shift===sh;});
       const hist=hourlyHistory(history,rules,day.slice(0,4),sh),draft=hourlyDraft(day,sh,rule,hist,people,events,time);
       const issues=api.manualIssues?api.manualIssues(day,sh):[];
@@ -494,16 +495,16 @@
       }
     }catch(_){roster=[];}
     try{
-      const [rows,raw,info,meta]=await Promise.all([g.SEC.dbGet('ac_sec_att_db',{}),g.SEC.dbGet('ac_sec_att_raw',[]),g.SEC.dbGet('ac_sec_att_staff_info_v1',{}),g.SEC.dbGet('ac_sec_att_meta_v1',{})]);
-      attRows=rows||{};attRaw=Array.isArray(raw)?raw:[];attInfo=info||{};attLoading=false;renderCounts();
+      const [rows,raw,info,meta,schedule]=await Promise.all([g.SEC.dbGet('ac_sec_att_db',{}),g.SEC.dbGet('ac_sec_att_raw',[]),g.SEC.dbGet('ac_sec_att_staff_info_v1',{}),g.SEC.dbGet('ac_sec_att_meta_v1',{}),g.SEC.dbGet('ac_sec_roster_schedule',{})]);
+      attRows=rows||{};attRaw=Array.isArray(raw)?raw:[];attInfo=info||{};attSchedule=schedule||{};attLoading=false;renderCounts();
       if(g.navigator.onLine&&(force===true||!attCloudTried)){
         attCloudTried=true;
         const remote=await g.SEC.cloudPull('attendance',{force:true});
-        if(remote)attRemote=remote;
+        if(remote)attRemote=remote;else attRemote=[];
       }
       if(attRemote.length){
           const remote=attRemote;
-          const local=Object.entries(attRows).flatMap(([month,people])=>Object.entries(people).map(([k,detail])=>{const p=attInfo[month+'|'+k]||{};return {month,_attKey:k,empId:p.empId||'',name:p.name||k,shift:p.shift||'',post:p.post||'',detail,updatedAt:meta?.[month+'|'+k],_recordKey:'attendance|month|'+month+'|'+k};})).concat(attRaw.map(r=>({...r,_k:'raw'})));
+          const local=Object.entries(attRows).flatMap(([month,people])=>Object.entries(people).map(([k,detail])=>{const p=attInfo[month+'|'+k]||{};return {month,_attKey:k,empId:p.empId||'',name:p.name||k,shift:p.shift||'',post:p.post||'',dayShift:p.dayShift||{},fillSource:p.fillSource||{},detail,updatedAt:meta?.[month+'|'+k],_recordKey:'attendance|month|'+month+'|'+k};})).concat(attRaw.map(r=>({...r,_k:'raw'})));
           const incoming=Array.from(remote),ex=remote._cloudExtra||{};
           for(const [month,people] of Object.entries(ex.attendance||{}))for(const [k,detail] of Object.entries(people))incoming.push({month,_attKey:k,detail,_recordKey:'attendance|month|'+month+'|'+k});
           if(Array.isArray(ex.raw))incoming.push(...ex.raw.map(r=>({...r,_k:'raw'})));
@@ -516,7 +517,7 @@
     attLoading=false;renderCounts();
   }
   function shiftStaff(day,shift){
-    return attendanceTeam(day,shift,guardsFor(day),attRows,attRaw,attInfo).people;
+    return attendanceTeam(day,shift,guardsFor(day),attRows,attRaw,attInfo,attSchedule).people;
   }
   function matchGuard(day,name,id){
     const staff=guardsFor(day);
@@ -887,7 +888,7 @@
   }
 
   function init(options){
-    api=options;
+    api=options;let lastWake=0;const refresh=()=>{if(document.hidden||Date.now()-lastWake<3000)return;lastWake=Date.now();readStaff(true);};g.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
     $('patrolCountsHost').innerHTML='<div class="row patrol-round-tools"><label class="f">'+escL('巡邏班別日期','Patrol shift date','ថ្ងៃវេនល្បាត')+'<input type="date" id="patrolPlanDate" value="'+today()+'"></label>'+
       btn('patrolRuleButton','⚙ 巡邏時間與趟數','⚙ Patrol times and targets','⚙ ម៉ោង និងចំនួនជុំ')+
       '<a class="btn sm gh" href="ac_sec_personnel_v1.html" target="_blank" rel="noopener">'+escL('保安名冊','Guard roster','បញ្ជីសន្តិសុខ')+' ↗</a></div><div class="grid g2" id="patrolCounts"></div><datalist id="patrolStaffList"></datalist>';
