@@ -173,7 +173,7 @@
     const suggested=people.length?staffKey(people[events.length%people.length]):'';
     if(quickDate!==day){quickDate=day;quickClock='';quickActualDate='';quickGuard='';}
     if(!people.some(p=>staffKey(p)===quickGuard))quickGuard=suggested;
-    const bounds=shiftBounds(base,sh),from=hm(bounds[0]),to=hm(bounds[1]);
+    const bounds=(cfg.mode==='hour'&&windowFor(base,sh,cfg))||shiftBounds(base,sh),from=hm(bounds[0]),to=hm(bounds[1]);
     const freq=cfg.mode==='hour'?cfg.min+' '+L('趟／小時','rounds/hour','ជុំ/ម៉ោង'):cfg.mode==='shift'?cfg.min+' '+L('趟／班','rounds/shift','ជុំ/វេន'):cfg.mode==='times'?cfg.times.join(', '):L('尚未設定','Not configured','មិនទាន់កំណត់');
     const defaultDate=ctx.day===day&&ctx.shift===sh?current.slice(0,10):day;
     const defaultTime=ctx.day===day&&ctx.shift===sh?current.slice(11,16):'';
@@ -202,8 +202,10 @@
     $('quickSummary').onclick=()=>{if(typeof g.openPatrolTelegram==='function')g.openPatrolTelegram();};
     $('quickSave').onclick=async()=>{
       if(quickBusy)return;
-      const person=people.find(p=>staffKey(p)===$('quickGuard').value),d=$('quickActualDate').value,time=$('quickClock').value;
-      const message=$('quickStatus'),n=now();
+      const person=people.find(p=>staffKey(p)===$('quickGuard').value),n=now();
+      const live=shiftContext(rules,n.slice(0,10),n.slice(11,16)),useLive=!quickClock&&!quickActualDate&&live.day===day&&live.shift===sh;
+      const d=useLive?n.slice(0,10):$('quickActualDate').value,time=useLive?n.slice(11,16):$('quickClock').value;
+      const message=$('quickStatus');
       if(!person||!validDate(d)||!validTime(time)||stamp(d,time)>n){message.textContent=L('請選巡邏員及已完成的實際時間。','Select the guard and a valid past completion time.','ជ្រើសអ្នកល្បាត និងម៉ោងបញ្ចប់ពិត។');return;}
       const c=shiftContext(rules,d,time);
       if(c.day!==day||c.shift!==sh){message.textContent=L('實際日期及時間不屬於所選班次。夜班跨日請使用實際日期。','The actual time is outside this shift. For overnight patrols, use the actual calendar date.','ម៉ោងពិតមិនស្ថិតក្នុងវេននេះ។ វេនយប់ប្រើថ្ងៃពិត។');return;}
@@ -227,6 +229,7 @@
     guardList.innerHTML=staff.map(p=>'<option value="'+E(p.name)+'" label="'+E(p.empId||'')+'"></option>').join('');
     api.onStaff(staff);
     renderSetup(day,staff);
+    if($('patrolAdvanced'))$('patrolAdvanced').querySelector('summary').textContent=L('詳細補登／巡邏點與統計設定','Detailed entry / checkpoint and target settings','កំណត់ត្រាលម្អិត / កំណត់ចំណុច');
     renderQuick();
     if(!rule&&!ruleFor(api.sites(),day)?.duty){host.textContent=L('尚未設定日夜規定。可直接登記已完成的巡邏。','Set shift targets when ready. Completed rounds can already be logged.','អាចកត់ត្រាការល្បាតដែលបានបញ្ចប់។');return;}
     const schedule=rule||emptyRule(),events=api.rounds(day),plan=ruleFor(api.sites(),day);
@@ -665,6 +668,8 @@
       addRow({date:previous||$('patrolPlanDate').value});
     };
     $('patrolBatchSave').onclick=save;
+    const n=now(),initialShift=shiftContext(api.rules(),n.slice(0,10),n.slice(11,16));
+    $('patrolPlanDate').value=initialShift.day;
     const quick=document.createElement('section');quick.id='patrolQuick';quick.className='card';
     const setup=$('patrolSetup'),batch=$('patrolBatch'),counts=$('patrolCountsHost');
     setup.before(quick);
