@@ -324,15 +324,16 @@
     };
   }
   function countImportPreview(draft,entries,caption){
-    const matched=[],unmatched=[];
+    const matched=[],unmatched=[],seen=new Map(),conflicts=new Set();
     for(const e of entries){
       const id=empKey(e.id),hits=draft.rows.filter(r=>id&&(empKey(r.guardId)===id||key(r.guard)===key(e.id)));
       if(hits.length!==1||!Number.isInteger(e.count)||e.count<0||e.count>99||e.count<hits[0]?.measured){unmatched.push(e);continue;}
-      matched.push({r:hits[0],count:e.count});
+      const k=hits[0].id;if(seen.has(k)&&seen.get(k).count!==e.count){conflicts.add(k);unmatched.push(e);continue;}seen.set(k,{r:hits[0],count:e.count});
     }
+    for(const [k,x] of seen)if(!conflicts.has(k))matched.push(x);else unmatched.push({id:x.r.guardId,count:x.count});
     if(!matched.length){g.alert(L('無可配對資料，未寫入','No matching entries; nothing written','គ្មានទិន្នន័យផ្គូផ្គង'));return;}
     const d=document.createElement('dialog');d.className='patrol-rule-dialog';
-    d.innerHTML='<h3>'+E(caption)+'</h3><p>'+escL('以下只更新草稿，最後仍需整班確認。','This updates the draft only; shift confirmation is still required.','កែសេចក្តីព្រាងប៉ុណ្ណោះ។')+'</p><div style="max-height:55vh;overflow:auto">'+matched.map(x=>'<p>'+E(x.r.guard)+' · '+x.r.count+' → '+x.count+'</p>').join('')+unmatched.map(x=>'<p>⚠️ '+E(x.id)+' · '+E(x.count)+'</p>').join('')+'</div><div class="row"><button class="btn" data-apply>'+escL('套用草稿','Apply draft','អនុវត្តសេចក្តីព្រាង')+'</button><button class="btn gh" data-cancel>'+escL('取消','Cancel','បោះបង់')+'</button></div>';
+    d.innerHTML='<h3>'+E(caption)+'</h3><p>'+E(draft.date)+' · '+E(label(draft.shift))+'</p><p>'+escL('以下只更新草稿，最後仍需整班確認。','This updates the draft only; shift confirmation is still required.','កែសេចក្តីព្រាងប៉ុណ្ណោះ។')+'</p><div style="max-height:55vh;overflow:auto">'+matched.map(x=>'<p>'+E(x.r.guard)+' · '+x.r.count+' → '+x.count+'</p>').join('')+unmatched.map(x=>'<p>⚠️ '+E(x.id)+' · '+E(x.count)+'</p>').join('')+'</div><div class="row"><button class="btn" data-apply>'+escL('套用草稿','Apply draft','អនុវត្តសេចក្តីព្រាង')+'</button><button class="btn gh" data-cancel>'+escL('取消','Cancel','បោះបង់')+'</button></div>';
     document.body.append(d);d.showModal();d.querySelector('[data-cancel]').onclick=()=>d.close();
     d.querySelector('[data-apply]').onclick=()=>{for(const x of matched)quickEdited.set(x.r.id,{count:x.count,issue:x.r.issue,note:x.r.note,photos:x.r.photos.slice()});d.close();renderQuick();};
     d.addEventListener('close',()=>d.remove(),{once:true});
@@ -340,10 +341,10 @@
   function importCountExcel(draft){
     g.SEC.pickExcel(sheets=>{
       const entries=[];
-      for(const sheet of sheets){const rows=sheet.rows||[];let id=-1,c=-1,header=-1;
+      for(const sheet of sheets){const rows=sheet.rows||[];let id=-1,c=-1,dateCol=-1,shiftCol=-1,header=-1;
         for(let i=0;i<Math.min(rows.length,15);i++){const cells=(rows[i]||[]).map(v=>key(v));
-          id=cells.findIndex(x=>/^(id|emp id|employee id|empid|guard|name|姓名|工號|巡邏員|អត្តលេខ|ឈ្មោះ)$/.test(x));c=cells.findIndex(x=>/^(count|rounds|patrol rounds|趟數|巡邏趟數|圈數|ចំនួនជុំ)$/.test(x));if(id>=0&&c>=0){header=i;break;}}
-        if(header>=0)for(const r of rows.slice(header+1)){if(clean(r[id])&&clean(r[c]))entries.push({id:clean(r[id]),count:Number(r[c])});}
+          id=cells.findIndex(x=>/^(id|emp id|employee id|empid|guard|name|姓名|工號|巡邏員|អត្តលេខ|ឈ្មោះ)$/.test(x));c=cells.findIndex(x=>/^(count|rounds|patrol rounds|趟數|巡邏趟數|圈數|ចំនួនជុំ)$/.test(x));if(id>=0&&c>=0){dateCol=cells.findIndex(x=>/^(date|patrol date|日期|巡邏日期|កាលបរិច្ឆេទ)$/.test(x));shiftCol=cells.findIndex(x=>/^(shift|班別|班次|វេន)$/.test(x));header=i;break;}}
+        if(header>=0)for(const r of rows.slice(header+1)){if(!clean(r[id])||!clean(r[c]))continue;if(dateCol>=0&&clean(r[dateCol])){const dt=g.SEC.parseD(r[dateCol]);if(!dt||g.SEC.ymd(dt)!==draft.date)continue;}if(shiftCol>=0&&clean(r[shiftCol])&&twoShift(r[shiftCol])!==draft.shift)continue;entries.push({id:clean(r[id]),count:Number(r[c])});}
       }
       countImportPreview(draft,entries,L('Excel 匯入預覽','Excel import preview','មើល Excel ជាមុន'));
     });
@@ -389,7 +390,7 @@
       const head=E(label(sh))+' · '+E(labelTime)+' · '+escL('實做','Actual','បានធ្វើ')+' '+c.actual+
         (c.target?' · '+escL('達成','Met','គ្រប់')+' '+c.met+'/'+c.target:'');
       const missing=c.rows.length?c.due:Math.max(0,c.due-c.met);
-      const note=mode==='off'?E(label(mode)):missing?escL('已到期未達','Due and short','ខ្វះ')+' '+missing:escL('已到期時段無缺','No shortfall in elapsed slots','គ្មានចន្លោះខ្វះ');
+      const note=c.countOnly?escL('整班趟數已確認，逐小時未核實','Shift total confirmed; hourly coverage unverified','ចំនួនជុំបានបញ្ជាក់ តាមម៉ោងមិនទាន់ផ្ទៀងផ្ទាត់'):mode==='off'?E(label(mode)):missing?escL('已到期未達','Due and short','ខ្វះ')+' '+missing:escL('已到期時段無缺','No shortfall in elapsed slots','គ្មានចន្លោះខ្វះ');
       const guardByName=new Map();
       for(const p of staff){const name=key(p.name);guardByName.set(name,guardByName.has(name)?'':staffKey(p));}
       const personal=Object.entries(plan?.duty?.[sh]||{}).flatMap(([id,value])=>{
