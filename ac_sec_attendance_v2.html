@@ -48,7 +48,7 @@
   box-shadow:0 8px 24px rgba(15,43,70,.16);padding:6px;display:flex;flex-direction:column;gap:4px;min-width:190px}
 .att-more .menu .btn{justify-content:flex-start;width:100%}
 .btn.busy{opacity:.6;pointer-events:none}
-@media(max-width:600px){#gridT .nm{white-space:normal;overflow-wrap:anywhere;min-width:112px;max-width:112px}#gridT .cell{min-width:30px;height:36px}#gridT .dh{min-width:30px}#gridT .sum{position:static}#gridWrap{touch-action:pan-x pan-y}}#gridT .dh button{width:100%;min-height:34px;border:0;background:transparent;color:inherit;font:inherit;font-weight:800;cursor:pointer}#gridT .att-sel{outline:2px solid #16835a;outline-offset:-2px}#gridT .att-shift{display:inline-block;border-radius:8px;padding:1px 5px;color:#79510c;background:#ffedb0}#gridT .att-shift.night{color:#294c91;background:#dce7ff}#gridT .cell{touch-action:pan-x pan-y}</style>
+@media(max-width:600px){#gridT .nm{white-space:normal;overflow-wrap:anywhere;min-width:112px;max-width:112px}#gridT .cell{min-width:30px;height:36px}#gridT .dh{min-width:30px}#gridT .sum{position:static}#gridWrap{touch-action:pan-x pan-y}}#gridT .dh button{width:100%;min-height:34px;border:0;background:transparent;color:inherit;font:inherit;font-weight:800;cursor:pointer}#gridT .att-sel{outline:2px solid #16835a;outline-offset:-2px}#gridT .att-shift{display:inline-block;border-radius:8px;padding:1px 5px;color:#79510c;background:#ffedb0}#gridT .att-shift.night{color:#294c91;background:#dce7ff}#gridT .cell{touch-action:pan-x pan-y}#gridT .att-proposal{background:#ecf4dc;color:#728348;font-style:italic}#gridT .dh button{box-shadow:none!important;min-height:32px} </style>
 </head>
 <body>
 <div id="hdr"></div>
@@ -213,6 +213,7 @@
 <script src="./shared/ac-report-doc.js?v=20261022a"></script>
 <script src="./shared/sec-report.js?v=20261022a"></script>
 <script src="./shared/sec-personnel.js?v=20261208.9"></script>
+<script src="./shared/sec-attendance-fill.js?v=20261209.3"></script>
 <script src="./shared/sec-smart-sync.js?v=20261024d"></script>
 <script>
 /* ═══ 相依防護：shared/sec-core.js 未載入時給明確提示，不讓整頁死掉 ═══ */
@@ -274,7 +275,7 @@ function guardClick(key, fn) {
 function closeMore() { var d = document.getElementById('attMore'); if (d) d.open = false; }
 document.addEventListener('click', function (e) { var d = document.getElementById('attMore'); if (d && d.open && !d.contains(e.target)) d.open = false; });
 
-var ALL_STAFF=[], ATT_INFO={}, LS_INFO='ac_sec_att_staff_info_v1';
+var ALL_STAFF=[], ATT_INFO={}, LS_INFO='ac_sec_att_staff_info_v1',ATT_ROSTER={},ATT_DRAFT={},ATT_ROSTER_READY=false;
 function attendanceMonthStaff(month){
   var out=SEC.Personnel.list(ALL_STAFF,month),map=ATT[month]||{};
   Object.keys(map).forEach(function(k){
@@ -328,7 +329,7 @@ window.rkPhoto=function(q){var N=function(v){return String(v==null?'':v).toLower
 
 async function load() {
   var data=await Promise.all([SEC.dbGet(LS,{}),SEC.dbGet(LS_RAW,[]),SEC.dbGet(LS_META,{}),SEC.dbGet(LS_INFO,{}),SEC.Personnel.read()]);
-  ATT=data[0]||{};ATT_LOG=data[1]||[];ATT_META=data[2]||{};ATT_INFO=data[3]||{};ALL_STAFF=Array.isArray(data[4].db)?data[4].db:[];ATT_HYDRATED=true;
+  ATT=data[0]||{};ATT_LOG=data[1]||[];ATT_META=data[2]||{};ATT_INFO=data[3]||{};ALL_STAFF=Array.isArray(data[4].db)?data[4].db:[];ATT_ROSTER=await SEC.dbGet('ac_sec_roster_schedule',{});ATT_HYDRATED=true;
 }
 async function loadStaff() {
   var data=await SEC.Personnel.read();ALL_STAFF=Array.isArray(data.db)?data.db:[];
@@ -350,7 +351,7 @@ function attendanceRowRecord(month, staffKey, detail) {
   var rec = { month:month, empId:st ? (st.empId || '') : '', name:st ? (st.name || '') : String(staffKey || ''),
     shift:st ? (st.shift || '') : '', post:st ? (st.post || '') : '', _personId:st ? st.id||'' : '', _attKey:String(staffKey || ''),
     detail:Object.assign({}, detail || {}), _recordKey:TOOL + '|month|' + month + '|' + String(staffKey) };
-  var stamp = ATT_META[attMetaKey(month, staffKey)]; if (stamp) rec.updatedAt = stamp;
+  var inf=ATT_INFO[attMetaKey(month,staffKey)]||{};rec.dayShift=inf.dayShift||{};rec.fillSource=inf.fillSource||{};var stamp = ATT_META[attMetaKey(month, staffKey)]; if (stamp) rec.updatedAt = stamp;
   return rec;
 }
 function touchAttendanceRow(month, staffKey) {
@@ -411,7 +412,7 @@ function repaintPnavLang() {
 window.onLangChange = function () { applyAttLang(); repaintPnavLang(); var il = document.getElementById('impLog'); if (il) il.innerHTML = ''; renderAll(); };
 applyAttLang();
 attShowCached();
-SEC.dataReady().then(load).then(function () { renderAll();if(document.readyState==='complete'||typeof XLSX!=='undefined')SEC.markPageReady();else window.addEventListener('load',()=>SEC.markPageReady(),{once:true}); }).catch(SEC.bootError);
+SEC.dataReady().then(load).then(function () { renderAll();attEnsureRoster().then(ok=>{if(ok){ATT_VIEW_SIG='';renderAll();}});if(document.readyState==='complete'||typeof XLSX!=='undefined')SEC.markPageReady();else window.addEventListener('load',()=>SEC.markPageReady(),{once:true}); }).catch(SEC.bootError);
 /* ═══ 智慧匯入／參考報告登記（2026-10-22）：同一個 impExcel、同一套 Telegram 摘要邏輯 ═══ */
 SEC.registerImporter(TOOL, { default:'excel', kinds:{
   excel:{ label:{ zh:'出勤表', en:'Attendance sheet', km:'តារាងវត្តមាន' }, accept:'excel', run:function () { return impExcel(); } } } });
@@ -458,24 +459,34 @@ function attEligible(p,day){return !p._archived&&(!p.joinDate||p.joinDate<=day)&
 function attDayCode(p,rows,day){return rows[key(p)]?.[day.slice(8)]||'';}
 function attPaintDay(people,rows,state){
   var host=document.getElementById('attToday');if(!host)return;
-  var day=ATT_DAY,E=SEC.esc,eligible=people.filter(p=>attEligible(p,day)),marked=eligible.filter(p=>!!CODE[attDayCode(p,rows,day)]).length,working=eligible.filter(p=>['W','O'].includes(attDayCode(p,rows,day))).length;
+  var day=ATT_DAY,E=SEC.esc,eligible=people.filter(p=>attEligible(p,day)),marked=eligible.filter(p=>!!CODE[attDayCode(p,rows,day)]).length,working=eligible.filter(p=>['W','O'].includes(attDayCode(p,rows,day))).length,draftCount=Object.values(ATT_DRAFT).reduce((n,r)=>n+Object.keys(r).length,0);
   var markup='<div class="row" style="margin:6px 0;gap:6px"><input id="attDayInput" type="date" value="'+E(day)+'" max="'+E(attTodayDate())+'"><button class="btn sm" id="attFillDay" type="button" '+(!ATT_HYDRATED||!eligible.length||marked===eligible.length||day>attTodayDate()?'disabled':'')+'>✅ '+E(t('一鍵全勤','Confirm full attendance','បញ្ជាក់វត្តមានទាំងអស់'))+'</button><small>'+working+'/'+eligible.length+' · '+E(t('未登記','Unmarked','មិនទាន់កត់'))+' '+(eligible.length-marked)+'</small></div>'+
-  '<div class="row" style="gap:5px;margin:4px 0"><button type="button" class="btn sm gh" id="attAdd">＋ '+E(t('新增','Add','បន្ថែម'))+'</button><button type="button" class="btn sm gh" id="attPeople">👥 '+E(t('人員管理','Roster','បញ្ជីឈ្មោះ'))+'</button><button type="button" class="btn sm gh" id="attRoster">🔄 '+E(t('更新名冊','Sync roster','ធ្វើសមកាលកម្ម'))+'</button><button type="button" class="btn sm gh" id="attImport">📥 Excel</button><button type="button" class="btn sm gh" id="attExport">📤 Excel</button><button type="button" class="btn sm gh" id="attUpload">☁↑</button><button type="button" class="btn sm gh" id="attDownload">☁↓</button></div>'+
+  '<div class="row" style="gap:5px;margin:4px 0"><button type="button" class="btn sm" id="attBackfill" '+(!ATT_HYDRATED||ym()!==attTodayDate().slice(0,7)?'disabled':'')+'>📅 '+E(t('補齊本月至昨天','Fill month through yesterday','បំពេញខែដល់ម្សិលមិញ'))+' '+draftCount+'</button><small>'+E(t('淡色＊為待確認排班／推定出勤','Pale * = proposed, not confirmed','ពណ៌ស្រាល * មិនទាន់បញ្ជាក់'))+'</small></div><div class="row" style="gap:5px;margin:4px 0"><button type="button" class="btn sm gh" id="attAdd">＋ '+E(t('新增','Add','បន្ថែម'))+'</button><button type="button" class="btn sm gh" id="attPeople">👥 '+E(t('人員管理','Roster','បញ្ជីឈ្មោះ'))+'</button><button type="button" class="btn sm gh" id="attRoster">🔄 '+E(t('更新名冊','Sync roster','ធ្វើសមកាលកម្ម'))+'</button><button type="button" class="btn sm gh" id="attImport">📥 Excel</button><button type="button" class="btn sm gh" id="attExport">📤 Excel</button><button type="button" class="btn sm gh" id="attUpload">☁↑</button><button type="button" class="btn sm gh" id="attDownload">☁↓</button></div>'+
   (state==='cache'||state==='loading'?'<small>'+E(state==='cache'?t('上次快取，等待同步','Cached view; awaiting sync','ទិន្នន័យចាស់ រង់ចាំសមកាលកម្ម'):t('讀取本機資料','Reading local data','កំពុងអានទិន្នន័យ'))+'</small>':'');
   if(host.dataset.last===markup)return;host.dataset.last=markup;host.innerHTML=markup;
   host.querySelector('#attDayInput').onchange=function(){if(!this.value||this.value>attTodayDate())return;ATT_DAY=this.value;PER.at=SEC.parseD(ATT_DAY);paintPeriodNav();renderAll();attRefreshMonth(ym());};
-  host.querySelector('#attFillDay').onclick=()=>attFillDate(day);
+  host.querySelector('#attFillDay').onclick=()=>attFillDate(day);host.querySelector('#attBackfill').onclick=attFillYesterday;
   host.querySelector('#attAdd').onclick=()=>addOnePerson();host.querySelector('#attPeople').onclick=()=>manageAttendancePeople();host.querySelector('#attRoster').onclick=()=>guardClick('roster',syncStaff);
   host.querySelector('#attImport').onclick=()=>impExcel();host.querySelector('#attExport').onclick=()=>expGrid();host.querySelector('#attUpload').onclick=()=>document.getElementById('btnUp')?.click();host.querySelector('#attDownload').onclick=()=>document.getElementById('btnDown')?.click();
 }
-async function attFillDate(day){
-  if(!ATT_HYDRATED||ATT_DAY_BUSY||day>attTodayDate()||day.slice(0,7)!==ym())return;
-  var dd=day.slice(8),M=monthMap(),people=STAFF.filter(p=>attEligible(p,day)&&!CODE[M[key(p)]?.[dd]]);
-  if(!people.length)return;
-  if(!confirm(t('確認 '+day+' 未登記的 '+people.length+' 人實際全勤？已登記的休假、缺勤等不變。','Confirm '+people.length+' unmarked guards actually worked on '+day+'? Existing rest/leave/absence stays unchanged.','បញ្ជាក់បុគ្គលិក '+people.length+' នាក់បានធ្វើការពិតនៅ '+day+'? ទិន្នន័យចាស់មិនប្តូរ។')))return;
-  ATT_DAY_BUSY=true;
-  try{for(var p of people){var k=key(p);(M[k]??={})[dd]='W';touchAttendanceRow(ym(),k);}await save();attLockCells();ATT_VIEW_SIG='';renderAll();SEC.scheduleAutoCloudSync(TOOL,'attendance-confirm-day',day);}
-  finally{ATT_DAY_BUSY=false;}
+function attPlan(day){return SECAttendanceFill.plan(day,attendanceMonthStaff(day.slice(0,7)),ATT[day.slice(0,7)]||{},ATT_ROSTER[day.slice(0,7)]||{},ATT_LOG);}
+function attPrepareDraft(){ATT_DRAFT={};const month=ym(),today=attTodayDate();if(month!==today.slice(0,7))return;for(let d=1;d<Number(today.slice(8));d++){const date=month+'-'+SEC.p2(d);for(const p of attPlan(date)){(ATT_DRAFT[p.key]??={})[date.slice(8)]=p;}}}
+async function attEnsureRoster(){if(ATT_ROSTER_READY)return true;try{const ok=await SEC.Personnel.pull({auto:true});if(!ok)return false;await loadStaff();ATT_ROSTER=await SEC.dbGet('ac_sec_roster_schedule',{});ATT_ROSTER_READY=true;return true;}catch(_){return false;}}
+async function attFillDate(day){return attConfirmDates([day]);}
+async function attFillYesterday(){const now=attTodayDate(),m=ym();if(m!==now.slice(0,7))return;return attConfirmDates(Array.from({length:Number(now.slice(8))-1},(_,i)=>m+'-'+SEC.p2(i+1)));}
+async function attConfirmDates(days){
+ if(!ATT_HYDRATED||ATT_DAY_BUSY||!days.length||days.some(d=>d>attTodayDate()||d.slice(0,7)!==ym()))return;
+ ATT_DAY_BUSY=true;
+ try{
+  if(!await attEnsureRoster()||!await attRefreshMonth(ym(),true)){SEC.toast(t('未完成雲端核對，暫不補寫','Cloud check incomplete; no records written','មិនទាន់ផ្ទៀងផ្ទាត់ពពក មិនទាន់កត់ត្រា'),'warn');return;}
+  const plan=days.flatMap(attPlan),counts={W:0,O:0,R:0,L:0,A:0,H:0},assumed=plan.filter(p=>p.source==='assumed').length;
+  if(!plan.length){SEC.toast(t('沒有待補空格','No unmarked records','គ្មានកំណត់ត្រាខ្វះ'),'ok');return;}
+  plan.forEach(p=>counts[p.code]++);
+  const msg=days[0]+(days.length>1?' ~ '+days[days.length-1]:'')+' · '+plan.length+'\n'+Object.entries(counts).filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join(' · ')+'\n'+t('無排班推定全勤 '+assumed+' 筆。請核對後確認補登；原有紀錄不變。','Roster missing: '+assumed+' assumed work entries. Verify before confirming; existing records stay unchanged.','គ្មានតារាងវេន '+assumed+' កំណត់ត្រា។ សូមផ្ទៀងផ្ទាត់មុនបញ្ជាក់។');
+  if(!confirm(msg))return;
+  const M=monthMap();for(const p of plan){const d=p.day.slice(8),k=p.key;if(CODE[M[k]?.[d]])continue;(M[k]??={})[d]=p.code;const mk=attMetaKey(ym(),k),info=ATT_INFO[mk]||(ATT_INFO[mk]=Object.assign({},SEC.Personnel.fields(p.person),{id:p.person.id||'',_attKey:k}));(info.dayShift??={})[d]=p.shift;(info.fillSource??={})[d]=p.source;touchAttendanceRow(ym(),k);}
+  await save();attLockCells();ATT_VIEW_SIG='';renderAll();const ok=await SEC.cloudPush(TOOL,attendanceCloudRecords(),{month:ym(),staff:STAFF.length});if(!ok)SEC.scheduleAutoCloudSync(TOOL,'attendance-confirm-day',days[days.length-1]);SEC.toast(ok?t('補登已上雲','Backfill saved to cloud','បានរក្សាទុកលើពពក'):t('已本機儲存，等待上雲','Saved locally; cloud pending','បានរក្សាទុកក្នុងឧបករណ៍'),'ok');
+ }finally{ATT_DAY_BUSY=false;}
 }
 function attCacheMonth(){
   if(!ATT_HYDRATED)return;
@@ -502,7 +513,7 @@ async function attRefreshMonth(m,force){
       for(var k of wanted){var b=await attReadSmart('smartBucket',k);if(!b||!Array.isArray(b.records))throw Error('Missing attendance bucket');incoming.push(...b.records);await new Promise(r=>setTimeout(r,0));}
       var local=Object.entries(ATT[m]||{}).map(([k,d])=>attendanceRowRecord(m,k,d)).concat(ATT_LOG.filter(r=>String(r.date||'').slice(0,7)===m).map(r=>({...r,_k:'raw'})));
       var merged=SEC.mergeRecords(TOOL,local,incoming).records,next={},raw=[],meta={},info={};
-      for(var r of merged){if(r.month===m&&r.detail){var id=String(r._attKey||r.empId||r.name||'');if(!id)continue;next[id]=r.detail;meta[m+'|'+id]=r.updatedAt||'';info[m+'|'+id]={id:r._personId||'',empId:r.empId||'',name:r.name||id,shift:r.shift||'',post:r.post||'',_attKey:id};}else if(r.date?.slice(0,7)===m&&(r._k==='raw'||/^AR-/.test(r.id||'')))raw.push(r);}
+      for(var r of merged){if(r.month===m&&r.detail){var id=String(r._attKey||r.empId||r.name||'');if(!id)continue;next[id]=r.detail;meta[m+'|'+id]=r.updatedAt||'';info[m+'|'+id]={id:r._personId||'',empId:r.empId||'',name:r.name||id,shift:r.shift||'',post:r.post||'',_attKey:id,dayShift:r.dayShift||{},fillSource:r.fillSource||{}};}else if(r.date?.slice(0,7)===m&&(r._k==='raw'||/^AR-/.test(r.id||'')))raw.push(r);}
       var changed=JSON.stringify(ATT[m]||{})!==JSON.stringify(next)||JSON.stringify(local.filter(r=>r._k==='raw'))!==JSON.stringify(raw)||Object.keys(meta).some(k=>meta[k]!==ATT_META[k]);
       if(changed){ATT[m]=next;ATT_LOG=ATT_LOG.filter(r=>String(r.date||'').slice(0,7)!==m).concat(raw);Object.assign(ATT_META,meta);Object.assign(ATT_INFO,info);await save();if(ym()===m)renderAll();}
       ATT_SYNCED[m]=Date.now();return true;
@@ -510,7 +521,7 @@ async function attRefreshMonth(m,force){
   })();ATT_MONTH_BUSY[m]=job;try{return await job;}finally{delete ATT_MONTH_BUSY[m];}
 }
 function renderAll(){
-  if(!ATT_HYDRATED)return;STAFF=attendanceMonthStaff(ym());
+  if(!ATT_HYDRATED)return;STAFF=attendanceMonthStaff(ym());attPrepareDraft();
   var p=document.querySelector('#tabs .tab.on')?.dataset.p||'grid';
   attPaintDay(STAFF,ATT[ym()]||{},'local');attCacheMonth();
   if(p==='grid'){var signature=JSON.stringify([ym(),PER.mode,PER.key(),ATT_DAY,SEC.lang(),hrDay(),STAFF.map(r=>[key(r),r.name,r.shift,r.status]),ATT[ym()]||{}]);if(signature!==ATT_VIEW_SIG){ATT_VIEW_SIG=signature;renderGrid();}}
@@ -539,7 +550,7 @@ function renderGrid() {
   for (var d of shownDays) {
     var dt = new Date(y + '/' + SEC.p2(d));
     var w = dt.getDay();
-    head += '<th class="dh' + (w === 0 || w === 6 ? ' we' : '') + (y+'-'+SEC.p2(d)===ATT_DAY?' att-sel':'')+'"><button type="button" data-att-day="'+y+'-'+SEC.p2(d)+'" title="'+SEC.esc(t('選擇這一天','Select this date','ជ្រើសថ្ងៃនេះ'))+'">'+d+'</button></th>';
+    head += '<th class="dh' + (w === 0 || w === 6 ? ' we' : '') + (y+'-'+SEC.p2(d)===ATT_DAY?' att-sel':'')+'"><button type="button" data-att-day="'+y+'-'+SEC.p2(d)+'" title="'+SEC.esc(t('點日期一鍵補齊當日','Tap date to fill that day','ចុចថ្ងៃដើម្បីបំពេញ'))+'">'+d+'</button></th>';
   }
   head += '<th class="sum">' + SEC.esc(t('工時', 'Hours', 'ម៉ោង')) + '</th><th>'+SEC.T().edit+'</th></tr></thead>';
 
@@ -549,9 +560,9 @@ function renderGrid() {
       '<br><small class="att-shift '+(['C','N'].includes(r.shift)?'night':'day')+'">'+SEC.esc(['C','N'].includes(r.shift)?t('夜班','Night','យប់'):['A','B','D'].includes(r.shift)?t('日班','Day','ថ្ងៃ'):'—')+'</small>'+(r._archived?'<br><small>'+SEC.Personnel.tr('已移出名冊・保留已記錄出勤','Inactive · recorded attendance retained','អសកម្ម · រក្សាវត្តមាន')+'</small>':'')+'</td>';
     var hrs = 0;
     for (var d of shownDays) {
-      var dd = SEC.p2(d), v = row[dd] || '';
+      var dd = SEC.p2(d), v = row[dd] || row[String(d)] || '',proposal=!v&&ATT_DRAFT[k]?.[dd];
       if (v && CODE[v]) hrs += CODE[v].hr * hrDay();
-      h += '<td class="cell c-' + v + '" data-k="' + SEC.esc(k) + '" data-d="' + dd + '">' + v + '</td>';
+      h += '<td class="cell c-' + v + (proposal?' att-proposal':'')+'" data-k="' + SEC.esc(k) + '" data-d="' + dd + '">' + (proposal?SEC.esc(proposal.code)+'*':SEC.esc(v)) + '</td>';
     }
     h += '<td class="sum"><b>' + hrs + '</b></td><td style="white-space:nowrap"><button class="btn sm gh" title="' + SEC.esc(t('編輯人員', 'Edit person', 'កែបុគ្គលិក')) + '" data-edit-person="'+SEC.esc(r.id||'')+'">✏️</button> <button class="btn sm err" title="' + SEC.esc(t('移出名冊', 'Remove from roster', 'ដកចេញពីបញ្ជី')) + '" data-remove-person="'+SEC.esc(r.id||'')+'">➖</button></td></tr>';
     return h;
@@ -560,7 +571,7 @@ function renderGrid() {
 
   t0.querySelectorAll('[data-edit-person]').forEach(function(b){b.disabled=!ATT_HYDRATED;b.onclick=function(){if(ATT_HYDRATED)editAttendancePerson(b.dataset.editPerson);};});
   t0.querySelectorAll('[data-remove-person]').forEach(function(b){b.disabled=!ATT_HYDRATED;b.onclick=function(){if(ATT_HYDRATED)editAttendancePerson(b.dataset.removePerson,true);};});
-  t0.querySelectorAll('[data-att-day]').forEach(function(b){b.onclick=function(){ATT_DAY=b.dataset.attDay;attPaintDay(STAFF,M,'local');t0.querySelectorAll('.dh').forEach(x=>x.classList.toggle('att-sel',x.contains(b)));};});
+  t0.querySelectorAll('[data-att-day]').forEach(function(b){b.onclick=function(){ATT_DAY=b.dataset.attDay;attPaintDay(STAFF,M,'local');t0.querySelectorAll('.dh').forEach(x=>x.classList.toggle('att-sel',x.contains(b)));if(ATT_DAY<=attTodayDate())attFillDate(ATT_DAY);};});
   t0.querySelectorAll('.cell').forEach(function(el){el.onclick=function(){if(!ATT_HYDRATED||!ATT_EDIT||BRUSH===null)return;paint(el);};});
   renderKpi();
 }
@@ -569,7 +580,7 @@ function paint(el) {
   if(!ATT_HYDRATED||!ATT_EDIT||BRUSH===null||ym()+'-'+d>attTodayDate())return;
   if (!M[k]) M[k] = {};
   if(BRUSH===''&&M[k][d]&&!confirm(t('確定清除這格？','Clear this record?','លុបកំណត់ត្រានេះ?')))return;
-  if (BRUSH === '') delete M[k][d]; else M[k][d] = BRUSH;
+  if (BRUSH === '') delete M[k][d]; else M[k][d] = BRUSH;var inf=ATT_INFO[attMetaKey(ym(),k)];if(inf){(inf.fillSource??={})[d]=BRUSH?'manual':'cleared';}
   if (!Object.keys(M[k]).some(function (day) { return !!CODE[M[k][day]]; })) {
     SEC.markDeleted(TOOL, attendanceRowRecord(ym(), k, M[k])); delete M[k];
   } else touchAttendanceRow(ym(), k);
@@ -1251,7 +1262,7 @@ async function doDownload(opts) {
       var staffKey = String(r._attKey || r.empId || r.name || ''); if (!staffKey) return;
       if (!nextAtt[r.month]) nextAtt[r.month] = {};
       nextAtt[r.month][staffKey] = Object.assign({}, r.detail);
-      nextInfo[attMetaKey(r.month,staffKey)]={id:r._personId||'',empId:r.empId||'',name:r.name||staffKey,shift:r.shift||'',post:r.post||'',_attKey:staffKey};
+      nextInfo[attMetaKey(r.month,staffKey)]={id:r._personId||'',empId:r.empId||'',name:r.name||staffKey,shift:r.shift||'',post:r.post||'',_attKey:staffKey,dayShift:r.dayShift||{},fillSource:r.fillSource||{}};
       if (r.updatedAt) nextMeta[attMetaKey(r.month, staffKey)] = r.updatedAt;
     } else if (r && (r._k === 'raw' || /^AR-/.test(String(r.id || '')))) {
       var raw = Object.assign({}, r); delete raw._k; delete raw._recordKey; delete raw._deleted; nextRaw.push(raw);
