@@ -28,6 +28,8 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 /* 2026-12-02 上方精簡：分頁一行可左右滑，字小一點 */
 #tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}#tabs::-webkit-scrollbar{display:none}
 #tabs .tab{flex:0 0 auto;padding:6px 10px;font-size:13px;white-space:nowrap}
+.commute-entry,.commute-list-filter{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.commute-list-filter input{max-width:100%}
 .cm-emb{width:100%;height:calc(100vh - 150px);min-height:520px;border:0;border-radius:12px;background:#fff}
 </style>
 </head>
@@ -52,25 +54,27 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 
   <!-- ═══ 車輛派遣 ═══ -->
   <div class="page" id="p-car">
-    <div id="carPTab"></div>
+    <div class="commute-entry">
+      <button class="btn sm" onclick="openAdd('car')">➕ <span data-t="add">新增</span></button>
+      <button class="btn sm gh" onclick="commuteOcrStart('car')">📷 <span data-zh="表單辨識" data-en="Scan form" data-km="ស្កេនទម្រង់">表單辨識</span></button>
+      <button class="btn sm gh" onclick="impCar()">📥 Excel</button>
+    </div>
     <div class="grid g4" style="margin-bottom:12px">
       <div class="kpi"><div class="v" id="ck1">0</div><div class="l" data-zh="派遣次數" data-en="Trips" data-km="ដំណើរ">派遣次數</div></div>
       <div class="kpi"><div class="v" id="ck2">0</div><div class="l" data-zh="總里程 KM" data-en="Total KM" data-km="គីឡូម៉ែត្រសរុប">總里程 KM</div></div>
       <div class="kpi"><div class="v" id="ck3">0</div><div class="l" data-zh="司機人數" data-en="Drivers" data-km="អ្នកបើកបរ">司機人數</div></div>
       <div class="kpi warn"><div class="v" id="ck4">0</div><div class="l" data-zh="平均每趟 KM" data-en="Avg KM/trip" data-km="មធ្យម KM/ដំណើរ">平均每趟 KM</div></div>
     </div>
+    <div id="carPTab"></div>
     <div class="card">
       <h3>🚐 <span data-zh="車輛派遣記錄" data-en="Vehicle Dispatch" data-km="ការចាត់ចែងរថយន្ត">車輛派遣記錄</span>
         <span class="sp">
           <select id="fDriver" style="width:auto" onchange="renderCar()"><option value="" data-zh="全部司機" data-en="All drivers" data-km="អ្នកបើកបរទាំងអស់">全部司機</option></select>
           <select id="fType" style="width:auto" onchange="renderCar()"><option value="" data-zh="全部用途" data-en="All purposes" data-km="គោលបំណងទាំងអស់">全部用途</option></select>
           <button class="btn sm gh" onclick="openDriverManager()">👤 <span data-zh="司機名單" data-en="Drivers" data-km="បញ្ជីអ្នកបើកបរ">司機名單</span></button>
-          <button class="btn sm" onclick="openAdd('car')">➕ <span data-t="add">新增</span></button>
           <button class="btn sm gh" id="btnCarStatus" onclick="checkCommuteStatus()">🔍 <span data-zh="查詢核可狀態" data-en="Check approval status" data-km="ពិនិត្យស្ថានភាពអនុម័ត">查詢核可狀態</span></button>
-          <button class="btn sm gh" onclick="commuteOcrStart('car')">📷 <span data-zh="表單辨識" data-en="Scan form" data-km="ស្កេនទម្រង់">表單辨識</span></button>
-          <button class="btn sm gh" onclick="impCar()">📥 Excel</button>
         </span></h3>
-      <div class="tw" id="shListWrap"><table><thead><tr>
+      <div class="tw"><table><thead><tr>
         <th data-zh="日期" data-en="Date" data-km="កាលបរិច្ឆេទ">日期</th>
         <th data-zh="司機" data-en="Driver" data-km="អ្នកបើកបរ">司機</th>
         <th data-zh="車牌" data-en="Plate" data-km="ស្លាកលេខ">車牌</th>
@@ -88,20 +92,21 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 
   <!-- ═══ 摩托車 ═══ -->
   <div class="page" id="p-bike" style="display:none">
-    <div id="bikePTab"></div>
+    <div class="commute-entry">
+      <button class="btn sm" onclick="openAdd('bike')">➕ <span data-t="add">新增</span></button>
+      <button class="btn sm gh" onclick="commuteOcrStart('bike')">📷 <span data-zh="表單辨識" data-en="Scan form" data-km="ស្កេនទម្រង់">表單辨識</span></button>
+      <button class="btn sm gh" onclick="impBike()">📥 Excel</button>
+    </div>
     <div class="grid g4" style="margin-bottom:12px">
       <div class="kpi"><div class="v" id="bk1">0</div><div class="l" data-zh="記錄天數" data-en="Days" data-km="ចំនួនថ្ងៃ">記錄天數</div></div>
       <div class="kpi"><div class="v" id="bk2">0</div><div class="l" data-zh="平均每日總數" data-en="Avg total/day" data-km="មធ្យមសរុប/ថ្ងៃ">平均每日總數</div></div>
       <div class="kpi ok"><div class="v" id="bk3">0</div><div class="l" data-zh="A 棟平均" data-en="Building A avg" data-km="មធ្យមអគារ A">A 棟平均</div></div>
       <div class="kpi ok"><div class="v" id="bk4">0</div><div class="l" data-zh="B 棟平均" data-en="Building B avg" data-km="មធ្យមអគារ B">B 棟平均</div></div>
     </div>
+    <div id="bikePTab"></div>
     <div class="card">
       <h3>🏍 <span data-zh="摩托車停放記錄" data-en="Motorbike Parking" data-km="ចំណតម៉ូតូ">摩托車停放記錄</span>
-        <span class="sp">
-          <button class="btn sm" onclick="openAdd('bike')">➕ <span data-t="add">新增</span></button>
-          <button class="btn sm gh" onclick="commuteOcrStart('bike')">📷 <span data-zh="表單辨識" data-en="Scan form" data-km="ស្កេនទម្រង់">表單辨識</span></button>
-          <button class="btn sm gh" onclick="impBike()">📥 Excel</button>
-        </span></h3>
+      </h3>
       <div class="tw"><table><thead><tr>
         <th data-zh="日期" data-en="Date" data-km="កាលបរិច្ឆេទ">日期</th>
         <th class="num" style="background:rgba(37,99,235,.14);color:#1d4ed8" data-zh="🟦 A 棟" data-en="🟦 Building A" data-km="🟦 អគារ A">🟦 A 棟</th><th class="num" style="background:rgba(234,88,12,.14);color:#c2410c" data-zh="🟧 B 棟" data-en="🟧 Building B" data-km="🟧 អគារ B">🟧 B 棟</th>
@@ -114,20 +119,22 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 
   <!-- ═══ 交通車接送人數 ═══ -->
   <div class="page" id="p-shuttle" style="display:none">
-    <div id="shuttlePTab"></div>
+    <div class="commute-entry">
+      <button class="btn sm" onclick="openAdd('shuttle')">➕ <span data-t="add">新增</span></button>
+      <button class="btn sm gh" onclick="commuteShuttleImport()">📥 Excel</button>
+    </div>
+    <div class="sh-grid-card" hidden style="background:var(--card,#fff);border:1px solid var(--line,#e2e6f0);border-radius:14px;padding:12px;margin-bottom:12px"><div id="shGrid"></div></div>
     <div class="grid g4" style="margin-bottom:12px">
       <div class="kpi"><div class="v" id="sk1">0</div><div class="l" data-zh="記錄天數" data-en="Days" data-km="ចំនួនថ្ងៃ">記錄天數</div></div>
       <div class="kpi"><div class="v" id="sk2">0</div><div class="l" data-zh="平均上班人數" data-en="Avg morning riders" data-km="មធ្យមពេលព្រឹក">平均上班人數</div></div>
       <div class="kpi ok"><div class="v" id="sk3">0</div><div class="l" data-zh="平均下班人數" data-en="Avg evening riders" data-km="មធ្យមពេលល្ងាច">平均下班人數</div></div>
       <div class="kpi ok"><div class="v" id="sk4">0</div><div class="l" data-zh="平均每台每趟載客" data-en="Avg riders / vehicle / trip" data-km="មធ្យម/ឡាន/ដង">平均每台每趟載客</div></div>
     </div>
-    <div class="sh-grid-card" style="background:var(--card,#fff);border:1px solid var(--line,#e2e6f0);border-radius:14px;padding:12px;margin-bottom:12px"><div id="shGrid"></div></div>
+    <div id="shuttlePTab"></div>
+    <div class="card"><h3>📈 <span data-zh="交通車人數走勢（每月平均）" data-en="Shuttle riders trend (monthly)" data-km="និន្នាការ">交通車人數走勢（每月平均）</span></h3><div id="shTrend"></div></div>
     <div class="card">
       <h3>🚌 <span data-zh="公司車接送員工上下班（每天每台車）" data-en="Company shuttle riders (per vehicle, daily)" data-km="ឡានក្រុមហ៊ុនដឹកបុគ្គលិក (ឡាននីមួយៗ ប្រចាំថ្ងៃ)">公司車接送員工上下班（每天每台車）</span>
-        <span class="sp">
-          <button class="btn sm" onclick="openAdd('shuttle')">➕ <span data-t="add">新增</span></button>
-          <button class="btn sm gh" onclick="commuteShuttleImport()">📥 Excel</button>
-        </span></h3>
+      </h3>
       <div style="font-size:12px;color:var(--sub,#6b7a9e);margin:-2px 0 8px" data-zh="保安每天記：每台車（司機／車牌）上班載幾人、下班載幾人。標「📋 HR 登記申請」的是 Phary 每月登記申請搭車的人數，不算每日。" data-en="Security logs each day: per vehicle (driver / plate) how many riders in the morning and in the evening. Rows marked “📋 HR applications” are Phary’s monthly registered applicants, not daily riders." data-km="សន្តិសុខកត់រាល់ថ្ងៃ៖ ឡាននីមួយៗ (អ្នកបើកបរ / ស្លាកលេខ) ដឹកប៉ុន្មាននាក់ពេលព្រឹក និងពេលល្ងាច។ “📋 ការស្នើ HR” ជាចំនួនស្នើប្រចាំខែរបស់ Phary។">保安每天記：每台車（司機／車牌）上班載幾人、下班載幾人。標「📋 HR 登記申請」的是 Phary 每月登記申請搭車的人數，不算每日。</div>
       <div class="tw"><table><thead><tr>
         <th data-zh="日期" data-en="Date" data-km="កាលបរិច្ឆេទ">日期</th>
@@ -136,26 +143,28 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
         <th data-zh="備註" data-en="Remark" data-km="កំណត់ចំណាំ">備註</th>
         <th></th></tr></thead><tbody id="tbShuttle"></tbody></table></div>
     </div>
-    <div class="card"><h3>📈 <span data-zh="交通車人數走勢（每月平均）" data-en="Shuttle riders trend (monthly)" data-km="និន្នាការ">交通車人數走勢（每月平均）</span></h3><div id="shTrend"></div></div>
   </div>
 
   <!-- ═══ 車輛出入閘 ═══ -->
   <div class="page" id="p-gate" style="display:none">
-    <div id="gatePTab"></div>
+    <div class="commute-entry">
+      <button class="btn sm" onclick="openAdd('gate')">➕ <span data-t="add">新增</span></button>
+      <button class="btn sm gh" onclick="commuteOcrStart('gate')">📷 <span data-zh="表單辨識" data-en="Scan form" data-km="ស្កេនទម្រង់">表單辨識</span></button>
+      <button class="btn sm gh" onclick="impGate()">📥 Excel</button>
+    </div>
     <div class="grid g4" style="margin-bottom:12px">
       <div class="kpi"><div class="v" id="gk1">0</div><div class="l" data-zh="出入次數" data-en="Gate logs" data-km="ចំនួនចេញចូល">出入次數</div></div>
       <div class="kpi"><div class="v" id="gk2">0</div><div class="l" data-zh="車輛數" data-en="Vehicles" data-km="រថយន្ត">車輛數</div></div>
       <div class="kpi"><div class="v" id="gk3">0</div><div class="l" data-zh="總乘客人次" data-en="Total pax" data-km="អ្នកដំណើរសរុប">總乘客人次</div></div>
       <div class="kpi warn"><div class="v" id="gk4">0</div><div class="l" data-zh="總里程 KM" data-en="Total KM" data-km="គីឡូសរុប">總里程 KM</div></div>
     </div>
+    <div id="gatePTab"></div>
     <div class="card">
       <h3>🚛 <span data-zh="車輛出入閘登記（進廠 → 出廠）" data-en="Vehicle Gate Log (in → out)" data-km="កំណត់ត្រាច្រកចេញចូល">公司車輛出入閘登記</span>
-        <span class="sp">
-          <input id="qGate" data-zh="搜尋車牌/司機…" data-en="Search plate/driver…" data-km="ស្វែងរកស្លាកលេខ/អ្នកបើកបរ…" placeholder="搜尋車牌/司機…" style="width:160px" oninput="renderGate()">
-          <button class="btn sm" onclick="openAdd('gate')">➕ <span data-t="add">新增</span></button>
-          <button class="btn sm gh" onclick="commuteOcrStart('gate')">📷 <span data-zh="表單辨識" data-en="Scan form" data-km="ស្កេនទម្រង់">表單辨識</span></button>
-          <button class="btn sm gh" onclick="impGate()">📥 Excel</button>
-        </span></h3>
+      </h3>
+      <div class="commute-list-filter">
+        <input id="qGate" data-zh="搜尋車牌/司機…" data-en="Search plate/driver…" data-km="ស្វែងរកស្លាកលេខ/អ្នកបើកបរ…" placeholder="搜尋車牌/司機…" style="width:160px" oninput="renderGate()">
+      </div>
       <div class="tw"><table><thead><tr>
         <th data-zh="日期" data-en="Date" data-km="កាលបរិច្ឆេទ">日期</th>
         <th data-zh="車牌" data-en="Plate" data-km="ស្លាកលេខ">車牌</th>
@@ -174,21 +183,24 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 
   <!-- ═══ 遲到登記 ═══ -->
   <div class="page" id="p-late" style="display:none">
-    <div id="latePTab"></div>
+    <div class="commute-entry">
+      <button class="btn sm" onclick="openAdd('late')">➕ <span data-t="add">新增</span></button>
+      <button class="btn sm gh" onclick="scanLate(true)">📷 <span data-zh="直拍辨識" data-en="Scan with camera" data-km="ថតស្កេន">直拍辨識</span></button>
+      <button class="btn sm gh" onclick="scanLate(false)">📥 <span data-zh="照片／PDF／Excel" data-en="Photo / PDF / Excel" data-km="រូបថត / PDF / Excel">照片／PDF／Excel</span></button>
+    </div>
     <div class="grid g4" style="margin-bottom:12px">
       <div class="kpi err"><div class="v" id="lk1">0</div><div class="l" data-zh="遲到人次" data-en="Late count" data-km="ចំនួនមកយឺត">遲到人次</div></div>
       <div class="kpi"><div class="v" id="lk2">0</div><div class="l" data-zh="不重複人數" data-en="Unique staff" data-km="បុគ្គលិកមិនស្ទួន">不重複人數</div></div>
       <div class="kpi warn"><div class="v" id="lk3">0</div><div class="l" data-zh="重複遲到（≥3次）" data-en="Repeat (≥3)" data-km="យឺតញឹកញាប់ (≥3)">重複遲到（≥3次）</div></div>
       <div class="kpi"><div class="v" id="lk4">—</div><div class="l" data-zh="最常遲到部門" data-en="Top dept" data-km="ផ្នែកយឺតច្រើនបំផុត">最常遲到部門</div></div>
     </div>
+    <div id="latePTab"></div>
     <div class="card">
       <h3>⏰ <span data-zh="遲到登記記錄" data-en="Come Late Register" data-km="បញ្ជីមកយឺត">遲到登記記錄</span>
-        <span class="sp">
-          <input id="qLate" data-zh="搜尋姓名/工號…" data-en="Search name/ID…" data-km="ស្វែងរកឈ្មោះ/អត្តលេខ…" placeholder="搜尋姓名/工號…" style="width:160px" oninput="renderLate()">
-          <button class="btn sm" onclick="openAdd('late')">➕ <span data-t="add">新增</span></button>
-          <button class="btn sm gh" onclick="scanLate(true)">📷 <span data-zh="直拍辨識" data-en="Scan with camera" data-km="ថតស្កេន">直拍辨識</span></button>
-          <button class="btn sm gh" onclick="scanLate(false)">📥 <span data-zh="照片／PDF／Excel" data-en="Photo / PDF / Excel" data-km="រូបថត / PDF / Excel">照片／PDF／Excel</span></button>
-        </span></h3>
+      </h3>
+      <div class="commute-list-filter">
+        <input id="qLate" data-zh="搜尋姓名/工號…" data-en="Search name/ID…" data-km="ស្វែងរកឈ្មោះ/អត្តលេខ…" placeholder="搜尋姓名/工號…" style="width:160px" oninput="renderLate()">
+      </div>
       <div class="tw"><table><thead><tr>
         <th data-zh="日期" data-en="Date" data-km="កាលបរិច្ឆេទ">日期</th>
         <th data-zh="工號" data-en="ID" data-km="អត្តលេខ">工號</th>
@@ -424,14 +436,17 @@ paintLangWidgets();
 var IMP_LOG_DEFAULT = document.getElementById('impLog').innerHTML;
 document.getElementById('tabs').addEventListener('click', function (e) {
   var b = SEC.closest(e.target, '.tab'); if (!b) return;
+  var changed = !b.classList.contains('on');
   closeAdd();
   document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('on'); });
   b.classList.add('on');
   document.querySelectorAll('.page').forEach(function (p) { p.style.display = 'none'; });
-  document.getElementById('p-' + b.dataset.p).style.display = '';
+  var page = document.getElementById('p-' + b.dataset.p);
+  page.style.display = '';
   document.getElementById('pnavHost').style.display = /^(data|photo|trip|etc)$/.test(b.dataset.p) ? 'none' : '';
   if (/^(trip|etc)$/.test(b.dataset.p)) { var fr = document.querySelector('#p-' + b.dataset.p + ' iframe'); if (fr && !fr.src) fr.src = fr.dataset.src; try { history.replaceState(null, '', '?tab=' + b.dataset.p); } catch (_) {} return; }
   renderAll();
+  if (changed && page.querySelector('.commute-entry')) window.scrollTo({top:0, behavior:'instant'});
   if (b.dataset.p === 'photo' && window.CM_GAL) CM_GAL.refresh();
 });
 applyPageLang();
@@ -688,9 +703,10 @@ function shuttleGridCars(rows){var seen={},out=[];rows.forEach(function(r){var k
   var ds=shuttleByDay(live(SHUTTLE)).filter(function(d){return d.date<=(rows[0]?String(rows[0].date).slice(0,7):'9999')+'-31';});var lastFull=null;for(var i=ds.length-1;i>=0;i--){if(ds[i].rows.length>=2||i===0){lastFull=ds[i];break;}}
   (lastFull?lastFull.rows.map(function(r){return {driver:r.driver||'',plate:r.plate||''};}):shuttleDriverOpts().slice(0,3)).forEach(function(x){var k=shuttleSlug(x.driver||x.plate);if(k&&!seen[k]){seen[k]=1;out.push({driver:x.driver,plate:x.plate,k:k});}});
   SH_EXTRA_CARS.forEach(function(x){if(!seen[x.k]){seen[x.k]=1;out.push(x);}});return out;}
-function renderShuttleGrid(){var box=document.getElementById('shGrid'),lw=document.getElementById('shListWrap');if(!box)return;
-  if(PER.mode!=='month'){box.innerHTML='';if(lw)lw.style.display='';return;}
-  if(lw)lw.style.display='none';
+function renderShuttleGrid(){var box=document.getElementById('shGrid');if(!box)return;
+  var month=PER.mode==='month';
+  box.parentElement.hidden=!month;
+  if(!month){box.innerHTML='';return;}
   var r=PER.range(),y=r.fromD.getFullYear(),mo=r.fromD.getMonth(),nd=new Date(y,mo+1,0).getDate(),ym=y+'-'+('0'+(mo+1)).slice(-2);
   var rows=shuttleDaily(live(SHUTTLE)).filter(function(x){return String(x.date).slice(0,7)===ym;}),cars=shuttleGridCars(rows),idx={};
   rows.forEach(function(x){idx[x.date+'|'+shuttleSlug(x.driver||x.plate)]=x;});
@@ -704,7 +720,7 @@ function renderShuttleGrid(){var box=document.getElementById('shGrid'),lw=docume
     tA+=sa;tP+=sp;
     body+='<tr style="'+(wd===0?'opacity:.55;':'')+(ds===today?'outline:2px solid #0d9488;':'')+'"><td style="white-space:nowrap"><b>'+('0'+d).slice(-2)+'</b> <small>'+SEC.esc(L('日一二三四五六'.charAt(wd),['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][wd],['អា','ច','អ','ពុ','ព្រ','សុ','ស'][wd]))+'</small></td>'+cells+'<td class="num" style="background:'+AMB+'"><b>'+(any?sa:'')+'</b></td><td class="num" style="background:'+PMB+'"><b>'+(any?sp:'')+'</b></td></tr>';}
   var foot='<tr style="background:rgba(13,148,136,.1)"><td><b>'+SEC.esc(L('月合計','Month total','សរុបខែ'))+'</b></td>'+cars.map(function(c){return '<td class="num" style="color:'+c.col+'"><b>☀️ '+(cA[c.k]||0)+'</b></td><td class="num" style="color:'+c.col+'"><b>🌙 '+(cP[c.k]||0)+'</b></td>';}).join('')+'<td class="num"><b>'+tA+'</b></td><td class="num"><b>'+tP+'</b></td></tr>';
-  var noHist=!live(SHUTTLE).some(function(r){return !r.monthly&&r.driver;});box.innerHTML=(noHist?'<div style="padding:10px;border-radius:10px;background:#fef3c7;color:#92400e;margin:4px 0 8px;font-weight:700">⏳ '+SEC.esc(L('這台裝置還沒下載交通車紀錄（3 台員工交通車），','This device has not downloaded the shuttle records yet. ','ឧបករណ៍នេះមិនទាន់ទាញយកទិន្នន័យឡានដឹកបុគ្គលិកទេ '))+'<button class="btn sm" onclick="doDownload({auto:true}).then(function(){renderShuttle();})">⬇️☁ '+SEC.esc(L('立即下載','Download now','ទាញយកឥឡូវ'))+'</button></div>':'')+'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px"><b>'+SEC.esc(ym)+'</b><span style="font-size:12px;color:var(--sub,#6b7a9e)">'+SEC.esc(L('直接在格子打人數，離開格子就自動儲存並上傳','Type the counts in the cells; each one saves and syncs automatically','វាយចំនួនក្នុងប្រអប់ វានឹងរក្សាទុកស្វ័យប្រវត្តិ'))+'</span><button class="btn sm gh" onclick="shuttleAddCarCol()">➕ '+SEC.esc(L('加一台車','Add vehicle','បន្ថែមឡាន'))+'</button></div><div class="tw" style="overflow-x:auto"><table class="sh-grid" style="min-width:'+(160+cars.length*120)+'px"><thead>'+head+'</thead><tbody>'+body+foot+'</tbody></table></div>';
+  var noHist=!live(SHUTTLE).some(function(r){return !r.monthly&&r.driver;});box.innerHTML=(noHist?'<div style="padding:10px;border-radius:10px;background:#fef3c7;color:#92400e;margin:4px 0 8px;font-weight:700">⏳ '+SEC.esc(L('這台裝置還沒下載交通車紀錄（3 台員工交通車），','This device has not downloaded the shuttle records yet. ','ឧបករណ៍នេះមិនទាន់ទាញយកទិន្នន័យឡានដឹកបុគ្គលិកទេ '))+'<button class="btn sm" onclick="doDownload({auto:true}).then(function(){renderShuttle();})">⬇️☁ '+SEC.esc(L('立即下載','Download now','ទាញយកឥឡូវ'))+'</button></div>':'')+'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px"><b>'+SEC.esc(ym)+'</b><span style="font-size:12px;color:var(--sub,#6b7a9e)">'+SEC.esc(L('直接在格子打人數，離開格子就自動儲存並上傳','Type the counts in the cells; each one saves and syncs automatically','វាយចំនួនក្នុងប្រអប់ វានឹងរក្សាទុកស្វ័យប្រវត្តិ'))+'</span><button class="btn sm gh" onclick="shuttleAddCarCol()">➕ '+SEC.esc(L('加一台車','Add vehicle','បន្ថែមឡាន'))+'</button></div><div class="tw" style="overflow-x:auto"><table class="sh-grid" data-keynote="off" style="min-width:'+(160+cars.length*120)+'px"><thead>'+head+'</thead><tbody>'+body+foot+'</tbody></table></div>';
   box.querySelectorAll('input[data-sh]').forEach(function(el){el.addEventListener('change',shuttleGridSave);});}
 function shuttleAddCarCol(){var drv=prompt(L('司機姓名','Driver name','ឈ្មោះអ្នកបើកបរ'));if(!drv)return;var pl=prompt(L('車牌','Plate','ស្លាកលេខ'))||'';SH_EXTRA_CARS.push({driver:drv.trim(),plate:pl.trim(),k:shuttleSlug(drv)});renderShuttleGrid();}
 function shuttleGridSave(e){var el=e.target,p=el.dataset.sh.split('|'),ds=p[0],k=p[1],f=p[2],v=el.value===''?'':Math.max(0,Number(el.value)||0);
@@ -2106,11 +2122,11 @@ if (SEC.Compact) {
   var cmRid = function (tr) { var b = tr && tr.querySelector('[onclick^="editCommute("]'), m = b && String(b.getAttribute('onclick')).match(/'([^']*)'\s*\)\s*;?\s*$/); return m ? m[1] : ''; };
   var cmRec = function (arr) { return function (tr) { var id = cmRid(tr); return arr().filter(function (x) { return x.id === id; })[0] || null; }; };
   var cmCar = cmRec(function () { return CAR; }), cmBike = cmRec(function () { return BIKE; });
-  window.CM_CAR_CMP = SEC.Compact.attach({ card:'#p-car .card', table:'#p-car table', kpis:'#p-car .grid.g4', keep:'h3 .sp>button[onclick^="openAdd"]', cols:{ title:[2,1], sub:[0,3,4], right:[5,6,9], actions:11 }, labelRight:true,
+  window.CM_CAR_CMP = SEC.Compact.attach({ card:'#p-car .card', table:'#p-car table', kpis:'#p-car .grid.g4', cols:{ title:[2,1], sub:[0,3,4], right:[5,6,9], actions:11 }, labelRight:true,
     photos:function (tr) { var r = cmCar(tr); return r ? commuteRecordPhotos(r) : []; }, photoDate:function (tr) { var r = cmCar(tr); return r ? r.date : ''; } });
-  window.CM_BIKE_CMP = SEC.Compact.attach({ card:'#p-bike .card', table:'#p-bike table', kpis:'#p-bike .grid.g4', keep:'h3 .sp>button[onclick^="openAdd"]', cols:{ title:[0], sub:[4], right:[1,2,3], actions:6 }, labelRight:true, rightRow:true,
+  window.CM_BIKE_CMP = SEC.Compact.attach({ card:'#p-bike .card', table:'#p-bike table', kpis:'#p-bike .grid.g4', cols:{ title:[0], sub:[4], right:[1,2,3], actions:6 }, labelRight:true, rightRow:true,
     photos:function (tr) { var r = cmBike(tr); return r ? commuteRecordPhotos(r) : []; }, photoDate:function (tr) { var r = cmBike(tr); return r ? r.date : ''; } });
-  /* 2026-11-22 Paul：摩托車要有分析圖表 → 摩托車頁上方加「每日停放」長條圖（A 棟／B 棟疊起來、虛線＝平均），點一根看那天的詳細卡；年檢視改成每月平均 */
+  /* 2026-11-22 Paul：摩托車要有分析圖表 → 摩托車統計區加「每日停放」長條圖（A 棟／B 棟疊起來、虛線＝平均），點一根看那天的詳細卡；年檢視改成每月平均 */
   (function () {
     var css = document.createElement('style');
     css.textContent = '.bk-ch{padding:12px 12px 8px}.bk-ch h3{margin:0 0 6px;display:flex;align-items:center;gap:8px;font-size:14px}.bk-ch h3 small{margin-left:auto;font-weight:600;color:var(--ink2);font-size:11.5px}' +
@@ -2147,8 +2163,8 @@ if (SEC.Compact) {
     return live(CAR).map(function (r) { return { date:r.date, title:'🚐 ' + [r.plate, r.driver, r.reason].filter(Boolean).join(' · '), photos:commuteRecordPhotos(r), open:open('car', r) }; })
       .concat(live(BIKE).map(function (r) { return { date:r.date, title:'🏍 ' + L('摩托車', 'Motorbike', 'ម៉ូតូ') + ' ' + (r.total || 0) + (r.remark ? ' · ' + r.remark : ''), photos:commuteRecordPhotos(r), open:open('bike', r) }; }));
   }, { note:L('點照片放大；按「看這筆」開詳細卡', 'Tap a photo to zoom; “Open” shows the record', 'ចុចរូបដើម្បីពង្រីក') });
-  SEC.Compact.attach({ card:'#p-gate .card', table:'#p-gate table', kpis:'#p-gate .grid.g4', keep:'h3 .sp>button[onclick^="openAdd"]', cols:{ title:[1,2], sub:[0,3,4,9], right:[6,7], actions:11 } });
-  SEC.Compact.attach(/* 遲到頁的第 4 格是文字（最常遲到部門），縮成四格一排會擠出畫面，所以這頁的數字格不縮 */ { card:'#p-late .card', table:'#p-late table', keep:'h3 .sp>button[onclick^="openAdd"]', cols:{ title:[1,2], sub:[0,3,7], right:[4,5], actions:9 } });
+  SEC.Compact.attach({ card:'#p-gate .card', table:'#p-gate table', kpis:'#p-gate .grid.g4', cols:{ title:[1,2], sub:[0,3,4,9], right:[6,7], actions:11 } });
+  SEC.Compact.attach(/* 遲到頁的第 4 格是文字（最常遲到部門），縮成四格一排會擠出畫面，所以這頁的數字格不縮 */ { card:'#p-late .card', table:'#p-late table', cols:{ title:[1,2], sub:[0,3,7], right:[4,5], actions:9 } });
 }
 </script>
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
