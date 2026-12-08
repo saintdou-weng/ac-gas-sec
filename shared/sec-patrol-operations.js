@@ -78,11 +78,12 @@
   }
   const stamp=(day,time)=>day+' '+time;
   const nameKey=r=>[r.date,r.time,key(r.guard)].join('|');
-  const eventKey=r=>r.guardId?[r.date,r.time,'id:'+key(r.guardId)].join('|'):nameKey(r);
-  const sameEvent=(a,b)=>a.date===b.date&&a.time===b.time&&(a.guardId&&b.guardId?key(a.guardId)===key(b.guardId):key(a.guard)===key(b.guard));
+  const eventKey=r=>r.round?.confirmation?.slot?'shift-confirmed|'+r.round.confirmation.slot:r.guardId?[r.date,r.time,'id:'+key(r.guardId)].join('|'):nameKey(r);
+  const sameEvent=(a,b)=>a.round?.confirmation?.slot||b.round?.confirmation?.slot?!!a.round?.confirmation?.slot&&a.round.confirmation.slot===b.round?.confirmation?.slot:a.date===b.date&&a.time===b.time&&(a.guardId&&b.guardId?key(a.guardId)===key(b.guardId):key(a.guard)===key(b.guard));
   function actualRounds(manual,wand,isComplete){
     const records=[],seen=new Set();
-    const batches=(manual||[]).filter(r=>r.round&&r.round.points?.length>0&&r.round.points.every(p=>p.checked));
+    const allManual=(manual||[]).filter(r=>r.round&&r.round.points?.length>0&&r.round.points.every(p=>p.checked));
+    const batches=allManual.filter(r=>!r.round.confirmation),attested=allManual.filter(r=>r.round.confirmation);
     const byName=new Map();
     for(const r of batches){
       const k=nameKey(r),matches=byName.get(k)||new Set();
@@ -101,6 +102,15 @@
       add(event,'wand');
     });
     batches.filter(r=>!matched.has(eventKey(r))).forEach(r=>add(r,'manual'));
+    // Later real scans replace the count contribution of attestations in the same window.
+    const counted=new Set(),groups=new Map(),real=records.slice();
+    for(const r of attested){const c=r.round.confirmation,k=c.windowStart+'|'+c.windowEnd;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+    for(const list of groups.values()){
+      const c=list[0].round.confirmation;
+      let realCount=0;
+      real.forEach((r,i)=>{const t=stamp(r.date,r.time);if(!counted.has(i)&&t>=c.windowStart&&t<c.windowEnd){counted.add(i);realCount++;}});
+      list.sort((a,b)=>eventKey(a).localeCompare(eventKey(b))).slice(0,Math.max(0,c.target-realCount)).forEach(r=>add(r,'manual'));
+    }
     return records.sort((a,b)=>stamp(a.date,a.time).localeCompare(stamp(b.date,b.time)));
   }
   function coverage(rule,day,shift,events,asOf){
@@ -134,8 +144,33 @@
       due:rows.filter(r=>r.due).reduce((n,r)=>n+Math.max(0,r.target-r.actual),0),rows};
   }
 
+
+  /* One shift attestation: planned times and rotation are references, not measured scan evidence. */
+  function batchWindows(rule,day,sh,asOf){
+    const cfg=rule[sh],bounds=(cfg.mode==='hour'&&windowFor(rule,sh,cfg))||shiftBounds(rule,sh),[begin,finish]=bounds;
+    const at=n=>stamp(n<1440?day:offset(day,1),hm(n));
+    const windows=[];
+    if(cfg.mode==='hour'){
+      for(let n=begin;n<finish;n+=60){const end=Math.min(n+60,finish);windows.push({start:at(n),end:at(end),target:cfg.min,anchor:n,length:end-n,due:asOf>=at(end)});}
+    }else if(cfg.mode==='shift'){
+      windows.push({start:at(begin),end:at(finish),target:cfg.min,anchor:begin,length:finish-begin,due:asOf>=at(finish)});
+    }else if(cfg.mode==='times'){
+      for(const t of cfg.times){let n=minutes(t);if(n<begin)n+=1440;const a=Math.max(begin,n-10),b=Math.min(finish,n+11);windows.push({start:at(a),end:at(b),target:1,anchor:n,length:1,due:asOf>=at(b)});}
+    }
+    return windows.sort((a,b)=>a.start.localeCompare(b.start));
+  }
+  function batchPlan(rule,day,sh,asOf,events,issues){
+    const used=new Set();
+    return batchWindows(rule,day,sh,asOf).map(w=>{
+      const matches=events.filter((r,i)=>{if(used.has(i))return false;const t=stamp(r.date,r.time);if(t<w.start||t>=w.end)return false;used.add(i);return true;});
+      const blocked=(issues||[]).some(r=>stamp(r.date,r.time)>=w.start&&stamp(r.date,r.time)<w.end);
+      const remaining=Math.max(0,w.target-matches.length);
+      return {...w,actual:matches.length,remaining,blocked,eligible:w.due&&!blocked&&remaining>0};
+    });
+  }
+
   if(typeof module!=='undefined'&&module.exports){
-    module.exports={validDate,validTime,offset,ruleFor,shiftFor,emptyRule,normalizeRule,actualRounds,coverage,eventKey,sameEvent,shiftContext,assignedPoints,windowFor,guardTarget,pointGuards,shiftIds};
+    module.exports={validDate,validTime,offset,ruleFor,shiftFor,emptyRule,normalizeRule,actualRounds,coverage,eventKey,sameEvent,shiftContext,assignedPoints,windowFor,guardTarget,pointGuards,shiftIds,batchWindows,batchPlan};
     return;
   }
 
@@ -158,7 +193,8 @@
     return points.map(p=>({...p,checked:false}));
   }
 
-  let quickShift='',quickDate='',quickClock='',quickActualDate='',quickGuard='',quickNotice='',quickBusy=false;
+
+  let quickShift='',quickNotice='',quickBusy=false,quickExcluded=new Set(),quickSelectionKey='';
   function renderQuick(){
     const host=$('patrolQuick'),planDate=$('patrolPlanDate');
     if(!host||!planDate)return;
@@ -166,55 +202,52 @@
     const current=now(),ctx=shiftContext(rules,current.slice(0,10),current.slice(11,16));
     if(!quickShift)quickShift=ctx.shift;
     const sh=quickShift,base=rule||emptyRule(),cfg=base[sh];
+    const selectionKey=day+'|'+sh;
+    if(selectionKey!==quickSelectionKey){quickExcluded.clear();quickSelectionKey=selectionKey;}
     const events=api.rounds(day).filter(r=>{const c=shiftContext(rules,r.date,r.time);return c.day===day&&c.shift===sh;});
+    const issues=api.manualIssues?api.manualIssues(day,sh):[];
+    const windows=batchPlan(base,day,sh,current,events,issues);
     const cov=coverage(base,day,sh,events,current);
     const team=plan?.teams?.[sh]||[],staff=guardsFor(day),people=team.map(id=>staff.find(p=>staffKey(p)===key(id))).filter(Boolean);
-    const routePoints=api.chips(day);
-    const suggested=people.length?staffKey(people[events.length%people.length]):'';
-    if(quickDate!==day){quickDate=day;quickClock='';quickActualDate='';quickGuard='';}
-    if(!people.some(p=>staffKey(p)===quickGuard))quickGuard=suggested;
+    const routePoints=api.chips(day),selected=windows.filter(w=>w.eligible&&!quickExcluded.has(w.start));
+    const count=selected.reduce((n,w)=>n+w.remaining,0),blocked=windows.filter(w=>w.due&&w.blocked&&w.remaining);
     const bounds=(cfg.mode==='hour'&&windowFor(base,sh,cfg))||shiftBounds(base,sh),from=hm(bounds[0]),to=hm(bounds[1]);
     const freq=cfg.mode==='hour'?cfg.min+' '+L('趟／小時','rounds/hour','ជុំ/ម៉ោង'):cfg.mode==='shift'?cfg.min+' '+L('趟／班','rounds/shift','ជុំ/វេន'):cfg.mode==='times'?cfg.times.join(', '):L('尚未設定','Not configured','មិនទាន់កំណត់');
-    const defaultDate=ctx.day===day&&ctx.shift===sh?current.slice(0,10):day;
-    const defaultTime=ctx.day===day&&ctx.shift===sh?current.slice(11,16):'';
-    const actualDate=quickActualDate||defaultDate,actualClock=quickClock||defaultTime;
-    host.innerHTML='<h3>🛡️ '+escL('快速巡邏登記','Quick patrol log','កត់ត្រាល្បាតរហ័ស')+'</h3>'+
+    host.innerHTML='<h3>🛡️ '+escL('整班快速確認','Quick shift confirmation','បញ្ជាក់ការល្បាតតាមវេន')+'</h3>'+
       '<div class="row"><button type="button" class="btn '+(sh==='D'?'':'gh')+'" id="quickDay">☀️ '+E(label('D'))+'</button><button type="button" class="btn '+(sh==='N'?'':'gh')+'" id="quickNight">🌙 '+E(label('N'))+'</button></div>'+
-      '<div class="grid g2" style="margin-top:10px"><label class="f">'+escL('班別日期','Shift date','ថ្ងៃវេន')+'<input id="quickDate" type="date" value="'+E(day)+'"></label>'+
-      '<div class="f"><label>'+escL('巡邏時段／頻率','Shift hours / frequency','ម៉ោងវេន / ចំនួនជុំ')+'</label><strong>'+E(from+'–'+to+(sh==='N'?' +1':''))+'</strong><small>'+E(freq)+'</small></div></div>'+
-      '<div class="grid g2" style="margin-top:10px"><div class="card" style="margin:0"><small>'+escL('已完成／應巡','Completed / target','បានល្បាត / គោលដៅ')+'</small><h2 style="margin:4px 0">'+cov.actual+' / '+(cfg.mode==='off'?'—':cov.target)+'</h2></div><div class="card" style="margin:0"><small>'+escL('輪值巡邏員','Rotating patrol guards','អ្នកល្បាតប្តូរវេន')+'</small><h2 style="margin:4px 0">'+people.length+'</h2></div></div>'+
-      '<p style="margin:10px 0"><b>📍 '+escL('整廠巡邏（包含全部有效巡更點）','Whole factory (all active wand checkpoints)','ល្បាតរោងចក្រទាំងមូល (គ្រប់ចំណុចសកម្ម)')+'</b> · '+routePoints.length+'</p>'+
-      '<label class="f">'+escL('本趟巡邏員（依完成趟次輪值建議，可更換）','Guard for this round (suggested rotation; editable)','អ្នកល្បាតជុំនេះ (ប្តូរវេន អាចកែបាន)')+'<select id="quickGuard"><option value="">'+escL('請先設定當班巡邏員','Set shift patrol guards first','កំណត់អ្នកល្បាតជាមុន')+'</option>'+people.map(p=>'<option value="'+E(staffKey(p))+'">'+E([p.empId,p.name].filter(Boolean).join(' · '))+'</option>').join('')+'</select></label>'+
-      '<details style="margin-top:8px" '+(defaultTime?'':'open')+'><summary>🕒 '+escL('實際完成時間／補登','Actual completion time / backfill','ម៉ោងបញ្ចប់ពិត / កត់ត្រាបន្ថែម')+'</summary><div class="grid g2"><label class="f">'+escL('實際日期','Actual date','ថ្ងៃពិត')+'<input type="date" id="quickActualDate" value="'+E(actualDate)+'"></label><label class="f">'+escL('實際時間','Actual time','ម៉ោងពិត')+'<input type="time" id="quickClock" value="'+E(actualClock)+'"></label></div><button type="button" class="btn sm gh" id="quickNow">'+escL('使用現在時間','Use current time','ប្រើម៉ោងឥឡូវ')+'</button></details>'+
-      '<button type="button" class="btn" style="width:100%;margin-top:12px;min-height:48px" id="quickSave" '+(!people.length||!routePoints.length||quickBusy?'disabled':'')+'>✅ '+escL('確認已完成整廠巡邏','Confirm whole-factory round completed','បញ្ជាក់បានល្បាតរោងចក្រទាំងមូល')+'</button>'+
-      '<p class="hint" id="quickStatus" role="status">'+E(quickNotice)+'</p>'+
+      '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px"><label class="f">'+escL('班別日期','Shift date','ថ្ងៃវេន')+'<input id="quickDate" type="date" value="'+E(day)+'"></label><div><small>'+escL('巡邏時段／頻率','Hours / frequency','ម៉ោង / ចំនួនជុំ')+'</small><br><b>'+E(from+'–'+to+(sh==='N'?' +1':''))+'</b><br>'+E(freq)+'</div></div>'+
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><div class="card" style="margin:0;padding:10px"><small>'+escL('已達成／應巡','Met / target','បានសម្រេច / គោលដៅ')+'</small><h2 style="margin:2px 0">'+cov.met+' / '+(cfg.mode==='off'?'—':cov.target)+'</h2></div><div class="card" style="margin:0;padding:10px"><small>'+escL('輪值人數','Rotation staff','អ្នកល្បាត')+'</small><h2 style="margin:2px 0">'+people.length+'</h2></div></div>'+
+      '<p style="margin:8px 0">📍 '+escL('整廠巡邏','Whole factory','រោងចក្រទាំងមូល')+' · '+routePoints.length+' · '+E(people.map(p=>p.name).join(' / '))+'</p>'+
+      '<button type="button" class="btn" style="width:100%;min-height:48px" id="quickSave" '+(!people.length||!routePoints.length||!count||quickBusy?'disabled':'')+'>✅ '+escL('一鍵確認已完成','Confirm completed rounds','បញ្ជាក់ជុំដែលបានបញ្ចប់')+' '+count+' '+escL('趟','rounds','ជុំ')+'</button>'+
+      '<p class="hint" id="quickStatus" role="status">'+E(quickNotice||(!people.length?L('請先設定日夜班巡邏人員','Set shift patrol guards first','កំណត់អ្នកល្បាតជាមុន'):!rule||cfg.mode==='off'?L('請先設定巡邏頻率','Set patrol frequency first','កំណត់ចំនួនជុំជាមុន'):!count?L('目前沒有可確認的到期趟次','No eligible elapsed rounds','មិនមានជុំដល់ពេលបញ្ជាក់'):L('只確認實際完成的到期趟次；排定時間及輪值非實測。','Confirm only rounds actually completed; scheduled times and rotation are not measured evidence.','បញ្ជាក់តែជុំដែលបានធ្វើពិត។ ម៉ោងនិងវេនជាគម្រោង។')))+' </p>'+
+      (blocked.length?'<p class="hint">⚠️ '+escL('有異常記錄的時段不會批次補登，請核對。','Windows with recorded issues are excluded; review them.','ចន្លោះដែលមានបញ្ហាត្រូវពិនិត្យដោយឡែក។')+' '+blocked.length+'</p>':'')+
+      '<details><summary>⚠️ '+escL('有漏巡？取消未完成時段','Missed rounds? Exclude unfinished slots','មានខកខាន? ដកចន្លោះមិនបានធ្វើ')+'</summary>'+
+      windows.filter(w=>w.due&&w.remaining).map(w=>'<label style="display:flex;align-items:center;gap:8px;padding:8px 0"><input type="checkbox" data-quick-window="'+E(w.start)+'" '+(!quickExcluded.has(w.start)&&!w.blocked?'checked':'')+' '+(w.blocked?'disabled':'')+'> '+E(w.start.slice(11)+'–'+w.end.slice(11))+' · '+w.remaining+' '+escL('趟','rounds','ជុំ')+(w.blocked?' ⚠️':'')+'</label>').join('')+'</details>'+
       '<div class="row" style="margin-top:8px"><button type="button" class="btn sm gh" id="quickRules">⚙️ '+escL('時段與頻率','Hours & frequency','ម៉ោង និងចំនួនជុំ')+'</button><button type="button" class="btn sm gh" id="quickStaff">👥 '+escL('日夜班巡邏人員','Shift patrol guards','អ្នកល្បាតតាមវេន')+'</button><button type="button" class="btn sm gh" id="quickSummary">📤 '+escL('群組摘要','Group summary','សង្ខេបក្រុម')+'</button></div>'+
-      '<details style="margin-top:10px"><summary>❔ '+escL('操作教學','How to use','របៀបប្រើ')+'</summary><p>1️⃣ '+escL('首次設定時段、頻率及日夜班輪值人員；固定大門值守者不要加入輪巡名單。','Set hours, frequency and rotating guards once; exclude fixed gate-duty staff from the rotation.','កំណត់ម៉ោង ចំនួនជុំ និងអ្នកល្បាត។ កុំបញ្ចូលអ្នកយាមច្រកថេរ។')+'</p><p>2️⃣ '+escL('選日班或夜班及日期，系統建議下一位巡邏員。','Choose shift and date; the system suggests the next guard.','ជ្រើសវេន និងថ្ងៃ ប្រព័ន្ធណែនាំអ្នកបន្ទាប់។')+'</p><p>3️⃣ '+escL('實際巡完全廠後按確認；有異常或漏點請用下方詳細補登。','Confirm only after completing the whole route. Use detailed entry for issues or missed points.','បញ្ជាក់ក្រោយល្បាតចប់។ ប្រើកំណត់ត្រាលម្អិតបើមានបញ្ហា ឬខកខាន។')+'</p><p>4️⃣ '+escL('班後開啟群組摘要，確認內容再發送。','After the shift, review the group summary before sending.','ក្រោយវេន ពិនិត្យសង្ខេបមុនផ្ញើ។')+'</p></details>';
-    $('quickGuard').value=quickGuard;
-    $('quickGuard').onchange=e=>{quickGuard=e.target.value;};
-    $('quickActualDate').onchange=e=>{quickActualDate=e.target.value;};
-    $('quickClock').onchange=e=>{quickClock=e.target.value;};
-    $('quickNow').onclick=()=>{const n=now();quickActualDate=n.slice(0,10);quickClock=n.slice(11,16);$('quickActualDate').value=quickActualDate;$('quickClock').value=quickClock;};
-    function switchShift(value){quickShift=value;quickActualDate='';quickClock='';quickGuard='';quickNotice='';renderQuick();}
+      '<details><summary>❔ '+escL('操作教學','How to use','របៀបប្រើ')+'</summary><p>1️⃣ '+escL('首次設定班別、頻率和輪值人員。','Set hours, frequency and patrol rotation once.','កំណត់ម៉ោង ចំនួនជុំ និងអ្នកល្បាតម្តង។')+'</p><p>2️⃣ '+escL('選日期及日班或夜班。實際巡完後一次確認全部已到期趟次。','Select date and shift. Confirm completed elapsed rounds together.','ជ្រើសថ្ងៃ និងវេន។ បញ្ជាក់ជុំដែលបានបញ្ចប់ទាំងអស់។')+'</p><p>3️⃣ '+escL('漏巡時段取消勾選，有異常用詳細補登。','Uncheck missed slots; use detailed entry for issues.','ដកចន្លោះខកខាន និងកត់ត្រាបញ្ហា។')+'</p><p>4️⃣ '+escL('按群組摘要，核對後發送。','Review the group summary before sending.','ពិនិត្យសង្ខេបមុនផ្ញើ។')+'</p></details>';
+    host.querySelectorAll('[data-quick-window]').forEach(b=>b.onchange=()=>{if(b.checked)quickExcluded.delete(b.dataset.quickWindow);else quickExcluded.add(b.dataset.quickWindow);renderQuick();host.querySelector('details').open=true;});
+    function switchShift(value){quickShift=value;quickNotice='';renderQuick();}
     $('quickDay').onclick=()=>switchShift('D');$('quickNight').onclick=()=>switchShift('N');
     $('quickDate').onchange=e=>{if(validDate(e.target.value)){planDate.value=e.target.value;quickNotice='';renderCounts();}};
     $('quickRules').onclick=openRules;$('quickStaff').onclick=openSetup;
     $('quickSummary').onclick=()=>{if(typeof g.openPatrolTelegram==='function')g.openPatrolTelegram();};
     $('quickSave').onclick=async()=>{
-      if(quickBusy)return;
-      const person=people.find(p=>staffKey(p)===$('quickGuard').value),n=now();
-      const live=shiftContext(rules,n.slice(0,10),n.slice(11,16)),useLive=!quickClock&&!quickActualDate&&live.day===day&&live.shift===sh;
-      const d=useLive?n.slice(0,10):$('quickActualDate').value,time=useLive?n.slice(11,16):$('quickClock').value;
-      const message=$('quickStatus');
-      if(!person||!validDate(d)||!validTime(time)||stamp(d,time)>n){message.textContent=L('請選巡邏員及已完成的實際時間。','Select the guard and a valid past completion time.','ជ្រើសអ្នកល្បាត និងម៉ោងបញ្ចប់ពិត។');return;}
-      const c=shiftContext(rules,d,time);
-      if(c.day!==day||c.shift!==sh){message.textContent=L('實際日期及時間不屬於所選班次。夜班跨日請使用實際日期。','The actual time is outside this shift. For overnight patrols, use the actual calendar date.','ម៉ោងពិតមិនស្ថិតក្នុងវេននេះ។ វេនយប់ប្រើថ្ងៃពិត។');return;}
-      if(!routePoints.length)return;
-      const row={date:d,shiftDate:day,time,guard:person.name,guardId:person.empId||person.id,shift:sh,status:'ok',note:'',photos:[],location:'Manual round',round:{source:'failed',points:routePoints.map(p=>({...p,checked:true}))}};
-      if(events.some(r=>sameEvent(r,row))){message.textContent=L('同一人同一時間已有完整巡邏紀錄。','A complete round already exists for this guard and time.','មានកំណត់ត្រាជុំពេញលេញរួច។');return;}
-      if(!g.confirm(L('確認已實際巡完全廠所有有效巡邏點？','Confirm that all active factory checkpoints were actually visited?','បញ្ជាក់ថាបានល្បាតគ្រប់ចំណុចពិតប្រាកដ?')))return;
+      if(quickBusy||!count)return;
+      if(!g.confirm(L('確認這 '+count+' 趟均已實際巡完全廠？系統依班表補登，非巡更棒實測。','Confirm all '+count+' rounds were actually completed? Entries use the schedule, not measured wand times.','បញ្ជាក់ថាបានល្បាតពិត '+count+' ជុំ? ម៉ោងយោងតាមកាលវិភាគ។')))return;
+      const out=[],confirmationAt=new Date().toISOString(),existing=new Set(events.map(r=>stamp(r.date,r.time)));
+      let rotation=events.length;
+      for(const w of selected){
+        for(let j=0;j<w.remaining;j++){
+          const person=people[rotation++%people.length];
+          let minute=w.anchor+Math.floor((j+0.5)*w.length/Math.max(w.target,1)),d=minute<1440?day:offset(day,1),time=hm(minute);
+          while(existing.has(stamp(d,time))&&minute<w.anchor+w.length-1){minute++;d=minute<1440?day:offset(day,1);time=hm(minute);}
+          existing.add(stamp(d,time));
+          const slot=[day,sh,w.start,w.actual+j].join('|');
+          out.push({date:d,shiftDate:day,time,guard:person.name,guardId:person.empId||person.id,shift:sh,status:'ok',note:'',photos:[],location:'Manual round',round:{source:'shift-confirmed',points:routePoints.map(p=>({...p,checked:true})),confirmation:{slot,windowStart:w.start,windowEnd:w.end,target:w.target,confirmedAt:confirmationAt,shiftDate:day,timeBasis:'scheduled',guardBasis:'rotation'}}});
+        }
+      }
       quickBusy=true;$('quickSave').disabled=true;
-      try{const count=await api.save([row],'');quickNotice=count?L('✅ 已儲存 1 趟','✅ Saved 1 round','✅ បានរក្សាទុក ១ ជុំ'):L('已略過重複紀錄','Duplicate skipped','រំលងកំណត់ត្រាស្ទួន');quickGuard='';quickClock='';quickActualDate='';}
+      try{const n=await api.save(out,'');quickNotice=L('✅ 已批次確認 '+n+' 趟','✅ Confirmed '+n+' rounds','✅ បានបញ្ជាក់ '+n+' ជុំ');quickExcluded.clear();}
       catch(err){quickNotice=err.message;}
       finally{quickBusy=false;renderCounts();}
     };
