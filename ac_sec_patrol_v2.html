@@ -2134,29 +2134,62 @@ function patrolCheckShift(r, lang) {
 function patrolDailyCompact(st){
   var lang=st.lang||'en',G=SEC.TG,lb=patrolLb(lang),day=patrolSummaryPeriod(st).range().from;
   var next=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10);
+  var versions=patrolVersions(PATROL_RULES),rule=SECPatrolOps.ruleFor(versions,day)||SECPatrolOps.emptyRule();
   var events=SECPatrolOps.actualRounds(MAN.filter(r=>r.date===day||r.date===next),ROUNDS.filter(r=>r.date===day||r.date===next),roundComplete);
-  var rule=SECPatrolOps.ruleFor(patrolVersions(PATROL_RULES),day)||SECPatrolOps.emptyRule();
+  var yr=day.slice(0,4),history=SECPatrolOps.actualRounds(MAN.filter(r=>r.date>=yr+'-07-01'&&r.date<yr+'-10-02'&&!r.round?.confirmation),ROUNDS.filter(r=>r.date>=yr+'-07-01'&&r.date<yr+'-10-02'),roundComplete);
   var asOf=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',dateStyle:'short',timeStyle:'short',hourCycle:'h23'}).format(new Date()).replace(',','');
-  var lines=[G.head('🚨',lb('每日巡邏摘要','Daily patrol summary','សង្ខេបការល្បាតប្រចាំថ្ងៃ'),day,'')];
-  for(var sh of ['D','N']){
-    if(st.scope==='day'&&sh!=='D'||st.scope==='night'&&sh!=='N')continue;
+  var shifts=['D','N'].filter(sh=>!st.scope||st.scope==='all'||(st.scope==='day'?sh==='D':sh==='N'));
+  var inShift=(r,time)=>{var x=patrolShift(r.date,time);return x.day===day&&shifts.includes(x.shift);};
+  var scans=ROUNDS.filter(r=>inShift(r,String(r.start||'').slice(11,16)));
+  var incomplete=scans.filter(r=>!roundComplete(r)&&!patrolWandSuspect(r)),faults=scans.filter(patrolWandSuspect);
+  var issues=MAN.filter(r=>r.status==='issue'&&((r.shiftDate||patrolShift(r.date,r.time).day)===day)&&shifts.includes(r.shift));
+  var checks=CHECK.filter(r=>r.date===day&&patrolCheckScopeMatch(st,r));
+  var badChecks=checks.filter(r=>patrolCheckHasIssue(r)||r.note||patrolCheckMissing(r).length);
+  var missed=incomplete.reduce((n,r)=>n+roundMissing(r).length,0);
+  var guards=new Set(),attested=0,wand=0,complete=0,target=0,met=0,short=0,known=true,countOnly=false,shiftLines=[];
+  for(var sh of shifts){
     var e=events.filter(r=>{var c=patrolShift(r.date,r.time);return c.day===day&&c.shift===sh;});
     var c=SECPatrolOps.coverage(rule,day,sh,e,asOf);
-    var versions=patrolVersions(PATROL_RULES),yr=day.slice(0,4),hist=SECPatrolOps.hourlyHistory(SECPatrolOps.actualRounds(MAN.filter(r=>r.date>=yr+'-07-01'&&r.date<yr+'-10-02'&&!r.round?.confirmation),ROUNDS.filter(r=>r.date>=yr+'-07-01'&&r.date<yr+'-10-02'),roundComplete),versions,yr,sh),hour=SECPatrolOps.hourlyDraft(day,sh,rule,hist,[],e,asOf);
-    if(hour.rate!==null){c.target=hour.windows.reduce((n,w)=>n+w.target,0);c.met=hour.windows.reduce((n,w)=>n+Math.min(w.actual,w.target),0);c.due=hour.windows.filter(w=>w.due).reduce((n,w)=>n+Math.max(0,w.target-w.actual),0);}
-    var att=e.filter(r=>r.round?.confirmation).length,wand=e.filter(r=>r.source==='wand').length,manual=e.length-att-wand;
+    var hist=SECPatrolOps.hourlyHistory(history,versions,yr,sh),hour=SECPatrolOps.hourlyDraft(day,sh,rule,hist,[],e,asOf);
+    var t=hour.rate!==null?hour.windows.reduce((n,w)=>n+w.target,0):rule[sh].mode==='off'?null:c.target;
+    var m=t===null?e.length:c.countOnly?Math.min(e.length,t):hour.rate!==null?hour.windows.reduce((n,w)=>n+Math.min(w.actual,w.target),0):c.met;
+    var missing=t===null?0:c.countOnly?Math.max(0,t-e.length):hour.rate!==null?hour.windows.filter(w=>w.due).reduce((n,w)=>n+Math.max(0,w.target-w.actual),0):c.rows.length?c.due:Math.max(0,c.due-c.met);
+    e.forEach(r=>{if(r.guard)guards.add(String(r.guard).trim().toLowerCase());});
+    complete+=e.length;attested+=e.filter(r=>r.round?.confirmation).length;wand+=e.filter(r=>r.source==='wand').length;countOnly=countOnly||!!c.countOnly;short+=missing;
+    if(t===null)known=false;else{target+=t;met+=m;}
     var label=sh==='D'?lb('日班','Day shift','វេនថ្ងៃ'):lb('夜班','Night shift','វេនយប់');
-    var issues=MAN.filter(r=>r.status==='issue'&&(r.shiftDate||patrolShift(r.date,r.time).day)===day&&r.shift===sh);
-    var formIssues=CHECK.filter(r=>r.date===day&&(r.shift===sh||r.shift==='all')&&(patrolCheckHasIssue(r)||r.note));
-    var incomplete=ROUNDS.filter(r=>{var x=patrolShift(r.date,String(r.start||'').slice(11,16));return x.day===day&&x.shift===sh&&!roundComplete(r)&&!patrolWandSuspect(r);});
-    var bad=issues.length+formIssues.length+incomplete.length,short=c.countOnly?Math.max(0,c.target-c.actual):c.rows.length?c.due:Math.max(0,c.due-c.met);
-    lines.push((sh==='D'?'☀️ ':'🌙 ')+label+' · '+lb('完成／應巡','Met / target','បានសម្រេច / គោលដៅ')+' <b>'+(hour.rate===null&&rule[sh].mode==='off'?e.length+' / —':(c.countOnly?c.actual:c.met)+' / '+c.target)+'</b>');
-    lines.push('🔄 '+lb('巡更棒','Wand','ឧបករណ៍')+' '+wand+' · '+lb('人工確認','Manual confirmation','បញ្ជាក់ដោយដៃ')+' '+(manual+att));
-    if(short)lines.push('⚠️ '+lb('到期未達','Elapsed shortfall','ខ្វះជុំ')+' '+short);
-    if(bad)lines.push('⚠️ '+lb('異常','Issues','បញ្ហា')+' '+bad+' · '+lb('另行通報','Report separately','រាយការណ៍ដោយឡែក'));
-    if(!bad&&!short&&!c.countOnly&&(hour.rate!==null||rule[sh].mode!=='off')&&c.met>=c.target&&c.target>0)lines.push('✅ '+lb('已達巡邏目標','Patrol target met','បានសម្រេចគោលដៅ'));
-    if(c.countOnly)lines.push('📝 '+lb('人員確認整班趟數；逐小時達成無法核實','Guard-confirmed shift totals; hourly compliance not verified','បញ្ជាក់ចំនួនជុំតាមវេន មិនបានផ្ទៀងផ្ទាត់តាមម៉ោង'));else if(att)lines.push('📝 '+lb('整班確認依班表補登，非實測','Shift confirmations use scheduled references, not measured scans','បញ្ជាក់វេនយោងកាលវិភាគ មិនមែនស្កេនពិត'));
+    var suffix=t===null?'':(m>=t&&t>0?' ✅':missing?' ⚠️':'');
+    shiftLines.push((sh==='D'?'☀️ ':'🌙 ')+label+' <b>'+(t===null?e.length+' / —':m+' / '+t)+'</b>'+suffix);
   }
+  scans.forEach(r=>{if(r.g)guards.add(String(r.g).trim().toLowerCase());});
+  var bad=incomplete.length+issues.length+badChecks.length+(faults.length?1:0),hasData=complete>0||scans.length>0||issues.length>0||checks.length>0;
+  var verdict=!hasData?G.verdict('warn',lb('沒有巡邏資料','No patrol data','គ្មានទិន្នន័យល្បាត')):bad||short?G.verdict(incomplete.length||issues.length||short?'bad':'warn',lb('需注意','Needs attention','ត្រូវពិនិត្យ')):known&&target>0&&met>=target?G.verdict(countOnly?'warn':'ok',countOnly?lb('整班趟數達標','Shift count met','ចំនួនជុំគ្រប់គោលដៅ'):lb('巡邏已達標','Patrol target met','បានសម្រេចគោលដៅ')):G.verdict('warn',lb('巡邏已記錄','Patrol recorded','បានកត់ត្រាការល្បាត'));
+  var lines=[G.head('🚨',lb('巡邏摘要','Patrol Summary','សង្ខេបការល្បាត'),day,''),verdict];
+  if(known&&target>0)lines.push(G.bar(met,target)+' '+lb('達成率','of target','នៃគោលដៅ'));
+  else if(complete+incomplete.length>0)lines.push(G.bar(complete,complete+incomplete.length)+' '+lb('完整率','complete','ពេញលេញ'));
+  lines.push(G.kpis([
+    ['🔄',lb('圈數','Rounds','ជុំ'),complete+incomplete.length],
+    ['✅',lb('完整','Complete','ពេញលេញ'),complete],
+    ['👮',lb('巡邏員','Guards','អ្នកល្បាត'),guards.size],
+    ['📍',lb('漏點','Missed points','ចំណុចខកខាន'),missed],
+    ['📝',lb('人工異常','Manual issues','បញ្ហាដោយដៃ'),issues.length],
+    ['📋',lb('確認表','Check forms','ទម្រង់ពិនិត្យ'),checks.length]
+  ],2));
+  lines.push('',shiftLines.join('\n'));
+  lines.push('🔄 '+lb('巡更棒','Wand','ឧបករណ៍')+' '+wand+' · '+lb('人工','Manual','ដោយដៃ')+' '+(complete-wand));
+  if(short||bad){
+    var attention=[];
+    if(short)attention.push('⚠️ '+lb('到期少巡','Rounds short','ខ្វះជុំ')+' <b>'+short+'</b>');
+    incomplete.slice(0,4).forEach(r=>attention.push(patrolRoundLine(r,lang,false)));
+    if(incomplete.length>4)attention.push('… +'+(incomplete.length-4));
+    if(faults.length)attention.push('🔧 '+lb('疑似巡更棒問題','Possible wand fault','ឧបករណ៍អាចខូច')+' '+faults.length);
+    issues.slice(0,4).forEach(r=>attention.push(patrolManualLine(r,lang,false)+(r.note?' · 📝 '+SEC.esc(String(r.note).slice(0,100)):'')));
+    badChecks.slice(0,4).forEach(r=>{attention.push('📋 '+patrolCheckRecLine(r,lang)+' · '+SEC.esc(r.guard||'—'));if(r.note)attention.push('📝 '+SEC.esc(String(r.note).slice(0,100)));});
+    lines.push(G.sec('⚠️',lb('需注意','Needs attention','ត្រូវយកចិត្តទុកដាក់'))+'\n'+attention.join('\n'));
+  }
+  if(checks.length)lines.push(G.sec('📋',lb('巡邏確認','Completion check','ការបញ្ជាក់ការល្បាត'))+'\n'+patrolCheckSumLine(checks,lang));
+  if(countOnly)lines.push('📝 '+lb('整班趟數確認，未核實逐時','Shift totals; hourly not verified','ចំនួនជុំតាមវេន មិនផ្ទៀងតាមម៉ោង'));
+  else if(attested)lines.push('📝 '+lb('人工確認，非巡更棒實測','Manual confirmation, not scans','បញ្ជាក់ដោយដៃ មិនមែនស្កេន'));
   return lines.join('\n');
 }
 
