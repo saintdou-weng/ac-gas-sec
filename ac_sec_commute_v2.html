@@ -293,7 +293,7 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 <div id="toastwrap"></div>
 <script src="../ac-ga-exp/shared/vrt-log-scan.js?v=20261207.1" defer></script>
 <script src="./shared/shuttle-history.js?v=20261126b"></script>
-<script src="./shared/sec-core.js?v=20261123b"></script>
+<script src="./shared/sec-core.js?v=20261208.14"></script>
 <script src="./shared/sec-visual-v1.js?v=20261207.0432" defer></script>
 <script src="./shared/sec-period-table.js?v=20261207.0432"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
@@ -1715,9 +1715,11 @@ function commuteSummary(st) {
   if (timeBad.length) warn.push('⚠️ ' + lb('出入閘時間有誤','Gate time to check','ម៉ោងច្រកត្រូវពិនិត្យ') + ' <b>' + timeBad.length + '</b>');
   if (D.rep.length && !day) warn.push('🔁 ' + lb('遲到 3 次以上','Late 3+ times','មកយឺត 3 ដង+') + ' <b>' + D.rep.length + '</b>');
   var stillIn = D.gate.filter(function (r) { return r.inTime && !r.outTime; }).length;
-  if (day && stillIn) warn.push('🏭 ' + lb('車輛仍在廠內','Still inside','នៅក្នុងរោងចក្រ') + ' <b>' + stillIn + '</b>');
-  txt = txt.replace('━━━━━━━━━━━━', '━━━━━━━━━━━━\n' + G.verdict(timeBad.length ? 'bad' : warn.length ? 'warn' : 'ok',
-    warn.length ? lb(warn.length + ' 項需注意', warn.length + ' to check', warn.length + ' ត្រូវពិនិត្យ') : lb('一切正常', 'All clear', 'ធម្មតាទាំងអស់')));
+  if(commuteScopeOn(st,'gate')&&D.gate.length){var entries=D.gate.filter(r=>!!r.inTime).length,exits=D.gate.filter(r=>!!r.outTime).length,closed=D.gate.filter(r=>r.inTime&&r.outTime&&!commuteTimeIssue(r.outTime,r.inTime)).length;
+    txt+='\n'+G.bar(closed,D.gate.length)+' '+lb('完整出入紀錄','Complete gate records','កំណត់ត្រាចេញចូលពេញលេញ')+'\n'+G.kpis([['📥',lb('有入廠時間','Entry recorded','មានម៉ោងចូល'),entries],['📤',lb('有出廠時間','Exit recorded','មានម៉ោងចេញ'),exits],['🏭',lb('尚未記出廠','Exit pending','មិនទាន់កត់ចេញ'),stillIn]],2);}
+  if (commuteScopeOn(st,'gate') && stillIn) warn.push('🏭 ' + lb('車輛仍在廠內','Still inside','នៅក្នុងរោងចក្រ') + ' <b>' + stillIn + '</b>');
+  txt = txt.replace('━━━━━━━━━━━━', '━━━━━━━━━━━━\n' + G.verdict(timeBad.length ? 'bad' : warn.length || !(D.car.length||D.gate.length||D.bike.length||D.late.length) ? 'warn' : 'ok',
+    warn.length ? lb(warn.length + ' 項需注意', warn.length + ' to check', warn.length + ' ត្រូវពិនិត្យ') : (D.car.length||D.gate.length||D.bike.length||D.late.length)?lb('一切正常', 'All clear', 'ធម្មតាទាំងអស់'):lb('沒有紀錄','No records','គ្មានកំណត់ត្រា')));
   if (warn.length) txt += '\n' + warn.join('  ·  ');
   if (day || D.trips.length <= 6) {
     if (D.trips.length) txt += G.sec('🚐', lb('派車行程','Vehicle trips','ដំណើររថយន្ត')) + '\n' + D.trips.slice(0, 12).map(function (t) { return commuteTripLine(t, lang, !day); }).join('\n') + (D.trips.length > 12 ? '\n… +' + (D.trips.length - 12) : '');
@@ -1946,7 +1948,7 @@ async function checkCommuteStatus() {
 }
 function openCommuteTelegram() {
   return SEC.tgOpen({ module:'commute', modalTitle:L('通勤交通 Telegram', 'Commute Telegram', 'Telegram ដំណើរ'), canApprove:function(st){return st.scope==='vehicle';},
-    defaultLang:SEC.lang() === 'zh' ? 'both' : SEC.lang(),
+    defaultLang:'enkm', extraEnglishKhmer:true,
     approvalLabel:L('車輛派遣核可', 'Vehicle dispatch approval', 'អនុម័តការចាត់ចែងរថយន្ត'),
     approvalNote:L('只有車輛派遣需要核可；摩托車、出入閘及遲到登記只傳送摘要。', 'Approval applies to vehicle dispatch only; motorbike, gate and late records are summary-only.', 'មានតែការចាត់ចែងរថយន្តដែលត្រូវអនុម័ត។'),
     defaultType:PER.mode, defaultPeriod:PER.key(), periods:commutePeriods,
