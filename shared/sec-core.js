@@ -1439,7 +1439,7 @@ function tgOpen(opt) {
     includeDetails:false };
   /* 智慧匯入／網址 ?tg= 開啟時預先選好期間與模式（只用一次） */
   var preset = TG_PRESET; TG_PRESET = null;
-  if (preset) { if (preset.ptype) { st.ptype = preset.ptype; firstType = preset.ptype; } if (preset.period) st.period = preset.period; if (preset.lang && /^(both|zh|en|km)$/.test(preset.lang)) st.lang = preset.lang; if (preset.scope) st.scope = preset.scope; }
+  if (preset) { if (preset.ptype) { st.ptype = preset.ptype; firstType = preset.ptype; } if (preset.period) st.period = preset.period; if (preset.lang && (/^(both|zh|en|km)$/.test(preset.lang) || (opt.extraEnglishKhmer && preset.lang==='enkm'))) st.lang = preset.lang; if (preset.scope) st.scope = preset.scope; }
   var mask = document.createElement('div');
   mask.className = 'mask on tg-mask';
   var scopeHtml = opt.scopeOptions && opt.scopeOptions.length ?
