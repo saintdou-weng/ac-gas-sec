@@ -96,7 +96,7 @@
 
       <div id="gridEmpty" class="att-empty" style="display:none"></div>
       <div class="tw" id="gridWrap" style="max-height:520px;overflow:auto"><table id="gridT" data-keynote="off"></table></div>
-      <p class="hint" style="margin-top:8px" data-zh="班別代號沿用人員名冊：A 早班 06–14、B 中班 14–22、C 夜班 22–06。每格右上角小字是該人的班別；出勤日一律以「每班時數」計算工時（預設 12 小時，對應 ICSC 合約）。" data-en="Shift codes follow the roster: A morning 06–14, B middle 14–22, C night 22–06. Each name shows its shift; worked days are counted with Hours / shift (default 12, per the ICSC contract)." data-km="កូដវេនតាមបញ្ជីឈ្មោះ៖ A ព្រឹក 06–14, B កណ្តាល 14–22, C យប់ 22–06។ ឈ្មោះនីមួយៗបង្ហាញវេនរបស់ខ្លួន; ថ្ងៃធ្វើការគិតតាម «ម៉ោង / វេន» (លំនាំដើម 12 តាមកិច្ចសន្យា ICSC)។">班別代號沿用人員名冊：A 早班 06–14、B 中班 14–22、C 夜班 22–06。每格右上角小字是該人的班別；出勤日一律以「每班時數」計算工時（預設 12 小時，對應 ICSC 合約）。</p>
+      <p class="hint" style="margin-top:8px" data-zh="班別沿用名冊與實際出勤：日班 A、夜班 C；每班時數預設12小時。" data-en="Two shifts: A = Day, C = Night. Actual attendance follows the roster and daily records; default 12 hours per shift." data-km="មានពីរវេន៖ A វេនថ្ងៃ C វេនយប់។ លំនាំដើម ១២ ម៉ោងក្នុងមួយវេន។">班別沿用名冊與實際出勤：日班 A、夜班 C；每班時數預設12小時。</p>
     </div>
   </div>
 
@@ -209,7 +209,7 @@
 <script src="./shared/sec-import-hub.js?v=20261022a"></script>
 <script src="./shared/ac-report-doc.js?v=20261022a"></script>
 <script src="./shared/sec-report.js?v=20261022a"></script>
-<script src="./shared/sec-personnel.js?v=20261126b"></script>
+<script src="./shared/sec-personnel.js?v=20261208.9"></script>
 <script src="./shared/sec-smart-sync.js?v=20261024d"></script>
 <script>
 /* ═══ 相依防護：shared/sec-core.js 未載入時給明確提示，不讓整頁死掉 ═══ */
@@ -728,13 +728,13 @@ function renderAna() {
   }
   chart('ch1', 'bar', byD.map(function (_, i) { return i + 1; }),
     [{ label: t('出勤人數', 'Headcount', 'ចំនួនមកធ្វើការ'), data: byD, backgroundColor: '#1e6f8e' }]);
-  var shiftKeys = ['A','B','C',''], byS = { A:0, B:0, C:0, '':0 };
+  var shiftKeys = ['A','C',''], byS = { A:0, C:0, '':0 };
   STAFF.forEach(function (r) {
     var s = stats(r);
-    var k = r.shift === 'A' || r.shift === 'B' || r.shift === 'C' ? r.shift : '';
+    var k = ['A','B','D'].includes(r.shift)?'A':['C','N'].includes(r.shift)?'C':'';
     byS[k] += s.hrs;
   });
-  var shiftNames = { A:t('A 早班','A Morning','A ព្រឹក'), B:t('B 中班','B Middle','B កណ្តាល'), C:t('C 夜班','C Night','C យប់'), '':t('未排','Unassigned','មិនបានកំណត់') };
+  var shiftNames = { A:t('日班','Day shift','វេនថ្ងៃ'), C:t('夜班','Night shift','វេនយប់'), '':t('未排','Unassigned','មិនបានកំណត់') };
   chart('ch2', 'doughnut', shiftKeys.map(function (k) { return shiftNames[k]; }), [{ data: shiftKeys.map(function (k) { return byS[k]; }),
     backgroundColor: ['#4ade80','#fbbf24','#0f2b46','#cbd5e1'] }]);
   var ppl = STAFF.map(function (r) { return { n: r.name, h: stats(r).hrs }; })
