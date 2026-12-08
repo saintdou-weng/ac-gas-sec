@@ -233,9 +233,11 @@ var ATT_META = {};     /* { 'YYYY-MM|staffKey': last edit ISO timestamp } */
 var STAFF = [], BRUSH = 'W', CH = {}, TOOL = 'attendance';
 var PER = new SEC.Period('month'), DRAGGING = false;
 var ATT_FAST_KEY='ac_sec_att_fast_view_v1',ATT_HYDRATED=false,ATT_SYNCED={},ATT_MONTH_BUSY={},ATT_RENDER_TOKEN=0,ATT_REMOTE_MONTHS=[],ATT_VIEW_SIG='';
-var ATT_DATE=new URLSearchParams(location.search).get('date')||'';
+var ATT_QUERY=new URLSearchParams(location.search),ATT_TG_REQUEST=ATT_QUERY.get('tg')?{ptype:ATT_QUERY.get('ptype')||'month',period:ATT_QUERY.get('period')||'',autosend:ATT_QUERY.get('autosend')==='1'}:null;
+var ATT_DATE=ATT_QUERY.get('date')||'';
 if(!/^20\d\d-\d\d-\d\d$/.test(ATT_DATE))ATT_DATE='';
 var ATT_DAY=ATT_DATE||SEC.ymd();
+var ATT_MONTH_STATS={},ATT_STATS_SUPPORTED=true;
 
 var CODE = {
   W: { zh:'出勤', en:'Work',    km:'ធ្វើការ',        hr:1 },
@@ -327,7 +329,7 @@ async function loadStaff() {
   var data=await SEC.Personnel.read();ALL_STAFF=Array.isArray(data.db)?data.db:[];
   STAFF=attendanceMonthStaff(ym());
 }
-function save() { attCacheMonth();return Promise.all([SEC.dbPut(LS,ATT),SEC.dbPut(LS_RAW,ATT_LOG),SEC.dbPut(LS_META,ATT_META),SEC.dbPut(LS_INFO,ATT_INFO)]); }
+function save() { ATT_MONTH_STATS={};attCacheMonth();return Promise.all([SEC.dbPut(LS,ATT),SEC.dbPut(LS_RAW,ATT_LOG),SEC.dbPut(LS_META,ATT_META),SEC.dbPut(LS_INFO,ATT_INFO)]); }
 function normEmpId(v) {
   var s = String(v == null ? '' : v).trim().toUpperCase();
   if (/^A?\d+$/.test(s)) return s.replace(/^A/, '').replace(/^0+(?=\d)/, '');
@@ -461,10 +463,10 @@ function attCacheMonth(){
   var m=ym(),people=STAFF.map(p=>({id:p.id,empId:p.empId,name:p.name,shift:p.shift,_attKey:p._attKey}));
   try{localStorage.setItem(ATT_FAST_KEY,JSON.stringify({month:m,people:people,rows:ATT[m]||{},at:Date.now()}));}catch(_){}
 }
-async function attReadSmart(action,bucket){
+async function attReadSmart(action,bucket,month){
   var u=SEC.getCfg().gasUrl;if(!u)throw Error('GAS URL unavailable');
   var ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
-  try{var q=new URLSearchParams({action:action,tool:'attendance',_:String(Date.now())});if(bucket)q.set('bucket',bucket);
+  try{var q=new URLSearchParams({action:action,tool:'attendance',_:String(Date.now())});if(bucket)q.set('bucket',bucket);if(month)q.set('month',month);
     var res=await fetch(u+(u.includes('?')?'&':'?')+q,{cache:'no-store',signal:ctrl.signal});var j=await res.json();if(!res.ok||j.ok===false)throw Error(j.error||'Cloud error');return j.data===undefined?j:j.data;
   }finally{clearTimeout(timer);}
 }
@@ -482,7 +484,7 @@ async function attRefreshMonth(m,force){
       var local=Object.entries(ATT[m]||{}).map(([k,d])=>attendanceRowRecord(m,k,d)).concat(ATT_LOG.filter(r=>String(r.date||'').slice(0,7)===m).map(r=>({...r,_k:'raw'})));
       var merged=SEC.mergeRecords(TOOL,local,incoming).records,next={},raw=[],meta={},info={};
       for(var r of merged){if(r.month===m&&r.detail){var id=String(r._attKey||r.empId||r.name||'');if(!id)continue;next[id]=r.detail;meta[m+'|'+id]=r.updatedAt||'';info[m+'|'+id]={id:r._personId||'',empId:r.empId||'',name:r.name||id,shift:r.shift||'',post:r.post||'',_attKey:id};}else if(r.date?.slice(0,7)===m&&(r._k==='raw'||/^AR-/.test(r.id||'')))raw.push(r);}
-      var changed=JSON.stringify(ATT[m]||{})!==JSON.stringify(next)||JSON.stringify(local.filter(r=>r._k==='raw'))!==JSON.stringify(raw);
+      var changed=JSON.stringify(ATT[m]||{})!==JSON.stringify(next)||JSON.stringify(local.filter(r=>r._k==='raw'))!==JSON.stringify(raw)||Object.keys(meta).some(k=>meta[k]!==ATT_META[k]);
       if(changed){ATT[m]=next;ATT_LOG=ATT_LOG.filter(r=>String(r.date||'').slice(0,7)!==m).concat(raw);Object.assign(ATT_META,meta);Object.assign(ATT_INFO,info);await save();if(ym()===m)renderAll();}
       ATT_SYNCED[m]=Date.now();return true;
     }catch(e){console.warn('Attendance month refresh:',e.message);return false;}
@@ -1458,7 +1460,12 @@ function attendanceSummaryChart(st) {
 }
 /* 第 1 頁附週報圖；其他頁沒有照片（出勤模組本來就沒有照片）。 */
 function attendanceSummaryPhotos(st, pageIndex) { if (pageIndex) return []; var c = attendanceSummaryChart(st); return c ? [c] : []; }
-function openAttendanceTelegram() {
+async function openAttendanceTelegram() {
+  if(ATT_TG_REQUEST){var req=ATT_TG_REQUEST;ATT_TG_REQUEST=null;while(!ATT_HYDRATED){await new Promise(r=>setTimeout(r,100));if(!ATT_HYDRATED&&document.getElementById('secBootError')){window.__AC_AUTOSEND={state:'error',reason:'Attendance local data load failed'};return;}}
+    var anchor=SEC.parseD(req.ptype==='month'?req.period+'-01':req.ptype==='year'?req.period+'-01-01':req.period)||PER.at,range=new SEC.Period(req.ptype,anchor).range(),cursor=SEC.parseD(range.from.slice(0,7)+'-01'),ok=true;
+    while(SEC.ymd(cursor)<=range.to){if(!await attRefreshMonth(SEC.ymd(cursor).slice(0,7),true)){ok=false;break;}cursor.setMonth(cursor.getMonth()+1);}
+    if(!ok){window.__AC_AUTOSEND={state:'error',reason:'Requested attendance period could not be refreshed'};SEC.toast(t('指定期間未完成同步，未發送','Requested period not synced; not sent','រយៈពេលមិនទាន់ធ្វើសមកាលកម្ម មិនបានផ្ញើ'),'warn');return;}
+  }
   return SEC.tgOpen({ module:'attendance', defaultType:PER.mode, defaultPeriod:PER.key(),
     periods:attendancePeriods, currentPeriod:function (type) { return new SEC.Period(type, PER.at).key(); },
     summaryPages:attendanceSummaryPages, summaryPhotos:attendanceSummaryPhotos });
@@ -1470,7 +1477,7 @@ window.addEventListener('load', function () { setTimeout(function () { SEC.start
 
 
 /* 2026-12-02 Paul：保安出勤的人員卡看不懂（只列 1 W 2 W…）→ 學 PSJHR 員工卡：照片、基本資料、當月重點、月曆、每月歷史 */
-function attPersonStats(k,m){var row=(ATT[m]||{})[k]||{},c={W:0,O:0,R:0,L:0,A:0,H:0},hrs=0;Object.keys(row).forEach(function(d){var v=row[d];if(!CODE[v])return;c[v]++;hrs+=CODE[v].hr*hrDay();});var w=c.W+c.O,b=c.L+c.A;return{c:c,hrs:hrs,rate:w+b?Math.round(w/(w+b)*100):null,row:row};}
+function attPersonStats(k,m){var row=(ATT[m]||{})[k]||{},remote=ATT_MONTH_STATS[m]?.people?.[k];if(remote&&remote.codes)return {c:remote.codes,hrs:remote.workUnits*hrDay(),rate:remote.rate,row:row};var c={W:0,O:0,R:0,L:0,A:0,H:0},hrs=0;Object.keys(row).forEach(function(d){var v=row[d];if(!CODE[v])return;c[v]++;hrs+=CODE[v].hr*hrDay();});var w=c.W+c.O,b=c.L+c.A;return{c:c,hrs:hrs,rate:w+b?Math.round(w/(w+b)*100):null,row:row};}
 function attPersonHtml(k,m){
   m=m||ym();var r=attStaffForKey(k,m)||{},S=attPersonStats(k,m),c=S.c,esc=SEC.esc;
   var months=Array.from(new Set([m].concat(ATT_REMOTE_MONTHS,Object.keys(ATT||{})))).sort().reverse();
@@ -1485,7 +1492,7 @@ function attPersonHtml(k,m){
     '<p class="hint">'+Object.keys(CODE).map(function(x){return '<span style="color:'+(col[x]||'')+'">■</span> '+x+' '+esc(codeLabel(x));}).join('　')+'</p>'+
     '<h4>🗓 '+esc(t('每月歷史（點月份看那個月）','Monthly history (tap a month)','ប្រវត្តិប្រចាំខែ'))+'</h4><div class="apc-ms">'+(months.map(function(x){return '<button type="button" data-apm="'+esc(x)+'" class="'+(x===m?'on':'')+'"><b>'+esc(x)+'</b><small>'+esc(t('點選載入','Tap to load','ចុចដើម្បីអាន'))+'</small></button>';}).join('')||'<p class="hint">—</p>')+'</div></div>';
 }
-function attPersonBind(root,k){if(!root)return;root.querySelectorAll('[data-apm]').forEach(function(b){b.onclick=async function(){var box=b.closest('.apc');if(!box)return;var m=b.dataset.apm;b.disabled=true;await attRefreshMonth(m);if(!box.isConnected)return;var w=document.createElement('div');w.innerHTML=attPersonHtml(k,m);box.replaceWith(w.firstChild);attPersonBind(root,k);};});}
+function attPersonBind(root,k){if(!root)return;root.querySelectorAll('[data-apm]').forEach(function(b){b.onclick=async function(){var box=b.closest('.apc');if(!box)return;var m=b.dataset.apm;b.disabled=true;await attRefreshMonth(m);if(ATT_STATS_SUPPORTED){try{var stats=await attReadSmart('attendanceMonthStats','',m);if(stats?.month!==m||!stats.people)throw Error('Stats endpoint not installed');ATT_MONTH_STATS[m]=stats;}catch(_){ATT_STATS_SUPPORTED=false;}}if(!box.isConnected)return;var w=document.createElement('div');w.innerHTML=attPersonHtml(k,m);box.replaceWith(w.firstChild);attPersonBind(root,k);};});}
 function attPersonOpen(k){
   var list=STAFF.map(key),i=Math.max(0,list.indexOf(k));
   var ov=document.getElementById('apcOv');if(!ov){ov=document.createElement('div');ov.id='apcOv';ov.setAttribute('data-keynote','off');document.body.appendChild(ov);}
