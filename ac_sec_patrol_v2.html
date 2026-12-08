@@ -325,7 +325,7 @@
 <script src="./shared/ac-report-doc.js?v=20261022a"></script>
 <script src="./shared/sec-report.js?v=20261022a"></script>
 <script src="./shared/sec-personnel.js?v=20261126b"></script>
-<script src="./shared/sec-patrol-operations.js?v=20261208.10"></script>
+<script src="./shared/sec-patrol-operations.js?v=20261208.12"></script>
 <script src="./shared/sec-smart-sync.js?v=20261106c"></script>
 <script>
 /* ═══ 相依防護：shared/sec-core.js 未載入時給明確提示，不讓整頁死掉 ═══ */
@@ -2142,17 +2142,19 @@ function patrolDailyCompact(st){
     if(st.scope==='day'&&sh!=='D'||st.scope==='night'&&sh!=='N')continue;
     var e=events.filter(r=>{var c=patrolShift(r.date,r.time);return c.day===day&&c.shift===sh;});
     var c=SECPatrolOps.coverage(rule,day,sh,e,asOf);
+    var versions=patrolVersions(PATROL_RULES),yr=day.slice(0,4),hist=SECPatrolOps.hourlyHistory(SECPatrolOps.actualRounds(MAN.filter(r=>r.date>=yr+'-07-01'&&r.date<yr+'-10-02'&&!r.round?.confirmation),ROUNDS.filter(r=>r.date>=yr+'-07-01'&&r.date<yr+'-10-02'),roundComplete),versions,yr,sh),hour=SECPatrolOps.hourlyDraft(day,sh,rule,hist,[],e,asOf);
+    if(hour.rate!==null){c.target=hour.windows.reduce((n,w)=>n+w.target,0);c.met=hour.windows.reduce((n,w)=>n+Math.min(w.actual,w.target),0);c.due=hour.windows.filter(w=>w.due).reduce((n,w)=>n+Math.max(0,w.target-w.actual),0);}
     var att=e.filter(r=>r.round?.confirmation).length,wand=e.filter(r=>r.source==='wand').length,manual=e.length-att-wand;
     var label=sh==='D'?lb('日班','Day shift','វេនថ្ងៃ'):lb('夜班','Night shift','វេនយប់');
     var issues=MAN.filter(r=>r.status==='issue'&&(r.shiftDate||patrolShift(r.date,r.time).day)===day&&r.shift===sh);
     var formIssues=CHECK.filter(r=>r.date===day&&(r.shift===sh||r.shift==='all')&&(patrolCheckHasIssue(r)||r.note));
     var incomplete=ROUNDS.filter(r=>{var x=patrolShift(r.date,String(r.start||'').slice(11,16));return x.day===day&&x.shift===sh&&!roundComplete(r)&&!patrolWandSuspect(r);});
     var bad=issues.length+formIssues.length+incomplete.length,short=c.countOnly?Math.max(0,c.target-c.actual):c.rows.length?c.due:Math.max(0,c.due-c.met);
-    lines.push((sh==='D'?'☀️ ':'🌙 ')+label+' · '+lb('完成／應巡','Met / target','បានសម្រេច / គោលដៅ')+' <b>'+(rule[sh].mode==='off'?e.length+' / —':(c.countOnly?c.actual:c.met)+' / '+c.target)+'</b>');
+    lines.push((sh==='D'?'☀️ ':'🌙 ')+label+' · '+lb('完成／應巡','Met / target','បានសម្រេច / គោលដៅ')+' <b>'+(hour.rate===null&&rule[sh].mode==='off'?e.length+' / —':(c.countOnly?c.actual:c.met)+' / '+c.target)+'</b>');
     lines.push('🔄 '+lb('巡更棒','Wand','ឧបករណ៍')+' '+wand+' · '+lb('人工確認','Manual confirmation','បញ្ជាក់ដោយដៃ')+' '+(manual+att));
     if(short)lines.push('⚠️ '+lb('到期未達','Elapsed shortfall','ខ្វះជុំ')+' '+short);
     if(bad)lines.push('⚠️ '+lb('異常','Issues','បញ្ហា')+' '+bad+' · '+lb('另行通報','Report separately','រាយការណ៍ដោយឡែក'));
-    if(!bad&&!short&&!c.countOnly&&rule[sh].mode!=='off'&&c.met>=c.target&&c.target>0)lines.push('✅ '+lb('已達巡邏目標','Patrol target met','បានសម្រេចគោលដៅ'));
+    if(!bad&&!short&&!c.countOnly&&(hour.rate!==null||rule[sh].mode!=='off')&&c.met>=c.target&&c.target>0)lines.push('✅ '+lb('已達巡邏目標','Patrol target met','បានសម្រេចគោលដៅ'));
     if(c.countOnly)lines.push('📝 '+lb('人員確認整班趟數；逐小時達成無法核實','Guard-confirmed shift totals; hourly compliance not verified','បញ្ជាក់ចំនួនជុំតាមវេន មិនបានផ្ទៀងផ្ទាត់តាមម៉ោង'));else if(att)lines.push('📝 '+lb('整班確認依班表補登，非實測','Shift confirmations use scheduled references, not measured scans','បញ្ជាក់វេនយោងកាលវិភាគ មិនមែនស្កេនពិត'));
   }
   return lines.join('\n');
