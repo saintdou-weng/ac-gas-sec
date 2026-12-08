@@ -3,16 +3,21 @@
 'use strict';
 const S=window.SEC,A=window.SECAccessModel,L=(...v)=>S.L(...v),E=S.esc,$=id=>document.getElementById(id);
 const toolbar=[
-  ['gate','🚪','大門人車','Gate people & vehicles','ច្រកចេញចូល','ac_sec_gate_v1.html'],
-  ['warehouse','📦','倉庫人員','Warehouse staff','បុគ្គលិកឃ្លាំង','ac_sec_warehouse_v1.html'],
-  ['forklift','🚜','叉車','Forklift','រថយន្តលើក','ac_sec_forklift_v1.html'],
-  ['generator','⚡','發電機供電','Generator power','ម៉ាស៊ីនភ្លើង','ac_sec_generator_v1.html'],
-  ['summary','📋','整合總表','Combined ledger','បញ្ជីរួម','ac_sec_access_summary_v1.html']
+  ['gate','🚪','大門人車','Gate people & vehicles','ច្រកចេញចូល'],
+  ['warehouse','📦','倉庫人員','Warehouse staff','បុគ្គលិកឃ្លាំង'],
+  ['forklift','🚜','叉車','Forklift','រថយន្តលើក'],
+  ['generator','⚡','發電機供電','Generator power','ម៉ាស៊ីនភ្លើង'],
+  ['summary','📋','整合總表','Combined ledger','បញ្ជីរួម']
 ];
 const params=new URLSearchParams(location.search);
-const redirects={wh:'warehouse',fk:'forklift'};
-const page=document.body.dataset.accessPage;
-const listing=toolbar.find(x=>x[0]===page);
+const aliases={wh:'warehouse',fk:'forklift'};
+const periods=['day','week','month','year'];
+const accessTitle=()=>L('進出登記','Access registers','បញ្ជីចេញចូល');
+function requestedTab(q){
+  const value=q.get('tab')||aliases[q.get('type')];
+  return toolbar.some(tab=>tab[0]===value)?value:'gate';
+}
+let page=requestedTab(params);
 const day=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',dateStyle:'short'}).format(new Date());
 const now=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
 const typeMap=[['personal','個人','Individual','បុគ្គល'],['company','公司','Company','ក្រុមហ៊ុន'],['government','政府','Government','រដ្ឋាភិបាល'],['employee','員工','Employee','បុគ្គលិក'],['other','其他','Other','ផ្សេងៗ']];
@@ -42,27 +47,115 @@ const labelsFor=(id)=>({
   note:L('備註','Notes','កំណត់ចំណាំ'),plate:L('車牌／車號','Plate / vehicle','ស្លាកលេខ'),
   place:L('倉庫','Warehouse','ឃ្លាំង'),kind:L('類別','Type','ប្រភេទ')
 })[id];
-function registerNav(){
-  return '<nav class="access-nav" aria-label="'+E(L('保安登記','SEC registers','បញ្ជីសន្តិសុខ'))+'">'+toolbar.map(([id,icon,zh,en,km,url])=>
-    '<a class="btn gh" href="'+url+(page==='generator'?'':'?date='+encodeURIComponent(ref())+'&period='+PER.mode)+'"'+(id===page?' aria-current="page"':'')+'>'+icon+' '+E(L(zh,en,km))+'</a>').join('')+'</nav>';
-}
-window.SECRegisterNav=registerNav;
-if(page==='generator'){
-  $('accessNav').innerHTML=registerNav();
-  window.addEventListener('sec-access-language',()=>{$('accessNav').innerHTML=registerNav();});
-  return;
-}
-if(page==='gate'&&redirects[params.get('type')]){
-  const k=toolbar.find(x=>x[0]===redirects[params.get('type')]);
-  params.delete('type');location.replace(k[5]+(params.size?'?'+params:''));return;
-}
-
-const root=$('accessRoot'),TOOL='gatelog',PER=new S.Period(['day','week','month','year'].includes(params.get('period'))?params.get('period'):'day');
+const root=$('accessRoot'),nav=$('accessNav'),genRoot=$('useRoot'),TOOL='gatelog';
+const PER=new S.Period(periods.includes(params.get('period'))?params.get('period'):'day');
 PER.at=S.parseD(dateValid(params.get('date'))||day());
-let rows=[],generators=[],hrPromise,employees=[],editId='',photos=[],busy=false,openedEditor=false;
-const filters={kind:'',place:'',status:'',query:'',limit:80};
+let rows=[],generators=[],hrPromise,employees=[],editId='',editBase,photos=[],busy=false,ready=false;
+let generator,summarySynced=false;
+const editorDrafts=new Map();
+const filtersByTab=Object.fromEntries(toolbar.map(([key])=>[key,{kind:'',place:'',status:'',query:'',limit:80}]));
+let filters=filtersByTab[page];
+
 function ref(){return S.ymd(PER.at);}
-function setDay(d){if(dateValid(d))PER.at=S.parseD(d);filters.limit=80;}
+function routeURL(tab,date=ref(),period=PER.mode){
+  const url=new URL(location.href);
+  url.searchParams.delete('type');
+  url.searchParams.set('tab',tab);
+  url.searchParams.set('date',date);
+  url.searchParams.set('period',period);
+  return url;
+}
+function updateLocation(method){history[method](null,'',routeURL(page));}
+function setDay(d){
+  if(dateValid(d))PER.at=S.parseD(d);
+  filters.limit=80;
+  updateLocation('replaceState');
+}
+function paintNav(){
+  nav.setAttribute('aria-label',accessTitle());
+  if(!nav.children.length){
+    for(const [id,icon] of toolbar){
+      const b=document.createElement('button');
+      b.type='button';b.className='btn access-tab';b.id='access-tab-'+id;b.dataset.tab=id;
+      b.setAttribute('role','tab');b.setAttribute('aria-controls',id==='generator'?'useRoot':'accessRoot');
+      b.innerHTML='<span class="access-tab-icon" aria-hidden="true">'+icon+'</span><span class="access-tab-label"></span>';
+      nav.append(b);
+    }
+  }
+  for(const b of nav.children){
+    const active=b.dataset.tab===page;
+    b.classList.toggle('on',active);
+    b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;
+    b.querySelector('.access-tab-label').textContent=categoryName(b.dataset.tab);
+  }
+}
+function rememberEditor(){
+  const form=$('accessForm');
+  if(form)editorDrafts.set(page,{id:editId,base:editBase,fields:Object.fromEntries(new FormData(form)),photos:photos.slice(),details:!!form.querySelector('details')?.open});
+  else editorDrafts.delete(page);
+}
+function setHeaderTools(){
+  for(const [id,hide] of [['btnHub',['generator','summary'].includes(page)],['btnReport',true],['btnUp',page==='summary'],['btnSmart',page==='summary']]){
+    const b=$(id);if(b)b.style.display=hide?'none':'';
+    document.querySelectorAll('[data-proxy="'+id+'"]').forEach(el=>{el.style.display=hide?'none':'';});
+  }
+}
+function mountGenerator(){
+  if(!window.GAUsage){
+    genRoot.textContent=L('發電機登記元件未載入，請重新整理。','Generator component could not load. Reload the page.','សូមផ្ទុកទំព័រម្តងទៀត។');
+    return;
+  }
+  if(!generator){
+    generator=GAUsage.mount(genRoot,{tabs:['gen'],tab:'gen',security:true,operatingLog:true,date:ref(),period:PER.mode});
+    return;
+  }
+  generator.state.day=ref();
+  generator.state.month=ref().slice(0,7);
+  generator.state.period=PER.mode;
+  generator.render();
+}
+function generatorPeriod(){
+  if(page!=='generator'||!generator)return;
+  if(dateValid(generator.state.day))PER.at=S.parseD(generator.state.day);
+  if(periods.includes(generator.state.period))PER.mode=generator.state.period;
+}
+function showTab(tab,{date,period,fromHistory=false}={}){
+  if(busy||document.querySelector('.gu-ov, dialog[open]')){
+    if(fromHistory)updateLocation('replaceState');
+    return;
+  }
+  if(tab===page&&!date&&!period)return;
+  generatorPeriod();
+  if(page!=='generator')rememberEditor();
+  if(dateValid(date))PER.at=S.parseD(date);
+  if(periods.includes(period))PER.mode=period;
+  if(!fromHistory&&tab!==page)updateLocation('replaceState');
+  page=tab;filters=filtersByTab[page];editId='';
+  if(!fromHistory)updateLocation('pushState');
+  render();
+  if(page==='summary')void readSummary();
+}
+nav.addEventListener('click',e=>{
+  const b=e.target.closest('[data-tab]');
+  if(b&&nav.contains(b))showTab(b.dataset.tab);
+});
+nav.addEventListener('keydown',e=>{
+  const keys={ArrowRight:1,ArrowLeft:-1};
+  const i=toolbar.findIndex(t=>t[0]===page);
+  const j=e.key==='Home'?0:e.key==='End'?toolbar.length-1:e.key in keys?(i+keys[e.key]+toolbar.length)%toolbar.length:-1;
+  if(j<0)return;
+  e.preventDefault();showTab(toolbar[j][0]);$('access-tab-'+page).focus();
+});
+root.addEventListener('click',e=>{
+  const a=e.target.closest('[data-access-link]');
+  if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  const q=new URL(a.href).searchParams;
+  e.preventDefault();showTab(requestedTab(q),{date:q.get('date'),period:q.get('period')});
+});
+window.addEventListener('popstate',()=>{
+  const q=new URLSearchParams(location.search);
+  showTab(requestedTab(q),{date:q.get('date'),period:q.get('period'),fromHistory:true});
+});
 function savePhotoHtml(entries){
   return entries?.length?'<details><summary>📷 '+E(L('檢視照片','View photos','មើលរូបថត'))+'</summary>'+S.photoListHtml(entries,false)+'</details>':'';
 }
@@ -161,18 +254,30 @@ function filterForm(){
     '<label>'+E(L('搜尋紀錄','Search records','ស្វែងរក'))+'<input type="search" id="accessSearch" value="'+E(filters.query)+'" placeholder="'+E(L('工號／姓名／車牌／證號','ID / name / plate / pass'))+'"></label></div>';
 }
 function render(){
-  root.innerHTML=registerNav()+'<h2>'+listing[1]+' '+E(categoryName(page))+'</h2>'+
+  if(!ready)return;
+  document.title=accessTitle()+' | AC Security';
+  const heading=document.querySelector('.hdr-t1');
+  if(heading)heading.textContent=accessTitle();
+  paintNav();setHeaderTools();
+  root.hidden=page==='generator';genRoot.hidden=page!=='generator';
+  root.setAttribute('aria-labelledby','access-tab-'+page);
+  if(page==='generator'){
+    root.replaceChildren();
+    mountGenerator();
+    return;
+  }
+  root.innerHTML='<h2>'+E(categoryName(page))+'</h2>'+
     (page==='summary'?'':('<div class="row"><button class="btn" id="accessAdd">＋ '+E(L('新增一列','Add a row','បន្ថែមជួរ'))+'</button>'+
       '<button class="btn gh" id="accessPhoto">📷 '+E(L('直拍辨識','Scan with camera','ថតស្កេន'))+'</button>'+
       '<button class="btn gh" id="accessImport">📥 '+E(L('選照片／PDF／Excel','Photo / PDF / Excel','រូបថត / PDF / Excel'))+'</button></div>'+
       '<section id="accessEditor"></section>'))+
     '<div class="card" style="margin-top:8px">'+S.periodNavHtml('accessPeriod')+filterForm()+
     '<button class="btn sm gh" id="accessExport">⬇ Excel</button><div id="accessList"></div></div>';
-  S.bindPeriodNav('accessPeriod',PER,()=>{filters.limit=80;$('accessDate').value=ref();stampNav();renderList();});
+  S.bindPeriodNav('accessPeriod',PER,()=>{filters.limit=80;$('accessDate').value=ref();updateLocation('replaceState');renderList();});
   $('accessDate').onchange=e=>{
     setDay(e.target.value);
     root.querySelector('.plabel').textContent=PER.label();
-    stampNav();renderList();
+    renderList();
   };
   for(const [id,key] of [['accessKind','kind'],['accessPlace','place'],['accessStatus','status'],['accessSearch','query']]){
     const field=$(id);
@@ -183,13 +288,14 @@ function render(){
     $('accessAdd').onclick=()=>presentEditor();
     $('accessPhoto').onclick=()=>scan(true);
     $('accessImport').onclick=()=>scan(false);
-    if(openedEditor)presentEditor(editId?rows.find(r=>r.id===editId):null,false);
+    const draft=editorDrafts.get(page);
+    if(draft){
+      const original=draft.id?rows.find(r=>r.id===draft.id&&A.live(r)):null;
+      if(original||!draft.id)presentEditor(draft.base||original,false,draft);
+      else editorDrafts.delete(page);
+    }
   }
   renderList();
-}
-function stampNav(){
-  const old=root.querySelector('.access-nav');
-  if(old)old.outerHTML=registerNav();
 }
 function listRows(){
   const types=A.distinctRows(rows.filter(A.live));
@@ -225,13 +331,12 @@ function renderList(){
     captions.map(label=>'<th scope="col">'+E(label)+'</th>').join('')+'</tr></thead><tbody>'+
     list.slice(0,filters.limit).map(r=>{
       const t=A.stamps(r),who=[r.emp,r.name,r.plate,r.unit].filter(Boolean).join(' · '),category=A.pageKind(r);
-      const target=toolbar.find(x=>x[0]===category);
       const details=page==='gate'?[r.name,r.plate,translate(typeMap,r.visitorType),r.host,r.dept,translate(reasons,r.reason),r.pass,r.org,r.emp,r.note]:
         page==='warehouse'?[historicalPlace(r.place),r.emp,r.name,r.staffDept||r.dept,translate(reasons,r.reason),r.note]:
         page==='forklift'?[r.plate,r.emp,r.name,translate(work,r.reason),r.note]:[who,summaryDetails(r)];
       const action=t.outTime?showStamp(t.outDate,t.outTime,r.date):E(L('登記出','Record out','កត់ត្រាចេញ'));
       const out=page==='summary'?showStamp(t.outDate,t.outTime,r.date):'<button class="btn sm gh" data-open="'+E(r.id)+'" data-exit="'+(!t.outTime)+'" aria-label="'+E(t.outTime?L('編輯這一列','Edit row','កែជួរ'):L('登記出','Record out','កត់ត្រាចេញ'))+'">'+action+'</button>';
-      return '<tr><td>'+E(r.date)+'</td>'+(page==='summary'?'<td><a href="'+E(target[5]+'?date='+r.date+'&period=day')+'">'+E(categoryName(category))+'</a></td>':'')+
+      return '<tr><td>'+E(r.date)+'</td>'+(page==='summary'?'<td><a data-access-link href="'+E(routeURL(category,r.date,'day').href)+'">'+E(categoryName(category))+'</a></td>':'')+
         '<td>'+showStamp(t.inDate,t.inTime,r.date)+'</td><td>'+out+'</td>'+details.map((v,i)=>'<td>'+E(v||'')+(i===details.length-1&&(r.scanId||r.photos?.length)?' 📎':'')+'</td>').join('')+'</tr>';
     }).join('')+(!count?'<tr><td colspan="'+captions.length+'">'+E(L('這段期間沒有紀錄','No records in this period','គ្មានកំណត់ត្រា'))+'</td></tr>':'')+
     '</tbody></table></div>'+(count>filters.limit?'<button class="btn gh sm" id="accessMore">'+E(L('更多紀錄','More records','កំណត់ត្រាបន្ថែម'))+'</button>':'');
@@ -268,21 +373,30 @@ function formBody(row){
     '<div id="accessAttachments"></div></details>'+
     '<datalist id="accessEmployees"></datalist><datalist id="accessDepartments">'+departments.map(v=>'<option value="'+E(v)+'"></option>').join('')+'</datalist>';
 }
-function presentEditor(row,scroll=true){
+function presentEditor(row,scroll=true,draft){
   const existing=row||{},section=$('accessEditor');if(!section)return;
-  openedEditor=true;editId=existing.id||'';photos=(existing.photos||[]).slice();
+  editBase=existing;editId=existing.id||'';photos=(draft?.photos||existing.photos||[]).slice();
   const scan=rows.find(r=>r.id===existing.scanId);
   section.innerHTML='<form class="card" id="accessForm"><h3>'+E(editId?L('編輯這一列','Edit this row','កែជួរនេះ'):L('新增一列','New row','ជួរថ្មី'))+'</h3>'+
     formBody(existing)+'<p id="accessError" role="status"></p><div class="row"><button type="submit" class="btn">'+E(L('儲存','Save','រក្សាទុក'))+'</button>'+
     (!editId?'<button type="submit" class="btn gh" value="next">'+E(L('儲存並續登','Save & add next','រក្សាទុក និងបន្ថែម'))+'</button>':'<button type="button" id="accessDelete" class="btn err sm">'+E(L('刪除','Delete','លុប'))+'</button>')+
     '<button type="button" id="accessCancel" class="btn gh sm">'+E(L('關閉','Close','បិទ'))+'</button></div>'+savePhotoHtml(scan?.photos)+'</form>';
   const form=$('accessForm');
+  if(draft){
+    for(const [name,value] of Object.entries(draft.fields)){
+      const input=form.elements.namedItem(name);
+      if(input&&input.type==='select-one'&&value&&!Array.from(input.options).some(o=>o.value===value))input.add(new Option(value,value));
+      if(input)input.value=value;
+    }
+    const details=form.querySelector('details');
+    if(details)details.open=draft.details;
+  }
   const attach=$('accessAttachments'),drawPhotos=()=>{
     attach.innerHTML=S.photoListHtml(photos,true);
     attach.querySelectorAll('.del').forEach((e,i)=>e.onclick=()=>{photos.splice(i,1);drawPhotos();});
   };
   drawPhotos();
-  $('accessCancel').onclick=()=>{openedEditor=false;editId='';section.replaceChildren();};
+  $('accessCancel').onclick=()=>{editorDrafts.delete(page);editId='';section.replaceChildren();};
   $('accessAttach').onclick=()=>{if(photos.length<4)S.pickPhoto(img=>{if(!form.isConnected||photos.length>=4)return;photos.push(img);drawPhotos();},800,4-photos.length);};
   const lookup=async()=>{
     await getHR();if(!form.isConnected)return;
@@ -316,7 +430,7 @@ function presentEditor(row,scroll=true){
         return old?current.map(r=>r.id===old.id?saved:r):current.concat(saved);
       });
       S.clearDeleted(TOOL,saved);schedule(saved);
-      setDay(row.inDate||row.outDate);openedEditor=false;editId='';render();
+      editorDrafts.delete(page);setDay(row.inDate||row.outDate);editId='';render();
       S.toast('✓ '+L('已儲存','Saved','បានរក្សាទុក'),'ok');
       if(e.submitter?.value==='next')presentEditor({...(page==='forklift'?{plate:row.plate,reason:row.reason}:page==='warehouse'?{place:row.place}:{})});
     }catch(err){$('accessError').textContent=err.message;}
@@ -328,7 +442,7 @@ function presentEditor(row,scroll=true){
     const tomb={...existing,_del:true,updatedAt:new Date().toISOString()};
     try{
       await write(list=>list.map(r=>r.id===tomb.id?tomb:r));S.markDeleted(TOOL,tomb);schedule(tomb);
-      openedEditor=false;editId='';render();
+      editorDrafts.delete(page);editId='';render();
     }catch(e){$('accessError').textContent=e.message;}
     finally{busy=false;}
   };
@@ -434,7 +548,7 @@ function scan(capture){
         }
         return next;
       });
-      if(last){setDay(last);schedule({date:last});openedEditor=false;render();}
+      if(last){setDay(last);schedule({date:last});rememberEditor();render();}
       S.toast(L('新增 ','Added ')+added+' · '+L('補齊 ','Completed ')+updated+' · '+L('略過 ','Skipped ')+skipped,'ok');
     }
   },capture);
@@ -445,26 +559,50 @@ async function refreshSummary(options){
   renderList();
   if(values[0].status==='rejected'&&values[1]?.status==='rejected')throw values[0].reason;
 }
-$('hdr').innerHTML=S.headerHtml(listing[1],categoryName(page),'AC SECURITY');
-S.bindHeader(TOOL,page==='summary'?{onDownload:refreshSummary}:{onUpload:upload,onDownload:download,onSmartImport:()=>scan(false)});
-const hidden=page==='summary'?['btnHub','btnReport','btnUp']:['btnReport'];
-for(const id of hidden){
-  const b=$(id);if(b)b.style.display='none';
-  document.querySelectorAll('[data-proxy="'+id+'"]').forEach(e=>{e.style.display='none';});
+async function readSummary(){
+  if(!window.GAUsage)return;
+  try{
+    generators=await GAUsage.readGeneratorRuns();
+    if(page==='summary')renderList();
+    if(summarySynced)return;
+    summarySynced=true;
+    generators=await GAUsage.readGeneratorRuns({auto:true,silent:true});
+    if(page==='summary')renderList();
+  }catch(err){summarySynced=false;S.bootError(err);}
 }
-if(page!=='summary'){
-  S.registerAutoUploader(TOOL,upload);
-  S.registerAutoDownloader(TOOL,download);
+$('hdr').innerHTML=S.headerHtml('🚪',accessTitle(),'AC SECURITY');
+S.bindHeader(TOOL,{onUpload:upload,onDownload:download,onSmartImport:()=>scan(false)});
+S.registerAutoUploader(TOOL,upload);
+S.registerAutoDownloader(TOOL,download);
+function bindSpecialSync(id,run){
+  const button=$(id);
+  if(!button)return;
+  const standard=button.onclick;
+  button.onclick=function(e){
+    if(page!=='generator'&&page!=='summary')return standard?.call(button,e);
+    const menu=$('secMoreMenu'),more=$('btnMore');
+    if(menu)menu.hidden=true;
+    more?.setAttribute('aria-expanded','false');
+    if(button.disabled)return;
+    button.disabled=true;
+    Promise.resolve().then(run).catch(S.bootError).finally(()=>{button.disabled=false;});
+  };
 }
-window.onLangChange=render;
+bindSpecialSync('btnDown',()=>page==='generator'?generator?.download():refreshSummary());
+bindSpecialSync('btnUp',()=>page==='generator'?generator?.upload():undefined);
+bindSpecialSync('btnSmart',()=>{if(page==='generator')genRoot.querySelector('[data-act=doc]')?.click();});
+window.onLangChange=()=>{
+  if(!ready)return;
+  if(page==='generator')generatorPeriod();else rememberEditor();
+  render();
+};
 S.dataReady().then(async()=>{
-  rows=await S.dbGet(TOOL,[]);render();
-  if(page==='summary'){
-    generators=await (window.GAUsage?.readGeneratorRuns()||[]);renderList();
-    void refreshSummary({auto:true,silent:true}).catch(()=>{});
-  }else{
-    void download({auto:true,silent:true}).catch(()=>{});
-  }
+  rows=await S.dbGet(TOOL,[]);
+  ready=true;
+  if(params.has('type'))updateLocation('replaceState');
+  render();
+  if(page==='summary')void readSummary();
+  void download({auto:true,silent:true}).catch(()=>{});
   S.markPageReady();
 }).catch(S.bootError);
 })();
