@@ -63,7 +63,7 @@
 
 <div class="wrap">
   <div id="pnavHost"></div>
-  <div id="secPTab"></div>
+  <div id="attToday" class="card" aria-live="polite"></div><div id="secPTab"></div>
 
   <!-- ═══ 排班表 ═══ -->
   <div class="page" id="p-grid">
@@ -202,7 +202,7 @@
 
 <div id="toastwrap"></div>
 <script src="./shared/sec-core.js?v=20261123b"></script>
-<script src="./shared/sec-visual-v1.js?v=20261207.0432" defer></script>
+<!-- Attendance: FX off by default; opt-in control below -->
 <script src="./shared/sec-period-table.js?v=20261207.0432"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
 <script src="./shared/ac-tg-chart.js?v=20261106d"></script>
@@ -232,6 +232,10 @@ var ATT_LOG = [];      /* normalized raw punches from day/night attendance workb
 var ATT_META = {};     /* { 'YYYY-MM|staffKey': last edit ISO timestamp } */
 var STAFF = [], BRUSH = 'W', CH = {}, TOOL = 'attendance';
 var PER = new SEC.Period('month'), DRAGGING = false;
+var ATT_FAST_KEY='ac_sec_att_fast_view_v1',ATT_HYDRATED=false,ATT_SYNCED={},ATT_MONTH_BUSY={},ATT_RENDER_TOKEN=0,ATT_REMOTE_MONTHS=[],ATT_VIEW_SIG='';
+var ATT_DATE=new URLSearchParams(location.search).get('date')||'';
+if(!/^20\d\d-\d\d-\d\d$/.test(ATT_DATE))ATT_DATE='';
+var ATT_DAY=ATT_DATE||SEC.ymd();
 
 var CODE = {
   W: { zh:'出勤', en:'Work',    km:'ធ្វើការ',        hr:1 },
@@ -316,17 +320,14 @@ window.rkPhoto=function(q){var N=function(v){return String(v==null?'':v).toLower
   var hit=null;(q||[]).some(function(x){var s=String(x||'').replace(/\s*·\s*[A-Z]$/,'').trim();if(!s)return false;var k=K(s);hit=(k&&k.length>=3&&L.filter(function(r){return K(r.empId)===k})[0])||L.filter(function(r){return N(r.name)&&N(r.name)===N(s)})[0]||null;return !!hit});return hit?hit.photo:''};
 
 async function load() {
-  ATT = await SEC.dbGet(LS, {});
-  ATT_LOG = await SEC.dbGet(LS_RAW, []);
-  ATT_META = await SEC.dbGet(LS_META, {});
-  ATT_INFO=await SEC.dbGet(LS_INFO,{});
-  await loadStaff();captureAttendanceInfo();await save();
+  var data=await Promise.all([SEC.dbGet(LS,{}),SEC.dbGet(LS_RAW,[]),SEC.dbGet(LS_META,{}),SEC.dbGet(LS_INFO,{}),SEC.Personnel.read()]);
+  ATT=data[0]||{};ATT_LOG=data[1]||[];ATT_META=data[2]||{};ATT_INFO=data[3]||{};ALL_STAFF=Array.isArray(data[4].db)?data[4].db:[];ATT_HYDRATED=true;
 }
 async function loadStaff() {
   var data=await SEC.Personnel.read();ALL_STAFF=Array.isArray(data.db)?data.db:[];
   STAFF=attendanceMonthStaff(ym());
 }
-function save() { return Promise.all([SEC.dbPut(LS,ATT),SEC.dbPut(LS_RAW,ATT_LOG),SEC.dbPut(LS_META,ATT_META),SEC.dbPut(LS_INFO,ATT_INFO)]); }
+function save() { attCacheMonth();return Promise.all([SEC.dbPut(LS,ATT),SEC.dbPut(LS_RAW,ATT_LOG),SEC.dbPut(LS_META,ATT_META),SEC.dbPut(LS_INFO,ATT_INFO)]); }
 function normEmpId(v) {
   var s = String(v == null ? '' : v).trim().toUpperCase();
   if (/^A?\d+$/.test(s)) return s.replace(/^A/, '').replace(/^0+(?=\d)/, '');
@@ -372,7 +373,8 @@ document.getElementById('hdr').innerHTML = SEC.headerHtml('🕐', '保安出勤'
 document.getElementById('pnavHost').innerHTML = SEC.periodNavHtml('pnav');
 SEC.bindHeader(TOOL, { onUpload: function () { return guardClick('up', doUpload); }, onDownload: function () { return guardClick('down', doDownload); }, onTelegram: function () { return guardClick('tg', openAttendanceTelegram); }, onSmartImport: impExcel });
 PER.setMode('month');
-var paintPeriodNav = SEC.bindPeriodNav('pnav', PER, function () { renderAll(); });
+if(ATT_DATE)PER.at=SEC.parseD(ATT_DATE)||PER.at;
+var paintPeriodNav = SEC.bindPeriodNav('pnav', PER, function () { ATT_DAY=SEC.ymd(PER.at);renderAll();if(ATT_HYDRATED)attRefreshMonth(ym()); });
 document.getElementById('tabs').addEventListener('click', function (e) {
   var b = SEC.closest(e.target, '.tab'); if (!b) return;
   document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('on'); });
@@ -401,7 +403,8 @@ function repaintPnavLang() {
 }
 window.onLangChange = function () { applyAttLang(); repaintPnavLang(); var il = document.getElementById('impLog'); if (il) il.innerHTML = ''; renderAll(); };
 applyAttLang();
-SEC.dataReady().then(load).then(function () { renderAll(); SEC.markPageReady(); }).catch(SEC.bootError);
+attShowCached();
+SEC.dataReady().then(load).then(function () { renderAll();SEC.markPageReady(); }).catch(SEC.bootError);
 /* ═══ 智慧匯入／參考報告登記（2026-10-22）：同一個 impExcel、同一套 Telegram 摘要邏輯 ═══ */
 SEC.registerImporter(TOOL, { default:'excel', kinds:{
   excel:{ label:{ zh:'出勤表', en:'Attendance sheet', km:'តារាងវត្តមាន' }, accept:'excel', run:function () { return impExcel(); } } } });
@@ -438,7 +441,61 @@ async function syncStaff() {
 }
 
 /* ═══ 排班表 ═══ */
-function renderAll() { STAFF=attendanceMonthStaff(ym()); renderGrid(); renderSum(); renderFee(); renderRaw(); renderAna(); }
+function attShowCached(){
+  var raw;try{raw=JSON.parse(localStorage.getItem(ATT_FAST_KEY)||'null');}catch(_){}
+  var cached=raw&&raw.month===ATT_DAY.slice(0,7)?raw:null;
+  attPaintDay(cached?cached.people:[],cached?cached.rows:{},cached?'cache':'loading');
+}
+function attPaintDay(people,rows,state){
+  var host=document.getElementById('attToday');if(!host)return;
+  var day=ATT_DAY,dd=day.slice(8),E=SEC.esc,display=people.map(function(p){return {name:p.name||key(p),shift:p.shift,code:rows[key(p)]?.[dd]||''};});
+  var count=display.filter(p=>p.code==='W'||p.code==='O').length;
+  var markup='<h3>📅 '+E(t('每日出勤','Daily attendance','វត្តមានប្រចាំថ្ងៃ'))+'</h3><div class="row"><input id="attDayInput" type="date" value="'+E(day)+'"><b>'+count+' / '+display.length+'</b><small>'+E(state==='loading'?t('讀取本機資料中','Reading local data','កំពុងអានទិន្នន័យ'):state==='cache'?t('上次快取，等待同步','Last saved cache; awaiting sync','ទិន្នន័យចាស់ រង់ចាំសមកាលកម្ម'):t('本機紀錄','Local records','កំណត់ត្រាក្នុងឧបករណ៍'))+'</small><button id="attFx" type="button" class="btn sm gh">⚙ FX '+(window.SECVisual?'ON':'OFF')+'</button></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px">'+['A','C'].map(function(sh){var a=display.filter(p=>sh==='A'?['A','B','D'].includes(p.shift):['C','N'].includes(p.shift));return '<div><b>'+E(sh==='A'?t('日班','Day shift','វេនថ្ងៃ'):t('夜班','Night shift','វេនយប់'))+' '+a.filter(p=>p.code==='W'||p.code==='O').length+'/'+a.length+'</b>'+a.map(p=>'<div style="padding:3px 0;overflow-wrap:anywhere">'+E(p.name)+' · '+E(p.code?codeLabel(p.code):t('未登記','Not marked','មិនទាន់កត់'))+'</div>').join('')+'</div>';}).join('')+'</div>';
+  if(host.dataset.last===markup)return;host.dataset.last=markup;host.innerHTML=markup;
+  host.querySelector('#attDayInput').onchange=function(){if(!this.value)return;ATT_DAY=this.value;PER.at=SEC.parseD(ATT_DAY);paintPeriodNav();renderAll();attRefreshMonth(ym());};
+  host.querySelector('#attFx').onclick=function(){if(window.SECVisual){document.getElementById('sv-settings')?.click();return;}var js=document.createElement('script');js.src='./shared/sec-visual-v1.js?v=20261207.0432';js.onload=function(){document.getElementById('sv-settings')?.click();};document.head.appendChild(js);};
+}
+function attCacheMonth(){
+  if(!ATT_HYDRATED)return;
+  var m=ym(),people=STAFF.map(p=>({id:p.id,empId:p.empId,name:p.name,shift:p.shift,_attKey:p._attKey}));
+  try{localStorage.setItem(ATT_FAST_KEY,JSON.stringify({month:m,people:people,rows:ATT[m]||{},at:Date.now()}));}catch(_){}
+}
+async function attReadSmart(action,bucket){
+  var u=SEC.getCfg().gasUrl;if(!u)throw Error('GAS URL unavailable');
+  var ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
+  try{var q=new URLSearchParams({action:action,tool:'attendance',_:String(Date.now())});if(bucket)q.set('bucket',bucket);
+    var res=await fetch(u+(u.includes('?')?'&':'?')+q,{cache:'no-store',signal:ctrl.signal});var j=await res.json();if(!res.ok||j.ok===false)throw Error(j.error||'Cloud error');return j.data===undefined?j:j.data;
+  }finally{clearTimeout(timer);}
+}
+async function attRefreshMonth(m,force){
+  if(!ATT_HYDRATED||!navigator.onLine||!/^20\d\d-\d\d$/.test(m))return false;
+  if(ATT_MONTH_BUSY[m])return ATT_MONTH_BUSY[m];
+  if(!force&&ATT_SYNCED[m]&&Date.now()-ATT_SYNCED[m]<300000)return true;
+  var job=(async()=>{
+    try{
+      var manifest=await attReadSmart('smartManifest');
+      if(!manifest||!manifest.exists){if(manifest&&manifest.legacy)throw Error('Legacy cloud: use full download');return false;}
+      var keys=Object.keys(manifest.hashes||{});ATT_REMOTE_MONTHS=Array.from(new Set(keys.map(k=>/^m:(20\d\d-\d\d)/.exec(k)?.[1]).filter(Boolean))).sort();
+      var wanted=keys.filter(k=>k==='m:'+m||k.startsWith('m:'+m+'~')),incoming=[];
+      for(var k of wanted){var b=await attReadSmart('smartBucket',k);if(!b||!Array.isArray(b.records))throw Error('Missing attendance bucket');incoming.push(...b.records);await new Promise(r=>setTimeout(r,0));}
+      var local=Object.entries(ATT[m]||{}).map(([k,d])=>attendanceRowRecord(m,k,d)).concat(ATT_LOG.filter(r=>String(r.date||'').slice(0,7)===m).map(r=>({...r,_k:'raw'})));
+      var merged=SEC.mergeRecords(TOOL,local,incoming).records,next={},raw=[],meta={},info={};
+      for(var r of merged){if(r.month===m&&r.detail){var id=String(r._attKey||r.empId||r.name||'');if(!id)continue;next[id]=r.detail;meta[m+'|'+id]=r.updatedAt||'';info[m+'|'+id]={id:r._personId||'',empId:r.empId||'',name:r.name||id,shift:r.shift||'',post:r.post||'',_attKey:id};}else if(r.date?.slice(0,7)===m&&(r._k==='raw'||/^AR-/.test(r.id||'')))raw.push(r);}
+      var changed=JSON.stringify(ATT[m]||{})!==JSON.stringify(next)||JSON.stringify(local.filter(r=>r._k==='raw'))!==JSON.stringify(raw);
+      if(changed){ATT[m]=next;ATT_LOG=ATT_LOG.filter(r=>String(r.date||'').slice(0,7)!==m).concat(raw);Object.assign(ATT_META,meta);Object.assign(ATT_INFO,info);await save();if(ym()===m)renderAll();}
+      ATT_SYNCED[m]=Date.now();return true;
+    }catch(e){console.warn('Attendance month refresh:',e.message);return false;}
+  })();ATT_MONTH_BUSY[m]=job;try{return await job;}finally{delete ATT_MONTH_BUSY[m];}
+}
+function renderAll(){
+  if(!ATT_HYDRATED)return;STAFF=attendanceMonthStaff(ym());
+  var p=document.querySelector('#tabs .tab.on')?.dataset.p||'grid';
+  attPaintDay(STAFF,ATT[ym()]||{},'local');attCacheMonth();
+  if(p==='grid'){var signature=JSON.stringify([ym(),SEC.lang(),hrDay(),STAFF.map(r=>[key(r),r.name,r.shift,r.status]),ATT[ym()]||{}]);if(signature!==ATT_VIEW_SIG){ATT_VIEW_SIG=signature;renderGrid();}}
+  else if(p==='sum'){renderSum();renderRaw();}
+  else if(p==='fee')renderFee();else if(p==='ana')renderAna();
+}
 
 function renderGrid() {
   var tbl = document.getElementById('gridT'), empty = document.getElementById('gridEmpty'), wrap = document.getElementById('gridWrap');
@@ -506,7 +563,7 @@ function paint(el) {
     if (v && CODE[v]) hrs += CODE[v].hr * hrDay();
   });
   tr.querySelector('.sum').innerHTML = '<b>' + hrs + '</b>';
-  renderKpi();
+  renderKpi();attPaintDay(STAFF,ATT[ym()]||{},'local');attCacheMonth();
 }
 function fillMonth() {
   if (!STAFF.length) { SEC.toast('⚠ ' + t('尚無人員', 'No staff yet', 'មិនទាន់មានបុគ្គលិក'), 'warn'); return; }
@@ -1129,7 +1186,8 @@ function clearMonth() {
   save(); renderAll(); SEC.scheduleAutoCloudSync(TOOL, 'attendance-clear-month', cleared);
   SEC.toast('🗑 ' + t('已清空 ' + cleared, cleared + ' cleared', 'បានសម្អាត ' + cleared), 'ok');
 }
-async function doUpload() {
+async function doUpload(opts) {
+  if(opts&&opts.auto&&!opts.manual&&/^(startup-reconcile|resume|page-resume|app-resume|network-restored)$/.test(opts.reason||''))return true;
   if(!await SEC.Personnel.upload())return false;
   await loadStaff();captureAttendanceInfo();
   var now = new Date().toISOString();
@@ -1149,6 +1207,7 @@ async function doUpload() {
     hours: current.reduce(function (a, x) { return a + x.hours; }, 0) });
 }
 async function doDownload(opts) {
+  if(opts&&opts.auto&&!opts.manual&&/^(startup-reconcile|resume|page-resume|app-resume|network-restored)$/.test(opts.reason||'')){var ok=await attRefreshMonth(ym(),false);SEC.noteNet(TOOL,ok);return ok;}
   if (!(opts && opts.auto) && !confirm('⬇️☁ ' + t('下載會與本機出勤資料合併；相同月份／人員以最新資料更新，空白欄位會先確認並保留舊值。繼續？', 'Download merges with attendance on this device; the newest data wins for the same month / person, and blank fields keep old values after confirmation. Continue?', 'ការទាញយកនឹងបញ្ចូលជាមួយទិន្នន័យលើឧបករណ៍; ទិន្នន័យថ្មីជាងឈ្នះ ហើយវាលទទេរក្សាតម្លៃចាស់។ បន្តទេ?'))) return false;
   await SEC.Personnel.pull({auto:!!(opts&&opts.auto)});await loadStaff();captureAttendanceInfo();
   var local = attendanceCloudRecords();
@@ -1407,26 +1466,26 @@ function openAttendanceTelegram() {
 function pushSummary() { return openAttendanceTelegram(); }
 SEC.registerAutoUploader(TOOL, function (opts) { return doUpload(opts); });
 SEC.registerAutoDownloader(TOOL, function (opts) { return doDownload(opts); });
-window.addEventListener('load', function () { setTimeout(function () { SEC.startAutoCloudSync(TOOL); }, 350); });
+window.addEventListener('load', function () { setTimeout(function () { SEC.startAutoCloudSync(TOOL); }, 1000); });
 
 
 /* 2026-12-02 Paul：保安出勤的人員卡看不懂（只列 1 W 2 W…）→ 學 PSJHR 員工卡：照片、基本資料、當月重點、月曆、每月歷史 */
 function attPersonStats(k,m){var row=(ATT[m]||{})[k]||{},c={W:0,O:0,R:0,L:0,A:0,H:0},hrs=0;Object.keys(row).forEach(function(d){var v=row[d];if(!CODE[v])return;c[v]++;hrs+=CODE[v].hr*hrDay();});var w=c.W+c.O,b=c.L+c.A;return{c:c,hrs:hrs,rate:w+b?Math.round(w/(w+b)*100):null,row:row};}
 function attPersonHtml(k,m){
   m=m||ym();var r=attStaffForKey(k,m)||{},S=attPersonStats(k,m),c=S.c,esc=SEC.esc;
-  var months=Object.keys(ATT||{}).filter(function(x){var rw=(ATT[x]||{})[k];return rw&&Object.keys(rw).some(function(d){return !!CODE[rw[d]];});}).sort().reverse();
+  var months=Array.from(new Set([m].concat(ATT_REMOTE_MONTHS,Object.keys(ATT||{})))).sort().reverse();
   var col={W:'#16a34a',O:'#2563eb',R:'#94a3b8',L:'#f59e0b',A:'#dc2626',H:'#7c3aed'};
   var nd=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate(),first=(new Date(m+'-01T00:00:00').getDay()+6)%7,cal='';
   for(var i=0;i<first;i++)cal+='<i></i>';
   for(var d=1;d<=nd;d++){var v=S.row[d]||S.row[SEC.p2(d)]||'';cal+='<i style="'+(v&&col[v]?'background:'+col[v]+';color:#fff':'')+'" title="'+esc(m+'-'+SEC.p2(d)+' '+(v?codeLabel(v):''))+'"><b>'+d+'</b>'+(v?'<small>'+esc(v)+'</small>':'')+'</i>';}
   var tile=function(n,l,cl){return '<div class="apc-t"><b'+(cl?' style="color:'+cl+'"':'')+'>'+n+'</b><small>'+esc(l)+'</small></div>';};
-  return '<div class="apc" data-apc="'+esc(k)+'"><div class="apc-h">'+(r.photo?'<img src="'+esc(r.photo)+'" alt="">':'<span class="apc-ph">👮</span>')+'<div><h3>'+esc(r.name||k)+'</h3><p>'+esc([r.empId,r.position,r.shift?t('班別 ','Shift ','វេន ')+r.shift:'',r.post].filter(Boolean).join(' · '))+'</p><p>'+esc([r.joinDate?t('到職 ','Joined ','ចូល ')+r.joinDate:'',r.phone,r.company].filter(Boolean).join(' · '))+'</p></div></div>'+
+  return '<div class="apc" data-apc="'+esc(k)+'"><div class="apc-h">'+(r.photo?'<img loading="lazy" decoding="async" src="'+esc(r.photo)+'" alt="">':'<span class="apc-ph">👮</span>')+'<div><h3>'+esc(r.name||k)+'</h3><p>'+esc([r.empId,r.position,r.shift?t('班別 ','Shift ','វេន ')+r.shift:'',r.post].filter(Boolean).join(' · '))+'</p><p>'+esc([r.joinDate?t('到職 ','Joined ','ចូល ')+r.joinDate:'',r.phone,r.company].filter(Boolean).join(' · '))+'</p></div></div>'+
     '<h4>📅 '+esc(m)+'</h4><div class="apc-ts">'+tile(c.W,t('出勤','Work','ធ្វើការ'),col.W)+tile(c.O,t('加班','OT','ថែម'),col.O)+tile(c.R,t('例休','Rest','សម្រាក'))+tile(c.L,t('請假','Leave','ច្បាប់'),col.L)+tile(c.A,t('曠職','Absent','អវត្តមាន'),col.A)+tile(S.hrs,t('工時','Hours','ម៉ោង'))+tile(S.rate==null?'—':S.rate+'%',t('出勤率','Rate','អត្រា'))+'</div>'+
     '<div class="apc-cal">'+['一','二','三','四','五','六','日'].map(function(x,i){return '<em>'+esc(SEC.lang()==='zh'?x:['M','T','W','T','F','S','S'][i])+'</em>';}).join('')+cal+'</div>'+
     '<p class="hint">'+Object.keys(CODE).map(function(x){return '<span style="color:'+(col[x]||'')+'">■</span> '+x+' '+esc(codeLabel(x));}).join('　')+'</p>'+
-    '<h4>🗓 '+esc(t('每月歷史（點月份看那個月）','Monthly history (tap a month)','ប្រវត្តិប្រចាំខែ'))+'</h4><div class="apc-ms">'+(months.map(function(x){var q=attPersonStats(k,x).c,qq=attPersonStats(k,x);return '<button type="button" data-apm="'+esc(x)+'" class="'+(x===m?'on':'')+'"><b>'+esc(x)+'</b><span>✅'+(q.W+q.O)+' · 🟡'+q.L+' · 🔴'+q.A+'</span><small>'+qq.hrs+' h · '+(qq.rate==null?'—':qq.rate+'%')+'</small></button>';}).join('')||'<p class="hint">—</p>')+'</div></div>';
+    '<h4>🗓 '+esc(t('每月歷史（點月份看那個月）','Monthly history (tap a month)','ប្រវត្តិប្រចាំខែ'))+'</h4><div class="apc-ms">'+(months.map(function(x){return '<button type="button" data-apm="'+esc(x)+'" class="'+(x===m?'on':'')+'"><b>'+esc(x)+'</b><small>'+esc(t('點選載入','Tap to load','ចុចដើម្បីអាន'))+'</small></button>';}).join('')||'<p class="hint">—</p>')+'</div></div>';
 }
-function attPersonBind(root,k){if(!root)return;root.querySelectorAll('[data-apm]').forEach(function(b){b.onclick=function(){var box=b.closest('.apc');if(!box)return;var w=document.createElement('div');w.innerHTML=attPersonHtml(k,b.dataset.apm);box.replaceWith(w.firstChild);attPersonBind(root,k);};});}
+function attPersonBind(root,k){if(!root)return;root.querySelectorAll('[data-apm]').forEach(function(b){b.onclick=async function(){var box=b.closest('.apc');if(!box)return;var m=b.dataset.apm;b.disabled=true;await attRefreshMonth(m);if(!box.isConnected)return;var w=document.createElement('div');w.innerHTML=attPersonHtml(k,m);box.replaceWith(w.firstChild);attPersonBind(root,k);};});}
 function attPersonOpen(k){
   var list=STAFF.map(key),i=Math.max(0,list.indexOf(k));
   var ov=document.getElementById('apcOv');if(!ov){ov=document.createElement('div');ov.id='apcOv';ov.setAttribute('data-keynote','off');document.body.appendChild(ov);}
@@ -1449,13 +1508,13 @@ document.addEventListener('click',function(e){
   e.stopPropagation();e.preventDefault();attPersonOpen(key(r));
 },true);
 /* 2026-11-26 日週月年期間總表（學 sewing，一體適用）：每次 renderAll 後畫 */
-(function(){var _ra=renderAll;renderAll=function(){var r=_ra.apply(this,arguments);try{if(SEC.periodTable){var rows=[];Object.keys(ATT||{}).forEach(function(m){Object.keys(ATT[m]||{}).forEach(function(k){var x=ATT[m][k]||{};Object.keys(x).forEach(function(d){if(CODE[x[d]]){var st=attStaffForKey(k,m)||{};rows.push({date:m+'-'+SEC.p2(parseInt(d,10)),c:x[d],k:k,empId:st.empId||'',name:st.name||k,shift:st.shift||'',post:st.post||''});}});});});
+(function(){var _ra=renderAll;renderAll=function(){var r=_ra.apply(this,arguments);if(!ATT_HYDRATED)return r;var token=++ATT_RENDER_TOKEN;setTimeout(function(){if(token!==ATT_RENDER_TOKEN)return;try{if(SEC.periodTable){var rows=[];var range=PER.range(),months=Object.keys(ATT||{}).filter(m=>m>=range.from.slice(0,7)&&m<=range.to.slice(0,7));months.forEach(function(m){var people=new Map(attendanceMonthStaff(m).map(p=>[key(p),p]));Object.keys(ATT[m]||{}).forEach(function(k){var x=ATT[m][k]||{},st=people.get(k)||ATT_INFO[attMetaKey(m,k)]||{};Object.keys(x).forEach(function(d){if(CODE[x[d]]){rows.push({date:m+'-'+SEC.p2(parseInt(d,10)),c:x[d],k:k,empId:st.empId||'',name:st.name||k,shift:st.shift||'',post:st.post||''});}});});});
  SEC.periodTable('secPTab',{per:PER,rows:rows,date:function(r){return r.date;},metrics:[
  {zh:'出勤人日',en:'Man-days',km:'ថ្ងៃធ្វើការ',color:'#16a34a',v:function(a){return a.filter(function(r){return r.c==='W'||r.c==='O';}).length;}},
  {zh:'加班',en:'OT',km:'ថែមម៉ោង',color:'#2563eb',v:function(a){return a.filter(function(r){return r.c==='O';}).length;}},
  {zh:'請假',en:'Leave',km:'ច្បាប់',color:'#f59e0b',v:function(a){return a.filter(function(r){return r.c==='L';}).length;}},
  {zh:'曠職',en:'Absent',km:'អវត្តមាន',color:'#dc2626',v:function(a){return a.filter(function(r){return r.c==='A';}).length;}},
- {zh:'出勤率',en:'Rate',km:'អត្រា',total:false,v:function(a){var w=a.filter(function(r){return r.c==='W'||r.c==='O';}).length,b=a.filter(function(r){return r.c==='L'||r.c==='A';}).length;return w+b?Math.round(w/(w+b)*100):null;},fmt:function(v){return v+'%';},colorFn:function(v){return v==null?'':v>=92?'#16a34a':v>=88?'#d97706':'#dc2626';}}],bar:[0,2,3],list:{cols:[{zh:'日期',en:'Date',km:'ថ្ងៃ',v:function(r){return r.date;}},{zh:'工號',en:'ID',km:'លេខ',v:function(r){return r.empId;}},{zh:'姓名',en:'Name',km:'ឈ្មោះ',v:function(r){return r.name;}},{zh:'班別',en:'Shift',km:'វេន',v:function(r){return r.shift;}},{zh:'崗位',en:'Post',km:'ប៉ុស្តិ៍',v:function(r){return r.post;}},{zh:'狀態',en:'Code',km:'ស្ថានភាព',v:function(r){return r.c+' '+codeLabel(r.c);}}],open:function(r,nav){nav.push('👮 '+(r.name||''),attPersonHtml(r.k,r.date.slice(0,7)));attPersonBind(document.getElementById('sec-drill'),r.k);}}});}}catch(e){console.warn('period table',e);}return r;};})();
+ {zh:'出勤率',en:'Rate',km:'អត្រា',total:false,v:function(a){var w=a.filter(function(r){return r.c==='W'||r.c==='O';}).length,b=a.filter(function(r){return r.c==='L'||r.c==='A';}).length;return w+b?Math.round(w/(w+b)*100):null;},fmt:function(v){return v+'%';},colorFn:function(v){return v==null?'':v>=92?'#16a34a':v>=88?'#d97706':'#dc2626';}}],bar:[0,2,3],list:{cols:[{zh:'日期',en:'Date',km:'ថ្ងៃ',v:function(r){return r.date;}},{zh:'工號',en:'ID',km:'លេខ',v:function(r){return r.empId;}},{zh:'姓名',en:'Name',km:'ឈ្មោះ',v:function(r){return r.name;}},{zh:'班別',en:'Shift',km:'វេន',v:function(r){return r.shift;}},{zh:'崗位',en:'Post',km:'ប៉ុស្តិ៍',v:function(r){return r.post;}},{zh:'狀態',en:'Code',km:'ស្ថានភាព',v:function(r){return r.c+' '+codeLabel(r.c);}}],open:function(r,nav){nav.push('👮 '+(r.name||''),attPersonHtml(r.k,r.date.slice(0,7)));attPersonBind(document.getElementById('sec-drill'),r.k);}}});}}catch(e){console.warn('period table',e);}},80);return r;};})();
 </script>
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
 <script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js?v=20261207.0432" defer></script>
