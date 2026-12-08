@@ -50,8 +50,14 @@
 .patrol-round-tools{margin-bottom:8px;gap:6px}
 .patrol-round-entry{margin:8px 0;padding:9px}
 .patrol-round-entry summary,.patrol-rule-dialog fieldset{margin:8px 0}
-.patrol-route-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px;margin:6px 0}
-.patrol-route-list label{display:flex;align-items:center;gap:6px}
+.patrol-route-list{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+
+.patrol-route-head{justify-content:space-between;margin-top:8px}
+.patrol-route-actions{gap:6px;margin:6px 0}
+.patrol-location-pill{display:flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;border:1px solid var(--line,#c3cbd5);min-height:37px;background:var(--card,#fff);cursor:pointer}
+.patrol-location-pill:has(:checked){background:#e7f5ed;color:#145943;border-color:#39816a}
+.patrol-route-issues details{margin:5px 0}
+
 .patrol-route-list input{width:auto}
 .patrol-rule-dialog{box-sizing:border-box;width:min(93vw,720px);max-height:88vh;overflow:auto;background:Canvas;color:CanvasText;border:1px solid #94a3b8;border-radius:14px;padding:14px}
 #patrolBatch{scroll-margin-top:70px}
@@ -319,7 +325,7 @@
 <script src="./shared/ac-report-doc.js?v=20261022a"></script>
 <script src="./shared/sec-report.js?v=20261022a"></script>
 <script src="./shared/sec-personnel.js?v=20261126b"></script>
-<script src="./shared/sec-patrol-operations.js?v=20261208.3"></script>
+<script src="./shared/sec-patrol-operations.js?v=20261208.6"></script>
 <script src="./shared/sec-smart-sync.js?v=20261106c"></script>
 <script>
 /* ═══ 相依防護：shared/sec-core.js 未載入時給明確提示，不讓整頁死掉 ═══ */

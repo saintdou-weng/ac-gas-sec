@@ -25,3 +25,11 @@ test('overnight records are searchable on either date without changing the start
   assert.equal(A.within(row,{from:d2,to:d2}),true);
   assert.deepEqual(A.stamps({kind:'gen',date:d,start:'23:00',end:'01:00'}),{inDate:d,inTime:'23:00',outDate:d2,outTime:'01:00'});
 });
+
+test('the same forklift movement in Factory A and Factory B is tracked separately',()=>{
+  const event={kind:'fk',plate:'1',emp:'0012',date:d,dir:'in',time:'09:00'};
+  const factoryB={...event,place:'factoryB'};
+  assert.equal(A.forkliftFactory(event),'factoryA');
+  assert.equal(A.match(event,{...event,place:'factoryA'}),true);
+  assert.equal(A.match(event,factoryB),false);
+});

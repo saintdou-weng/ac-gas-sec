@@ -23,7 +23,10 @@ function identity(r){
   if(pageKind(r)==='warehouse')return emp||name;
   return [plate,emp||pass||name||(!plate?token(r.visitorType):'')].join('|');
 }
-const scope=r=>[pageKind(r),pageKind(r)==='warehouse'?r.place:'',identity(r)].join('|');
+function forkliftFactory(row){
+  return /^(factory\s*b|b\s*廠|b|廠\s*b)$/i.test(text(row.place))?'factoryB':'factoryA';
+}
+const scope=r=>[pageKind(r),pageKind(r)==='warehouse'?r.place:r.kind==='fk'?forkliftFactory(r):'',identity(r)].join('|');
 const sameScope=(a,b)=>scope(a)===scope(b);
 function side(row,k){
   const s=stamps(row),time=clock(s[k+'Time']);
@@ -56,6 +59,6 @@ function distinctRows(rows){
     return !events.has(JSON.stringify([scope(r),r.dir,side(r,r.dir)]));
   });
 }
-const api={text,token,employeeId,pageKind,live,stamps,nextDay,identity,scope,match,within,applyVisit,chronological,distinctRows,side};
+const api={text,token,employeeId,pageKind,live,stamps,nextDay,identity,scope,match,within,applyVisit,chronological,distinctRows,side,forkliftFactory};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else g.SECAccessModel=api;
 })(typeof window==='undefined'?globalThis:window);

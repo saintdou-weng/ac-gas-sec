@@ -20,7 +20,7 @@
 .access [hidden]{display:none!important}
 @media(max-width:480px){.access h2{font-size:1.15rem;margin:.3rem 0}.access .card{padding:9px}.access-ledger td,.access-ledger th{font-size:.85rem}}
 
-.access-warehouse-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
-.access .access-warehouse-tabs button{min-height:42px;white-space:normal}
-.access .access-warehouse-tabs .on{outline:2px solid var(--n1,#285285);outline-offset:-2px}
-.access .access-warehouse-history{margin:0 0 6px}
+.access-location-tabs{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 12px}
+.access-location-pill{padding:6px 13px;min-height:37px;border-radius:999px;border:1px solid #b7b5c6;background:#fff;color:#565268;font:inherit;font-weight:700;cursor:pointer}
+.access-location-pill[aria-pressed=true]{background:#5044bd;border-color:#5044bd;color:#fff}
+.access-location-pill:focus-visible{outline:2px solid #5044bd;outline-offset:2px}
