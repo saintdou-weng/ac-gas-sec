@@ -357,14 +357,14 @@ function attendanceRowRecord(month, staffKey, detail) {
 function touchAttendanceRow(month, staffKey) {
   ATT_META[attMetaKey(month, staffKey)] = new Date().toISOString();
   var row = ATT[month] && ATT[month][staffKey];
-  if (row && Object.keys(row).some(function (d) { return !!CODE[row[d]]; })) batchClearDeleted(TOOL, [attendanceRowRecord(month, staffKey, row)]);
+  if (row && (Object.keys(row).some(function (d) { return !!CODE[row[d]]; }) || attHasManualClear(month,staffKey))) batchClearDeleted(TOOL, [attendanceRowRecord(month, staffKey, row)]);
 }
 function attendanceCloudRecords() {
   var rows = [];
   Object.keys(ATT || {}).sort().forEach(function (month) {
     Object.keys(ATT[month] || {}).forEach(function (staffKey) {
       var detail = ATT[month][staffKey] || {};
-      if (Object.keys(detail).some(function (d) { return !!CODE[detail[d]]; })) rows.push(attendanceRowRecord(month, staffKey, detail));
+      if (Object.keys(detail).some(function (d) { return !!CODE[detail[d]]; }) || attHasManualClear(month,staffKey)) rows.push(attendanceRowRecord(month, staffKey, detail));
     });
   });
   ATT_LOG.forEach(function (r) { rows.push(Object.assign({ _k:'raw' }, r)); });
@@ -465,11 +465,12 @@ function attPaintDay(people,rows,state){
   (state==='cache'||state==='loading'?'<small>'+E(state==='cache'?t('上次快取，等待同步','Cached view; awaiting sync','ទិន្នន័យចាស់ រង់ចាំសមកាលកម្ម'):t('讀取本機資料','Reading local data','កំពុងអានទិន្នន័យ'))+'</small>':'');
   if(host.dataset.last===markup)return;host.dataset.last=markup;host.innerHTML=markup;
   host.querySelector('#attDayInput').onchange=function(){if(!this.value||this.value>attTodayDate())return;ATT_DAY=this.value;PER.at=SEC.parseD(ATT_DAY);paintPeriodNav();renderAll();attRefreshMonth(ym());};
-  host.querySelector('#attFillDay').onclick=()=>attFillDate(day);host.querySelector('#attBackfill').onclick=attFillYesterday;
+  var editDay=document.createElement('button');editDay.type='button';editDay.className='btn sm gh';editDay.textContent=t('整日修改','Edit day','កែថ្ងៃ');editDay.disabled=!ATT_HYDRATED;editDay.onclick=()=>attChooseStatus('day',day.slice(8));host.querySelector('#attFillDay').after(editDay);host.querySelector('#attFillDay').onclick=()=>attFillDate(day);host.querySelector('#attBackfill').onclick=attFillYesterday;
   host.querySelector('#attAdd').onclick=()=>addOnePerson();host.querySelector('#attPeople').onclick=()=>manageAttendancePeople();host.querySelector('#attRoster').onclick=()=>guardClick('roster',syncStaff);
   host.querySelector('#attImport').onclick=()=>impExcel();host.querySelector('#attExport').onclick=()=>expGrid();host.querySelector('#attUpload').onclick=()=>document.getElementById('btnUp')?.click();host.querySelector('#attDownload').onclick=()=>document.getElementById('btnDown')?.click();
 }
-function attPlan(day){return SECAttendanceFill.plan(day,attendanceMonthStaff(day.slice(0,7)),ATT[day.slice(0,7)]||{},ATT_ROSTER[day.slice(0,7)]||{},ATT_LOG);}
+function attHasManualClear(m,k){return Object.values(ATT_INFO[attMetaKey(m,k)]?.fillSource||{}).includes('cleared');}
+function attPlan(day){return SECAttendanceFill.plan(day,attendanceMonthStaff(day.slice(0,7)),ATT[day.slice(0,7)]||{},ATT_ROSTER[day.slice(0,7)]||{},ATT_LOG).filter(p=>ATT_INFO[attMetaKey(day.slice(0,7),p.key)]?.fillSource?.[day.slice(8)]!=='cleared');}
 function attPrepareDraft(){ATT_DRAFT={};const month=ym(),today=attTodayDate();if(month!==today.slice(0,7))return;for(let d=1;d<Number(today.slice(8));d++){const date=month+'-'+SEC.p2(d);for(const p of attPlan(date)){(ATT_DRAFT[p.key]??={})[date.slice(8)]=p;}}}
 async function attEnsureRoster(){if(ATT_ROSTER_READY)return true;try{const ok=await SEC.Personnel.pull({auto:true});if(!ok)return false;await loadStaff();ATT_ROSTER=await SEC.dbGet('ac_sec_roster_schedule',{});ATT_ROSTER_READY=true;return true;}catch(_){return false;}}
 async function attFillDate(day){return attConfirmDates([day]);}
@@ -557,7 +558,7 @@ function renderGrid() {
   var body = '<tbody>' + STAFF.map(function (r) {
     var k = key(r), row = M[k] || {};
     var h = '<tr><td class="nm">' + SEC.esc(r.name || '') +
-      '<br><small class="att-shift '+(['C','N'].includes(r.shift)?'night':'day')+'">'+SEC.esc(['C','N'].includes(r.shift)?t('夜班','Night','យប់'):['A','B','D'].includes(r.shift)?t('日班','Day','ថ្ងៃ'):'—')+'</small>'+(r._archived?'<br><small>'+SEC.Personnel.tr('已移出名冊・保留已記錄出勤','Inactive · recorded attendance retained','អសកម្ម · រក្សាវត្តមាន')+'</small>':'')+'</td>';
+      '<br><small class="att-shift '+(['C','N'].includes(r.shift)?'night':'day')+'">'+SEC.esc(['C','N'].includes(r.shift)?t('夜班','Night','យប់'):['A','B','D'].includes(r.shift)?t('日班','Day','ថ្ងៃ'):'—')+'</small>'+'<br><button type="button" class="btn sm gh" data-att-row="'+SEC.esc(k)+'" style="font-size:11px;padding:3px 6px;margin-top:3px">'+SEC.esc(t('整列修改','Edit row','កែជួរដេក'))+'</button>'+(r._archived?'<br><small>'+SEC.Personnel.tr('已移出名冊・保留已記錄出勤','Inactive · recorded attendance retained','អសកម្ម · រក្សាវត្តមាន')+'</small>':'')+'</td>';
     var hrs = 0;
     for (var d of shownDays) {
       var dd = SEC.p2(d), v = row[dd] || row[String(d)] || '',proposal=!v&&ATT_DRAFT[k]?.[dd];
@@ -571,32 +572,45 @@ function renderGrid() {
 
   t0.querySelectorAll('[data-edit-person]').forEach(function(b){b.disabled=!ATT_HYDRATED;b.onclick=function(){if(ATT_HYDRATED)editAttendancePerson(b.dataset.editPerson);};});
   t0.querySelectorAll('[data-remove-person]').forEach(function(b){b.disabled=!ATT_HYDRATED;b.onclick=function(){if(ATT_HYDRATED)editAttendancePerson(b.dataset.removePerson,true);};});
-  t0.querySelectorAll('[data-att-day]').forEach(function(b){b.onclick=function(){ATT_DAY=b.dataset.attDay;attPaintDay(STAFF,M,'local');t0.querySelectorAll('.dh').forEach(x=>x.classList.toggle('att-sel',x.contains(b)));if(ATT_DAY<=attTodayDate())attFillDate(ATT_DAY);};});
-  t0.querySelectorAll('.cell').forEach(function(el){el.onclick=function(){if(!ATT_HYDRATED||!ATT_EDIT||BRUSH===null)return;paint(el);};});
+  t0.querySelectorAll('[data-att-day]').forEach(function(b){b.onclick=function(){ATT_DAY=b.dataset.attDay;attPaintDay(STAFF,M,'local');t0.querySelectorAll('.dh').forEach(x=>x.classList.toggle('att-sel',x.contains(b)));if(ATT_DAY<=attTodayDate()){if(ATT_EDIT&&BRUSH!==null)attBulkEdit('day',ATT_DAY.slice(8));else attFillDate(ATT_DAY);}};});
+  t0.querySelectorAll('[data-att-row]').forEach(b=>{b.disabled=!ATT_HYDRATED;b.onclick=()=>attChooseStatus('row',b.dataset.attRow);});
+  t0.querySelectorAll('.cell').forEach(function(el){el.onclick=function(){if(!ATT_HYDRATED)return;if(!ATT_EDIT||BRUSH===null){attChooseStatus('cell',el.dataset.k,el.dataset.d);return;}paint(el);};});
   renderKpi();
 }
-function paint(el) {
-  var M = monthMap(), k = el.dataset.k, d = el.dataset.d;
-  if(!ATT_HYDRATED||!ATT_EDIT||BRUSH===null||ym()+'-'+d>attTodayDate())return;
-  if (!M[k]) M[k] = {};
-  if(BRUSH===''&&M[k][d]&&!confirm(t('確定清除這格？','Clear this record?','លុបកំណត់ត្រានេះ?')))return;
-  if (BRUSH === '') delete M[k][d]; else M[k][d] = BRUSH;var inf=ATT_INFO[attMetaKey(ym(),k)];if(inf){(inf.fillSource??={})[d]=BRUSH?'manual':'cleared';}
-  if (!Object.keys(M[k]).some(function (day) { return !!CODE[M[k][day]]; })) {
-    SEC.markDeleted(TOOL, attendanceRowRecord(ym(), k, M[k])); delete M[k];
-  } else touchAttendanceRow(ym(), k);
-  el.className = 'cell c-' + BRUSH;
-  el.textContent = BRUSH;
-  save();SEC.scheduleAutoCloudSync(TOOL,'attendance-cell-edit',ym()+'-'+d);
-  /* 只重算該列合計，避免整表重畫 */
-  var tr = el.parentElement, hrs = 0;
-  tr.querySelectorAll('.cell').forEach(function (c) {
-    var v = c.textContent.trim();
-    if (v && CODE[v]) hrs += CODE[v].hr * hrDay();
-  });
-  ATT_VIEW_SIG='';
-  tr.querySelector('.sum').innerHTML = '<b>' + hrs + '</b>';
-  renderKpi();attPaintDay(STAFF,ATT[ym()]||{},'local');attCacheMonth();
+function attChooseStatus(scope,k,d){
+ if(!ATT_HYDRATED||ATT_DAY_BUSY)return;
+ var old=document.getElementById('attEditBox');if(old)old.remove();
+ var layer=document.createElement('div');layer.id='attEditBox';layer.style.cssText='position:fixed;inset:0;z-index:2147483000;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px';
+ var box=document.createElement('div');box.style.cssText='background:var(--card,#fff);color:var(--ink,#14283a);border:1px solid #8ca4b7;border-radius:14px;padding:16px;width:min(360px,100%);box-shadow:0 8px 40px #0004';
+ var title=document.createElement('strong');title.textContent=scope==='row'?t('整列修改（本月顯示範圍）','Edit row (visible dates this month)','កែជួរដេក'):scope==='day'?t('整日修改','Edit day','កែថ្ងៃ'):t('單格修改','Edit cell','កែក្រឡា');box.appendChild(title);
+ var controls=document.createElement('div');controls.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:12px';
+ function btn(label,code){var b=document.createElement('button');b.type='button';b.className='btn sm gh';b.textContent=label;b.onclick=()=>{layer.remove();if(scope==='cell')attApplyEdits([{k:k,d:d}],code);else attBulkEdit(scope,k,code);};controls.appendChild(b);}
+ Object.keys(CODE).forEach(c=>btn(c+' '+codeLabel(c),c));btn(t('清除／留空','Clear / keep blank','សម្អាត'),'');
+ var cancel=document.createElement('button');cancel.className='btn sm gh';cancel.textContent=t('取消','Cancel','បោះបង់');cancel.onclick=()=>layer.remove();controls.appendChild(cancel);box.appendChild(controls);layer.appendChild(box);layer.onclick=e=>{if(e.target===layer)layer.remove()};document.body.appendChild(layer);
 }
+function attBulkEdit(scope,k,code=BRUSH){
+ if(!ATT_HYDRATED||ATT_DAY_BUSY||code===null||!(code===''||CODE[code]))return;
+ var M=monthMap(), edits=[], days=Array.from(document.querySelectorAll('#gridT [data-att-day]')).map(b=>b.dataset.attDay.slice(8));
+ var people=scope==='row'?STAFF.filter(p=>key(p)===k):STAFF;
+ people.forEach(p=>{var pk=key(p);(scope==='day'?[k]:days).forEach(d=>{var day=ym()+'-'+d;if(day>attTodayDate())return;if(M[pk]?.[d]||ATT_DRAFT[pk]?.[d]|| (code&&attEligible(p,day)))edits.push({k:pk,d:d});});});
+ if(!edits.length)return;
+ if(!confirm(t('確定修改 '+edits.length+' 格？','Change '+edits.length+' cells?','កែ '+edits.length+' ក្រឡា?')))return;
+ attApplyEdits(edits,code);
+}
+async function attApplyEdits(edits,code){
+ if(!ATT_HYDRATED||ATT_DAY_BUSY||!(code===''||CODE[code]))return;
+ ATT_DAY_BUSY=true;
+ try{
+ var M=monthMap(),month=ym(),changed=new Set();
+ for(var e of edits){var k=e.k,d=e.d;if(month+'-'+d>attTodayDate())continue;var person=STAFF.find(p=>key(p)===k);if(!person)continue;
+ var row=M[k]||(M[k]={}),mk=attMetaKey(month,k),inf=ATT_INFO[mk]||(ATT_INFO[mk]=Object.assign({},SEC.Personnel.fields(person),{id:person.id||'',_attKey:k}));
+ if(code===''){delete row[d];delete row[String(Number(d))];if(inf.dayShift)delete inf.dayShift[d];}else{delete row[String(Number(d))];row[d]=code;(inf.dayShift??={})[d]=person.shift||'';}
+ (inf.fillSource??={})[d]=code?'manual':'cleared';changed.add(k);
+ }
+ changed.forEach(k=>touchAttendanceRow(month,k));await save();ATT_VIEW_SIG='';renderAll();SEC.scheduleAutoCloudSync(TOOL,'attendance-manual-edit',month);
+ }catch(e){SEC.toast(t('儲存失敗，請重試','Save failed; retry','រក្សាទុកបរាជ័យ'),'warn');console.warn(e);}finally{ATT_DAY_BUSY=false;}
+}
+function paint(el){if(!ATT_HYDRATED||!ATT_EDIT||BRUSH===null)return;attApplyEdits([{k:el.dataset.k,d:el.dataset.d}],BRUSH);}
 function fillMonth() {
   if (!STAFF.length) { SEC.toast('⚠ ' + t('尚無人員', 'No staff yet', 'មិនទាន់មានបុគ្គលិក'), 'warn'); return; }
   if (!BRUSH) { SEC.toast('⚠ ' + t('請先選擇要填入的代碼（W/O/R/L/A/H）', 'Choose a code first (W/O/R/L/A/H)', 'សូមជ្រើសកូដជាមុន (W/O/R/L/A/H)'), 'warn'); return; }
@@ -606,7 +620,7 @@ function fillMonth() {
     var k = key(r), changed = false; if (!M[k]) M[k] = {};
     for (var d = 1; d <= nd; d++) {
       var dd = SEC.p2(d);
-      if (ym()+'-'+dd<=attTodayDate()&&!M[k][dd]) { if (BRUSH) { M[k][dd] = BRUSH; changed = true; } }
+      if (ym()+'-'+dd<=attTodayDate()&&!M[k][dd]&&ATT_INFO[attMetaKey(ym(),k)]?.fillSource?.[dd]!=='cleared') { if (BRUSH) { M[k][dd] = BRUSH; changed = true; } }
     }
     if (changed) touchAttendanceRow(ym(), k);
   });
