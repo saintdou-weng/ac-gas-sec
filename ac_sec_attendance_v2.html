@@ -433,12 +433,12 @@ SEC.registerReport(TOOL, { title:{ zh:'保安出勤', en:'Attendance', km:'វ�
 function addOnePerson() { return editAttendancePerson(); }
 function setBrush(s) {
   BRUSH = s;ATT_EDIT=true;
-  document.querySelectorAll('.pb').forEach(function (b) { b.classList.toggle('on', b.dataset.s === s); });
+  renderPalette();
 }
 /* 畫筆代碼 W/O/R/L/A/H 依語言顯示；清除單格不需確認（可立即重填），清空整月才確認。 */
 function renderPalette() {
   var box = document.getElementById('palette'); if (!box) return;
-  box.innerHTML = '<button type="button" class="pb" onclick="attLockCells()">🔒 '+SEC.esc(t('鎖定表格','Lock cells','ចាក់សោតារាង'))+'</button><span style="font-size:11px;color:var(--ink2);font-weight:700">' + SEC.esc(t('畫筆', 'Brush', 'ជក់')) + '</span>' +
+  box.innerHTML = '<button type="button" class="pb" onclick="attToggleCells()">'+(ATT_EDIT?'🔒 ':'🔓 ')+SEC.esc(ATT_EDIT?t('鎖定表格','Lock cells','ចាក់សោតារាង'):t('解鎖單格修改','Unlock cell editing','ដោះសោការកែ'))+'</button><span style="font-size:11px;color:var(--ink2);font-weight:700">' + SEC.esc(t('畫筆', 'Brush', 'ជក់')) + '</span>' +
     Object.keys(CODE).map(function (k) { return '<button type="button" class="pb c-' + k + (BRUSH === k ? ' on' : '') + '" data-s="' + k + '" onclick="setBrush(\'' + k + '\')">' + k + ' ' + SEC.esc(codeLabel(k)) + '</button>'; }).join('') +
     '<button type="button" class="pb c-' + (BRUSH === '' ? ' on' : '') + '" data-s="" onclick="setBrush(\'\')">' + SEC.esc(t('清除', 'Clear', 'សម្អាត')) + '</button>' +
     '<span class="hint" style="margin-left:auto">' + SEC.esc(t('先選狀態，再點格子；滑動不會修改。','Select a status, then tap a cell. Scrolling does not edit.','ជ្រើសស្ថានភាព រួចចុចក្រឡា។ អូសមិនកែទិន្នន័យទេ។')) + '</span>';
@@ -455,6 +455,7 @@ function attShowCached(){
   attPaintDay(cached?cached.people:[],cached?cached.rows:{},cached?'cache':'loading');if(cached){STAFF=cached.people;ATT[cached.month]=cached.rows;renderGrid();}
 }
 function attLockCells(){ATT_EDIT=false;BRUSH=null;renderPalette();}
+function attToggleCells(){ATT_EDIT=!ATT_EDIT;BRUSH=null;renderPalette();}
 function attEligible(p,day){return !p._archived&&(!p.joinDate||p.joinDate<=day)&&(!p.resignDate||p.resignDate>day)&&(!p.status||p.status==='active');}
 function attDayCode(p,rows,day){return rows[key(p)]?.[day.slice(8)]||'';}
 function attPaintDay(people,rows,state){
@@ -574,7 +575,7 @@ function renderGrid() {
   t0.querySelectorAll('[data-remove-person]').forEach(function(b){b.disabled=!ATT_HYDRATED;b.onclick=function(){if(ATT_HYDRATED)editAttendancePerson(b.dataset.removePerson,true);};});
   t0.querySelectorAll('[data-att-day]').forEach(function(b){b.onclick=function(){ATT_DAY=b.dataset.attDay;attPaintDay(STAFF,M,'local');t0.querySelectorAll('.dh').forEach(x=>x.classList.toggle('att-sel',x.contains(b)));if(ATT_DAY<=attTodayDate()){if(ATT_EDIT&&BRUSH!==null)attBulkEdit('day',ATT_DAY.slice(8));else attFillDate(ATT_DAY);}};});
   t0.querySelectorAll('[data-att-row]').forEach(b=>{b.disabled=!ATT_HYDRATED;b.onclick=()=>attChooseStatus('row',b.dataset.attRow);});
-  t0.querySelectorAll('.cell').forEach(function(el){el.onclick=function(){if(!ATT_HYDRATED)return;if(!ATT_EDIT||BRUSH===null){attChooseStatus('cell',el.dataset.k,el.dataset.d);return;}paint(el);};});
+  t0.querySelectorAll('.cell').forEach(function(el){el.onclick=function(){if(!ATT_HYDRATED||!ATT_EDIT)return;if(BRUSH===null){attChooseStatus('cell',el.dataset.k,el.dataset.d);return;}paint(el);};});
   renderKpi();
 }
 function attChooseStatus(scope,k,d){
