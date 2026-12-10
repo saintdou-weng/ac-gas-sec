@@ -213,6 +213,7 @@
       <div class="kpi warn"><div class="v" id="fireListDue">0</div><div class="l" data-zh="需注意日期" data-en="Due / service date" data-km="កាលបរិច្ឆេទត្រូវយកចិត្តទុកដាក់">需注意日期</div></div>
       <div class="kpi err"><div class="v" id="fireListFault">0</div><div class="l" data-zh="故障／異常" data-en="Fault / abnormal" data-km="ខូច / មិនប្រក្រតី">故障／異常</div></div>
     </div>
+    <div id="firePhotoPanel"></div>
     <div class="card">
       <h3>🧯 <span data-zh="消防設備清單" data-en="Equipment List" data-km="បញ្ជីឧបករណ៍">消防設備清單</span>
         <span class="sp">
@@ -812,7 +813,9 @@ function fillZoneSelects() {
   set('fType',typeOptions(true)); set('e_type',typeOptions(false)); set('cResult',fireInspectionResultOptions());
 }
 
-function renderAll() { fillZoneSelects(); draw(); renderKpi(); renderDue(); renderList(); renderInsp(); renderHist(); renderAna(); renderFireListKpi(); syncFireServiceLabel(); paintFireEditBanner(); }
+function renderAll() { fillZoneSelects(); draw(); renderKpi(); renderDue(); renderList(); renderInsp(); renderHist(); renderAna(); renderFireListKpi(); syncFireServiceLabel(); paintFireEditBanner(); firePhotoPanel(); }
+/* 2026-12-10 Paul：像 PSJHR 員工照片，直接看有幾個有照片、幾個沒有，點開補照片 */
+function firePhotoPanel(){try{if(!window.VRTPhotoPanel)return;VRTPhotoPanel.render(document.getElementById('firePhotoPanel'),{title:'🧯 '+L('消防設備照片','Fire equipment photos','រូបថតឧបករណ៍'),items:DB.map(function(e){return {id:e.code||e.id,name:fireTypeLabel(e.type)+' '+(e.loc||''),photos:e.photos||[],at:e.updatedAt};}),open:function(code){var e=DB.find(function(x){return String(x.code||x.id)===String(code);});if(e)openEdit(e.id);},L:L});}catch(err){console.warn('fire photo panel',err);}}
 
 /* ═══════════ 地圖繪製（目前隱藏，保留功能） ═══════════ */
 function setMode(m) {
@@ -2280,6 +2283,7 @@ setTimeout(function(){applyFireLanguage();fireQrStart();},0);
 <script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js?v=20261207.0432" defer></script>
 <script src="./shared/vrt-photo-import-v1.js?v=20261129a"></script>
 <script src="./shared/vrt-photo-std-v1.js?v=20261129a"></script>
+<script src="./shared/vrt-photo-panel-v1.js?v=20261210.1"></script>
 <script src="./shared/sec-photo-chart.js?v=20261129a"></script>
 <script>
 /* 2026-11-19 照片表（編號＋貼上的照片）→ 每個設備的 ⭐ 標準照 */
