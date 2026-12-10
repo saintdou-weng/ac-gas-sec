@@ -1003,6 +1003,7 @@ function renderFault() {
 }
 function saveDay(push) { return guardClick('saveDay', function () { return saveDayNow(push); }); }
 function saveDayNow(push) {
+ if(!window.SECRecordDateOK(["cDate"]))return;
   var d = document.getElementById('cDate').value;
   var by = document.getElementById('cBy').value.trim() || SEC.getCfg().operator;
   var note = document.getElementById('cNote').value.trim();
@@ -1426,6 +1427,7 @@ function renderEditPhotos() {
 }
 function saveEdit() { return guardClick('saveEdit', saveEditNow); }
 function saveEditNow() {
+ if(!window.SECRecordDateOK(["e_assetDate"]))return;
   var before=SEC.AssetChanges.clone(DB),changeOpt;try{changeOpt=SEC.AssetChanges.editorOptions(EDIT_ID);}catch(e){SEC.toast(SEC.esc(e.message),'warn');return;}
   var o = {};
   EF.forEach(function (f) { o[f] = document.getElementById('e_' + f).value.trim(); });
@@ -1885,5 +1887,5 @@ function cctvPhotoChart(){SEC.PhotoChart.open({L:t,title:t('CCTV 照片表匯入
   done:async function(n){if(!n)return;ensureCctvSyncKeys();await save();renderAll();SEC.scheduleAutoCloudSync(TOOL,'cctv-photo-chart',n+' photos');}});}
 </script>
 <script src="./shared/sec-smart-equipment-photo.js?v=20261207.2"></script><script src="./shared/vrt-object-photo-v1.js?v=20261207.2"></script><script>(function(){'use strict';const original=window.SECSmartEquipmentPhoto;async function smart(initial){try{await VRTObjectPhoto.open({L:t,title:t('CCTV 智慧拍照','CCTV smart photos','ថតរូប CCTV'),items:()=>DB.filter(x=>!x._deleted),keyOf:x=>x.code,labelOf:x=>x.name||x.loc||'',initial,maxW:760,apply:async(x,d,role,note)=>{const p=VRTObjectPhoto.plan(x,d,role,note,4);if(!p.changed)return false;Object.assign(x,p.item,{updatedAt:new Date().toISOString()});return true;},done:async(n,processed)=>{if(!processed)return;ensureCctvSyncKeys();const r=await save();if(!Array.isArray(r)||r[0]!==true)throw Error('Local save failed / 本機儲存失敗');renderAll();SEC.scheduleAutoCloudSync(TOOL,'cctv-smart-photo',String(n));},openItem:code=>{const x=DB.find(r=>!r._deleted&&r.code===code);if(!x)return;if(window.CCTV_COMPACT){const hit=()=>CCTV_COMPACT.openWhere(tr=>String(tr.getAttribute('data-id'))===String(x.id),'photo');if(!hit()){for(const key of ['fFactory','fZone','fStatus','q']){const e=document.getElementById(key);if(e)e.value='';}renderList();hit();}}}});}catch(e){SEC.toast('⚠ '+e.message,'warn');}}const b=document.querySelector('#p-list .sec-smart-launch button');if(b)b.onclick=()=>smart('');window.cctvPhotoChart=()=>smart('');})();</script>
-</body>
+<script>(function(){const ids=["cDate","e_assetDate"];function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}function cap(){for(const id of ids){const e=document.getElementById(id);if(e&&e.max!==today())e.max=today();}}window.SECRecordDateOK=function(ids){for(const id of ids){const e=document.getElementById(id);if(e&&e.value&&e.value>today()){SEC.toast(SEC.L?SEC.L('實際紀錄不可超過今天','Actual record date cannot be in the future','កាលបរិច្ឆេទមិនអាចលើសថ្ងៃនេះ'):'Actual record date cannot be in the future','warn');e.focus();return false;}}return true;};cap();new MutationObserver(cap).observe(document.body,{childList:true,subtree:true});document.addEventListener('focusin',cap);})();</script></body>
 </html>
