@@ -1571,6 +1571,6 @@ document.addEventListener('click',function(e){
  {zh:'出勤率',en:'Rate',km:'អត្រា',total:false,v:function(a){var w=a.filter(function(r){return r.c==='W'||r.c==='O';}).length,b=a.filter(function(r){return r.c==='L'||r.c==='A';}).length;return w+b?Math.round(w/(w+b)*100):null;},fmt:function(v){return v+'%';},colorFn:function(v){return v==null?'':v>=92?'#16a34a':v>=88?'#d97706':'#dc2626';}}],bar:[0,2,3],list:{cols:[{zh:'日期',en:'Date',km:'ថ្ងៃ',v:function(r){return r.date;}},{zh:'工號',en:'ID',km:'លេខ',v:function(r){return r.empId;}},{zh:'姓名',en:'Name',km:'ឈ្មោះ',v:function(r){return r.name;}},{zh:'班別',en:'Shift',km:'វេន',v:function(r){return r.shift;}},{zh:'崗位',en:'Post',km:'ប៉ុស្តិ៍',v:function(r){return r.post;}},{zh:'狀態',en:'Code',km:'ស្ថានភាព',v:function(r){return r.c+' '+codeLabel(r.c);}}],open:function(r,nav){nav.push('👮 '+(r.name||''),attPersonHtml(r.k,r.date.slice(0,7)));attPersonBind(document.getElementById('sec-drill'),r.k);}}});}}catch(e){console.warn('period table',e);}},80);return r;};})();
 </script>
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
-<script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js?v=20261207.0432" defer></script>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js?v=20261210.1" defer></script>
 </body>
 </html>

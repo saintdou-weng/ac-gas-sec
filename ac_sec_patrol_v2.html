@@ -2585,7 +2585,7 @@ window.addEventListener('load', function () { setTimeout(function () { SEC.start
  {zh:'夜間',en:'Night',km:'យប់',color:'#4f46e5',v:function(a){return a.filter(function(r){return r.night;}).length;}}],bar:[1,2]});}}catch(e){console.warn('period table',e);}return r;};})();
 </script>
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
-<script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js?v=20261207.0432" defer></script>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js?v=20261210.1" defer></script>
 <script src="./shared/vrt-photo-std-v1.js?v=20261207.2"></script><script src="./shared/vrt-photo-import-v1.js?v=20261207.1"></script><script src="./shared/vrt-object-photo-v1.js?v=20261207.2"></script><script>(function(){'use strict';const L=t;async function persist(n){if(!n)return;const stamp=new Date().toISOString();CHIP_REV=stamp;const results=await Promise.all([SEC.dbPut(LS_CHIP,CHIP),SEC.dbPut(LS_CHIP_REV,stamp)]);if(results.some(v=>v!==true))throw Error('Checkpoint photo local save failed / 巡邏點照片儲存失敗');renderCp();SEC.scheduleAutoCloudSync(TOOL,'checkpoint-photo',String(n));}
 function items(){return allChipOrder().map(code=>({code,record:CHIP[code],name:chipRawName(code)}));}
 async function smart(initial){try{await VRTObjectPhoto.open({L,title:L('巡邏點智慧拍照','Checkpoint smart photos','ថតរូបចំណុចល្បាត'),items,keyOf:x=>x.code,labelOf:x=>x.name,initial,maxW:760,apply:(x,d,role,note)=>{const item=CHIP[x.code];if(!item)throw Error('Checkpoint removed');const p=VRTObjectPhoto.plan(item,d,role,note,4);if(p.changed)Object.assign(item,p.item);return p.changed;},done:(n,processed)=>persist(processed),openItem:manage});}catch(e){SEC.toast('⚠ '+e.message,'warn');}}
