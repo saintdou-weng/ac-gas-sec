@@ -763,12 +763,19 @@ async function runAutoCloudSync(tool, marker) {
     if (typeof pull === 'function') await pull({ silent:true, auto:true, manual:manual, reason:reason });
     var pullNet = netState(tool);
     var ok = pullNet && pullNet.ok === false ? false : await push(opts);
+    // CCTV: acknowledge only the pending snapshot actually committed, not later edits.
+    var cctvCommitted = tool === 'cctv' && ok === true && netState(tool)?.ok === true;
+    if(cctvCommitted){try{if(localStorage.getItem(autoSyncKey(tool))===priorPending)localStorage.removeItem(autoSyncKey(tool));}catch(_){} }
     /* 上傳時若併入了別台裝置的雲端資料，頁面本機還沒有這些資料：立即再下載一次。 */
     var st = typeof SEC.smartSyncState === 'function' ? SEC.smartSyncState(tool) : null;
     if (ok !== false && st && st.needsPull && typeof pull === 'function') await pull({ silent:true, auto:true, manual:manual, reason:'post-merge' });
     var net = netState(tool), netOk = !!(net && net.ok), netFail = !!(net && net.ok === false);
+    if (cctvCommitted) {
+      if(netFail){setAutoSyncState(tool,'retry');}else{markSync(tool);setAutoSyncState(tool,'synced',syncTime());}
+      return true;
+    }
     if (ok !== false && !netFail) {
-      try { localStorage.removeItem(autoSyncKey(tool)); } catch (e) {}
+      try { if(tool!=='cctv'||localStorage.getItem(autoSyncKey(tool))===priorPending)localStorage.removeItem(autoSyncKey(tool)); } catch (e) {}
       if (netOk) { markSync(tool); setAutoSyncState(tool, 'synced', syncTime()); }
       else setAutoSyncState(tool, 'idle');
       return true;
@@ -1270,6 +1277,7 @@ async function ensureCloudBeforeSend(tool) {
   function marker() { try { return localStorage.getItem(autoSyncKey(tool)); } catch (e) { return null; } }
   function fail() {
     var msg = L('☁️ 資料還沒上雲，不能發到群組。請確認網路後按「立即上傳」，上雲成功再發。', '☁️ Not saved to cloud yet — cannot send to the group. Check the network, tap “Upload now”, then send again.', '☁️ មិនទាន់រក្សាទុកក្នុងពពក — មិនអាចផ្ញើទៅក្រុមបានទេ។ ពិនិត្យអ៊ីនធឺណិត ចុច «ផ្ទុកឡើងឥឡូវ» រួចផ្ញើម្តងទៀត។');
+    if(tool==='cctv'){var n=netState(tool);if(n&&n.error)msg+=' · '+String(n.error);}
     setAutoSyncState(tool, navigator.onLine ? 'retry' : 'offline');
     toast(msg, 'err', 0, { label:L('⬆️ 立即上傳', '⬆️ Upload now', '⬆️ ផ្ទុកឡើងឥឡូវ'), fn:function () { manualCloudSync(tool, 'upload'); } });
     var e = new Error(msg); e.notInCloud = true; return e;
