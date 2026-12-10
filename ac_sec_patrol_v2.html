@@ -951,6 +951,7 @@ function paintPatrolCheckPhotos() {
 function pcLabelList(keys, lang) { return keys.map(function (k) { return pcLabel(k, lang); }).join(lang === 'zh' || (!lang && SEC.lang() === 'zh') ? '、' : ', '); }
 function savePatrolCheck() { holdLayout(); return guardClick('pcSave', savePatrolCheckNow); }
 function savePatrolCheckNow() {
+ if(!window.SECRecordDateOK(["pcDate"]))return;
   var checks = {}, date = document.getElementById('pcDate').value, shift = document.getElementById('pcShift').value;
   PC_KEYS.forEach(function (k) { checks[k] = pcFormValue(k); });
   if (!date || !document.getElementById('pcGuard').value.trim()) return SEC.toast(t('請填日期及巡邏員', 'Date and guard are required', 'ត្រូវបញ្ចូលកាលបរិច្ឆេទ និងអ្នកល្បាត'),'warn');
@@ -1780,6 +1781,7 @@ function holdLayout(ms) {
 }
 function saveNew(notify) { holdLayout(); return guardClick('manSave', function () { return saveNewNow(notify); }); }
 function saveNewNow(notify) {
+ if(!window.SECRecordDateOK(["nDate"]))return;
   var loc = document.getElementById('nLoc').value;
   if (loc === '__other') {
     loc = prompt(t('請輸入巡邏點名稱：', 'Enter the checkpoint name:', 'សូមបញ្ចូលឈ្មោះចំណុចល្បាត៖'));
@@ -2591,5 +2593,5 @@ function items(){return allChipOrder().map(code=>({code,record:CHIP[code],name:c
 async function smart(initial){try{await VRTObjectPhoto.open({L,title:L('巡邏點智慧拍照','Checkpoint smart photos','ថតរូបចំណុចល្បាត'),items,keyOf:x=>x.code,labelOf:x=>x.name,initial,maxW:760,apply:(x,d,role,note)=>{const item=CHIP[x.code];if(!item)throw Error('Checkpoint removed');const p=VRTObjectPhoto.plan(item,d,role,note,4);if(p.changed)Object.assign(item,p.item);return p.changed;},done:(n,processed)=>persist(processed),openItem:manage});}catch(e){SEC.toast('⚠ '+e.message,'warn');}}
 function manage(code){const x=CHIP[code];if(!x)return;VRTPhotoStd.manage(x,{L,title:chipRawName(code),code,max:4,onChange:()=>persist(1).catch(e=>SEC.toast(e.message,'warn')),onImport:()=>smart(code)});}
 const original=renderCp;renderCp=function(){original();const box=document.getElementById('cpList');if(!box)return;for(const card of box.querySelectorAll('.cp-card')){const input=card.querySelector('.cpn'),code=input?.dataset.c,x=CHIP[code];if(!x)continue;const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;margin:8px 0';if(x.photos?.[0]){const img=document.createElement('img');img.src=x.photos[0];img.loading='lazy';img.style.cssText='width:60px;height:60px;object-fit:cover;border-radius:6px';img.onclick=()=>manage(code);row.append(img);}const b=document.createElement('button');b.type='button';b.className='btn sm';b.textContent='📷 '+L('照片管理','Photos','រូបថត')+' ('+((x.photos||[]).length+(x.photoHist||[]).length)+')';b.onclick=()=>manage(code);row.append(b);card.append(row);}};const pane=document.getElementById('p-cp');if(pane){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='📷 '+L('智慧拍照／批量匯入','Smart photo / batch import','ថតរូប / នាំចូល');b.onclick=()=>smart('');pane.prepend(b);}renderCp();})();</script>
-</body>
+<script>(function(){const ids=["pcDate","nDate","iDate"];function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}function cap(){for(const id of ids){const e=document.getElementById(id);if(e&&e.max!==today())e.max=today();}}window.SECRecordDateOK=function(ids){for(const id of ids){const e=document.getElementById(id);if(e&&e.value&&e.value>today()){SEC.toast(SEC.L?SEC.L('實際紀錄不可超過今天','Actual record date cannot be in the future','កាលបរិច្ឆេទមិនអាចលើសថ្ងៃនេះ'):'Actual record date cannot be in the future','warn');e.focus();return false;}}return true;};cap();new MutationObserver(cap).observe(document.body,{childList:true,subtree:true});document.addEventListener('focusin',cap);})();</script></body>
 </html>
