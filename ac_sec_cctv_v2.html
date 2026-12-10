@@ -252,7 +252,7 @@
 <button class="btn" id="eSaveBtn" onclick="saveEdit()" data-t="save">儲存</button></div></div></div>
 
 <div id="toastwrap"></div>
-<script src="./shared/sec-core.js?v=20261208.14"></script>
+<script src="./shared/sec-core.js?v=20261210.1"></script>
 <script src="./shared/sec-visual-v1.js?v=20261209.3" defer></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
 <script src="./shared/ac-tg-chart.js?v=20261106d"></script>
@@ -1819,7 +1819,7 @@ async function doUpload() {
   var clean = cctvDeduplicate(DB);
   DB = clean.records;
   ensureCctvSyncKeys();
-  save();
+  var persisted=await save();if(!Array.isArray(persisted)||persisted.some(v=>v!==true)){throw Error('CCTV local save failed; cloud upload cancelled');}
   /* 巡檢紀錄必須連同每台 camera 的 st 一起上傳；只傳彙總數字會令下載後全部變成 Pending。 */
   var slim = LOG.map(cctvNormaliseLog).concat(SEC.getDeleted('cctv-log'));
   setCctvSyncStatus('uploading', 'warn');
@@ -1848,7 +1848,7 @@ async function doDownload(opts) {
       if (!(opts && opts.auto) && !SEC.confirmBlankMerge(lm.blankConflicts, t('CCTV 巡檢紀錄下載確認', 'Confirm CCTV inspection download', 'បញ្ជាក់ការទាញយកកំណត់ត្រាត្រួតពិនិត្យ'))) return false;
       LOG = lm.records;
     }
-    save(); renderAll();
+    await save(); renderAll();
     setCctvSyncStatus('downloaded', (clean.removed || clean.ignored || clean.overflow) ? 'warn' : '');
     var added = Math.max(0, DB.length - before);
     if (!(opts && opts.silent)) SEC.toast('⬇️☁ ' + t('已更新 ' + m.updated + ' 筆／新增 ' + added + ' 支；移除重複 ' + clean.removed + '，忽略非攝影機列 ' + clean.ignored + '，超出 41 支未納入 ' + clean.overflow + '；目前共 ' + DB.length + ' 支',
