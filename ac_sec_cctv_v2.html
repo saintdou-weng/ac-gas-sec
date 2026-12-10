@@ -793,7 +793,7 @@ function renderLogSummary() {
 }
 function renderAll() { try { cctvRemapLogs(); } catch (e) { console.warn('cctv remap', e); } applyCctvPageLanguage(); renderBoard(); renderKpi(); renderFault(); renderList(); renderLog(); try { renderLogSummary(); } catch (e) { console.warn(e); } renderAna(); cctvPhotoPanel(); }
 /* 2026-12-10 Paul：像 PSJHR 員工照片，直接看有幾支有照片、幾支沒有，點開補照片 */
-function cctvPhotoPanel(){try{if(!window.VRTPhotoPanel){cctvPhotoPanel.n=(cctvPhotoPanel.n||0)+1;if(cctvPhotoPanel.n<20)setTimeout(cctvPhotoPanel,800);return;}var L=function(z,e,k){var l=(window.SEC&&SEC.lang)?SEC.lang():'zh';return l==='en'?e:l==='km'?(k||e):z;};VRTPhotoPanel.render(document.getElementById('cctvPhotoPanel'),{title:'📷 '+L('攝影機照片','Camera photos','រូបថតកាមេរ៉ា'),items:DB.map(function(c){return {id:c.id,name:(c.name||'')+(c.loc?' '+c.loc:''),photos:c.photos||[],at:c.updatedAt};}),open:function(id){openEdit(id);},L:L});}catch(err){console.warn('cctv photo panel',err);}}
+function cctvPhotoPanel(){try{if(!window.VRTPhotoPanel){cctvPhotoPanel.n=(cctvPhotoPanel.n||0)+1;if(cctvPhotoPanel.n<20)setTimeout(cctvPhotoPanel,800);return;}var L=function(z,e,k){var l=(window.SEC&&SEC.lang)?SEC.lang():'zh';return l==='en'?e:l==='km'?(k||e):z;};VRTPhotoPanel.render(document.getElementById('cctvPhotoPanel'),{title:'📷 '+L('攝影機照片','Camera photos','រូបថតកាមេរ៉ា'),items:DB.map(function(c){var nm=(c.name||'')+(c.loc?' '+c.loc:'');return {id:c.id,label:(c.code?c.code+' ':'')+nm,name:nm,photos:c.photos||[],at:c.updatedAt};}),open:function(id){openEdit(id);},L:L});}catch(err){console.warn('cctv photo panel',err);}}
 
 /* ═══ 狀態盤 ═══ */
 function setBrush(s, silent) {
