@@ -23,8 +23,8 @@ function render(box,o){if(!box)return;css();var L=o.L||function(z){return z};var
  var addM=has.filter(function(i){return String(i.at||'').slice(0,7)===mon}).length,p=items.length?Math.round(has.length*100/items.length):0;
  var max=o.max||12,showAll=box.__vppAll;
  has.sort(function(a,b){return String(b.at||'').localeCompare(String(a.at||''))});miss.sort(function(a,b){return String(a.id).localeCompare(String(b.id))});
- var th=function(i){return '<button data-vpp="'+esc(i.id)+'" title="'+esc(i.name||'')+'"><img loading="lazy" src="'+esc(ph(i)[0])+'" alt=""><b>'+esc(String(i.id).slice(0,18))+'</b><br>'+esc(String(i.name||'').slice(0,22))+'</button>'};
- var ch=function(i){return '<button data-vpp="'+esc(i.id)+'">'+esc(String(i.id))+(i.name?' '+esc(String(i.name).slice(0,24)):'')+'</button>'};
+ var th=function(i){return '<button data-vpp="'+esc(i.id)+'" title="'+esc(i.name||'')+'"><img loading="lazy" src="'+esc(ph(i)[0])+'" alt=""><b>'+esc(String(i.label||i.id).slice(0,18))+'</b>'+(i.label?'':'<br>'+esc(String(i.name||'').slice(0,22)))+'</button>'};
+ var ch=function(i){return '<button data-vpp="'+esc(i.id)+'">'+(i.label?esc(String(i.label).slice(0,30)):esc(String(i.id))+(i.name?' '+esc(String(i.name).slice(0,24)):''))+'</button>'};
  box.innerHTML='<div class="vpp"><h3>'+esc(o.title||'📷')+'</h3><div class="vpp-k"><div class="'+(p>=80?'gd':'')+'"><b>'+has.length+' / '+items.length+'</b><span>'+esc(L('有照片','With photo','មានរូបថត'))+' '+p+'%</span></div>'+
   '<div class="'+(miss.length?'r':'gd')+'"><b>'+miss.length+'</b><span>'+esc(L('沒照片','No photo','គ្មានរូបថត'))+'</span></div><div><b>'+tot+'</b><span>'+esc(L('照片總數','Photos total','រូបថតសរុប'))+'</span></div>'+
   '<div><b>'+addM+'</b><span>'+esc(L('本月更新','Updated this month','ធ្វើបច្ចុប្បន្នភាពខែនេះ'))+'</span></div></div>'+
