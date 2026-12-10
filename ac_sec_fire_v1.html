@@ -515,6 +515,8 @@ var FIRE_Q_NAMES=[[/safety exit|exit sign|exits? (are|is)? ?marked/i,'逃生出�
   [/alarm|bell/i,'火警警報','Fire alarm'],[/smoke|detector/i,'煙霧探測器','Smoke detector'],[/first aid|medical/i,'急救箱','First aid kit'],[/assembly|muster/i,'集合點','Assembly point'],[/train/i,'消防訓練','Fire training']];
 var FIRE_Q_PREFIX={ext:'FE',hyd:'HY',alarm:'AL',exit:'EX',light:'EL',kit:'FA',cctv:'CM',hose:'HR',smoke:'SD',other:'OT'};
 function fireIsQuestion(e){var c=String(e&&e.code||'');return /\?/.test(c)||(c.length>18&&(c.match(/\s/g)||[]).length>=2);}
+/* 2026-12-10：月檢表題目轉成的項目，位置欄＝中文題名；英文／柬文模式顯示英文題名 */
+function locT(e){try{var l=(window.SEC&&SEC.lang&&SEC.lang())||'zh';if(e&&l!=='zh'&&e.nameEn&&e.loc===e.name)return e.nameEn;}catch(_){}return e?e.loc:'';}
 function fireFixQuestions(){
   var bad=DB.filter(function(e){return e&&!e._deleted&&fireIsQuestion(e);});if(!bad.length)return 0;
   var used={};DB.forEach(function(e){if(e&&e.code)used[String(e.code).toUpperCase()]=1;});
@@ -862,7 +864,7 @@ function draw() {
     s += '<g class="mk' + (SEL === e.id ? ' sel' : '') + '" data-id="' + SEC.esc(e.id) + '" filter="url(#sh)">' +
       '<circle cx="' + x + '" cy="' + y + '" r="13" fill="' + ST[st] + '"/>' +
       '<text x="' + x + '" y="' + (y + 4) + '" style="font-size:12px">' + T.icon + '</text>' +
-      '<title>' + SEC.esc(e.code || '') + ' ' + SEC.esc(fireTypeLabel(e.type)) + ' | ' + SEC.esc(e.loc || zoneName(e.zone)) +
+      '<title>' + SEC.esc(e.code || '') + ' ' + SEC.esc(fireTypeLabel(e.type)) + ' | ' + SEC.esc(locT(e) || zoneName(e.zone)) +
       (dueDate(e) ? ' | ' + SEC.esc(L('到期', 'Due', 'ផុតកំណត់')) + ' ' + dueDate(e) : '') + '</title></g>';
     if (st === 'over') {
       s += '<circle cx="' + x + '" cy="' + y + '" r="19" fill="none" stroke="#dc2626" stroke-width="2" opacity=".55">' +
@@ -922,7 +924,7 @@ function showDet(id) {
   SEL=id;var e=DB.filter(function(x){return x.id===id;})[0];if(!e)return;var T=TYPES[e.type]||TYPES.other,st=statusOf(e),dl=daysLeft(e),d=document.getElementById('det');
   function kv(zh,en,km,v,style){return '<div class="kv"><span>'+SEC.esc(L(zh,en,km))+'</span><b'+(style?' style="'+style+'"':'')+'>'+v+'</b></div>';}
   d.innerHTML='<h4>'+T.icon+' '+SEC.esc(e.code||L('無編號','No code','គ្មានលេខ'))+'</h4>'+
-    kv('類型','Type','ប្រភេទ',SEC.esc(fireTypeLabel(e.type)))+kv('區域','Zone','តំបន់',SEC.esc(zoneName(e.zone)))+kv('位置','Location','ទីតាំង',SEC.esc(e.loc||'—'))+
+    kv('類型','Type','ប្រភេទ',SEC.esc(fireTypeLabel(e.type)))+kv('區域','Zone','តំបន់',SEC.esc(zoneName(e.zone)))+kv('位置','Location','ទីតាំង',SEC.esc(locT(e)||'—'))+
     kv('上次巡檢','Last check','ពិនិត្យចុងក្រោយ',SEC.esc(e.last||'—'))+kv('到期日','Due','ផុតកំណត់',SEC.esc(dueDate(e)||'—'))+
     kv('剩餘','Days left','ថ្ងៃនៅសល់',dl===null?'—':SEC.esc(daysText(dl)),'color:'+ST[st])+(e.remark?kv('備註','Remark','កំណត់ចំណាំ',SEC.esc(e.remark)):'')+
     '<div style="margin-top:9px">'+stLabel(st)+'</div><div class="row" style="margin-top:9px"><button class="btn sm ok" onclick="quickCheck(\''+SEC.esc(e.id)+'\')">✅ '+SEC.esc(L('今日已檢','Checked today','បានពិនិត្យថ្ងៃនេះ'))+'</button><button class="btn sm gh" onclick="openEdit(\''+SEC.esc(e.id)+'\')">✏️ '+SEC.esc(L('編輯','Edit','កែ'))+'</button><button class="btn sm qr-mini" onclick="showFireQr(\''+SEC.esc(e.id)+'\',\''+SEC.esc(e.code||'')+'\')">🔳 QR</button></div>';
@@ -960,7 +962,7 @@ function renderKpi() {
 }
 function renderDue() {
   var list=DB.filter(function(e){var s=statusOf(e);return s==='soon'||s==='over';}).sort(function(a,b){return(daysLeft(a)||0)-(daysLeft(b)||0);});
-  document.getElementById('tbDue').innerHTML=list.length?list.map(function(e){var t=TYPES[e.type]||TYPES.other,dl=daysLeft(e);return '<tr class="due-row"'+(dl<0?' style="background:#fff5f5"':'')+'><td><code>'+SEC.esc(e.code||'')+'</code></td><td>'+t.icon+' '+SEC.esc(fireTypeLabel(e.type))+'</td><td>'+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(e.loc):'')+'</td><td>'+SEC.esc(e.last||'—')+'</td><td>'+(dueDate(e)||'—')+'</td><td>'+(dl===null?'—':'<span class="tag '+(dl<0?'err':'warn')+'">'+SEC.esc(daysText(dl))+'</span>')+'</td><td><button class="btn sm ok" onclick="quickCheck(\''+SEC.esc(e.id)+'\')">✅ '+SEC.esc(L('已檢','Checked','បានពិនិត្យ'))+'</button></td></tr>';}).join(''):'<tr><td colspan="7" class="empty">✅ '+SEC.esc(L('目前沒有即將到期或逾期的設備','No due or overdue equipment','គ្មានឧបករណ៍ជិតផុត ឬហួសកំណត់'))+'</td></tr>';
+  document.getElementById('tbDue').innerHTML=list.length?list.map(function(e){var t=TYPES[e.type]||TYPES.other,dl=daysLeft(e);return '<tr class="due-row"'+(dl<0?' style="background:#fff5f5"':'')+'><td><code>'+SEC.esc(e.code||'')+'</code></td><td>'+t.icon+' '+SEC.esc(fireTypeLabel(e.type))+'</td><td>'+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(locT(e)):'')+'</td><td>'+SEC.esc(e.last||'—')+'</td><td>'+(dueDate(e)||'—')+'</td><td>'+(dl===null?'—':'<span class="tag '+(dl<0?'err':'warn')+'">'+SEC.esc(daysText(dl))+'</span>')+'</td><td><button class="btn sm ok" onclick="quickCheck(\''+SEC.esc(e.id)+'\')">✅ '+SEC.esc(L('已檢','Checked','បានពិនិត្យ'))+'</button></td></tr>';}).join(''):'<tr><td colspan="7" class="empty">✅ '+SEC.esc(L('目前沒有即將到期或逾期的設備','No due or overdue equipment','គ្មានឧបករណ៍ជិតផុត ឬហួសកំណត់'))+'</td></tr>';
 }
 function renderFireListKpi() {
   var total=DB.length, normal=0, due=0, fault=0;
@@ -991,7 +993,7 @@ function renderList() {
   var list=fireVisibleList(), l=SEC.lang(), map=firePeriodInspectionMap(), tb=document.getElementById('tbList'),
       labels=[L('選取','Select','ជ្រើស'),L('編號','Code','លេខ'),L('設備','Equipment','ឧបករណ៍'),L('廠別／區域','Factory / Zone','រោងចក្រ / តំបន់'),L('位置','Location','ទីតាំង'),L('上次檢查','Last check','ពិនិត្យចុងក្រោយ'),L('標準日期','Standard date','កាលបរិច្ឆេទស្តង់ដារ'),L('檢查人','Inspector','អ្នកត្រួតពិនិត្យ'),L('本期檢查','Period result','លទ្ធផលរយៈពេល'),L('異常原因','Issue / remark','បញ្ហា / កំណត់ចំណាំ'),L('主檔狀態','Master status','ស្ថានភាពមេ'),L('編輯','Edit','កែ')];
   tb.innerHTML=list.length?list.map(function(e){var T=TYPES[e.type]||TYPES.other,p=map[e.id]||map[e.code]||{},r=p.result||'',ds=dueDate(e),dates=[];if(e.type==='ext'&&e.expiryDate)dates.push(L('過期','Expiry','ផុតកំណត់')+': '+e.expiryDate);if(e.type==='light'&&e.replacementDate)dates.push(L('更換','Replace','ប្តូរ')+': '+e.replacementDate);if(e.serviceDate)dates.push(L('服務','Service','សេវាកម្ម')+': '+e.serviceDate);if(!dates.length&&ds)dates.push(fireEquipmentDateLabel(e.type,l)+': '+ds);var thumb=e.photos&&e.photos[0]?'<img class="fire-eq-thumb" src="'+SEC.esc(e.photos[0])+'" alt="">':'';var cells=[
-    '<input class="fire-select" type="checkbox" value="'+SEC.esc(e.id)+'">',thumb+'<code>'+SEC.esc(e.code||'—')+'</code>',T.icon+' '+SEC.esc(fireTypeLabel(e.type)),'<span class="factory-pill">'+SEC.esc(factoryName(factoryOf(e)))+'</span><br><small>'+SEC.esc(zoneName(e.zone))+'</small>',SEC.esc(e.loc||'—'),SEC.esc(e.last||'—'),dates.length?dates.map(function(x){return '<span class="fire-service-label">'+SEC.esc(x)+'</span>';}).join(''):'<span class="hint">—</span>',SEC.esc(p.by||e.inspector||'—'),fireInspectionResultTag(r,l),r==='fault'?SEC.esc(p.note||'—'):'<span class="hint">—</span>',stLabel(statusOf(e)),'<button class="btn sm gh" onclick="openEdit(\''+SEC.esc(e.id)+'\')">✏️ '+SEC.esc(L('編輯','Edit','កែ'))+'</button> <button class="btn sm qr-mini" title="QR" onclick="showFireQr(\''+SEC.esc(e.id)+'\',\''+SEC.esc(e.code||'')+'\')">🔳</button>'];return '<tr>'+cells.map(function(c,i){return '<td data-label="'+SEC.esc(labels[i])+'">'+c+'</td>';}).join('')+'</tr>';}).join(''):'<tr><td colspan="12" class="empty">'+SEC.esc(SEC.T().noData)+'</td></tr>';
+    '<input class="fire-select" type="checkbox" value="'+SEC.esc(e.id)+'">',thumb+'<code>'+SEC.esc(e.code||'—')+'</code>',T.icon+' '+SEC.esc(fireTypeLabel(e.type)),'<span class="factory-pill">'+SEC.esc(factoryName(factoryOf(e)))+'</span><br><small>'+SEC.esc(zoneName(e.zone))+'</small>',SEC.esc(locT(e)||'—'),SEC.esc(e.last||'—'),dates.length?dates.map(function(x){return '<span class="fire-service-label">'+SEC.esc(x)+'</span>';}).join(''):'<span class="hint">—</span>',SEC.esc(p.by||e.inspector||'—'),fireInspectionResultTag(r,l),r==='fault'?SEC.esc(p.note||'—'):'<span class="hint">—</span>',stLabel(statusOf(e)),'<button class="btn sm gh" onclick="openEdit(\''+SEC.esc(e.id)+'\')">✏️ '+SEC.esc(L('編輯','Edit','កែ'))+'</button> <button class="btn sm qr-mini" title="QR" onclick="showFireQr(\''+SEC.esc(e.id)+'\',\''+SEC.esc(e.code||'')+'\')">🔳</button>'];return '<tr>'+cells.map(function(c,i){return '<td data-label="'+SEC.esc(labels[i])+'">'+c+'</td>';}).join('')+'</tr>';}).join(''):'<tr><td colspan="12" class="empty">'+SEC.esc(SEC.T().noData)+'</td></tr>';
   var head=document.getElementById('fireSelectAll');if(head){head.checked=false;head.indeterminate=false;}renderFireListKpi();
 }
 
@@ -1171,7 +1173,7 @@ function renderInspList(l, map, list, box) {
         var dateTag = ds === 'soon' ? stLabel('soon') : ds === 'over' ? stLabel('over') : '';
         return '<div class="fire-insp-item fil-row' + (open ? ' open' : '') + '" data-id="' + SEC.esc(e.id) + '" style="border-left-color:' + col + '">' +
           '<div class="fil-line">' + (e.photos && e.photos[0] ? '<img class="fil-ref" src="' + SEC.esc(e.photos[0]) + '" alt="">' : '<span class="fil-ic">' + T.icon + '</span>') +
-          '<div class="fil-main"><div><code>' + SEC.esc(e.code || '—') + '</code> <span class="fire-insp-period">' + fireInspectionResultTag(r, l) + (dateTag ? ' ' + dateTag : '') + '</span></div><div class="fil-sub">' + SEC.esc(factoryName(factoryOf(e))) + ' · ' + SEC.esc(zoneName(e.zone)) + (e.loc ? ' · ' + SEC.esc(e.loc) : '') + '</div></div>' +
+          '<div class="fil-main"><div><code>' + SEC.esc(e.code || '—') + '</code> <span class="fire-insp-period">' + fireInspectionResultTag(r, l) + (dateTag ? ' ' + dateTag : '') + '</span></div><div class="fil-sub">' + SEC.esc(factoryName(factoryOf(e))) + ' · ' + SEC.esc(zoneName(e.zone)) + (e.loc ? ' · ' + SEC.esc(locT(e)) : '') + '</div></div>' +
           (ph.length ? '<button type="button" class="fil-ph" data-i="' + SEC.esc(e.id) + '">📷' + ph.length + '</button>' : '') +
           '<div class="insp-actions fil-act"><button type="button" data-i="' + SEC.esc(e.id) + '" data-r="ok" class="insp-choice ok' + (r === 'ok' ? ' on' : '') + '" title="' + SEC.esc(L('正常', 'Normal', 'ធម្មតា')) + '">✅</button><button type="button" data-i="' + SEC.esc(e.id) + '" data-r="fault" class="insp-choice fault' + (r === 'fault' ? ' on' : '') + '" title="' + SEC.esc(L('異常', 'Fault', 'មិនប្រក្រតី')) + '">⛔</button></div><span class="fil-go">' + (open ? '▾' : '›') + '</span></div>' +
           '<div class="fil-body"' + (open ? '' : ' hidden') + '><div class="insp-open" data-open="' + SEC.esc(e.id) + '"><span class="hint">📜 ' + SEC.esc(L('看這台的歷史紀錄與照片', 'History & photos of this item', 'ប្រវត្តិ និងរូបថត')) + ' ›</span></div>' +
@@ -1200,7 +1202,7 @@ function renderInsp() {
     var T=TYPES[e.type]||TYPES.other, v=fireInspValue(e,map), r=v.r||v.result||'', ds=statusOf(e);
     var dateTag=ds==='soon'?stLabel('soon'):ds==='over'?stLabel('over'):'';
     return '<div class="fire-insp-item"><div class="insp-open" data-open="'+SEC.esc(e.id)+'" title="'+SEC.esc(L('看這台設備的歷史紀錄與照片','History & photos of this item','ប្រវត្តិ និងរូបថត'))+'"><div class="insp-head">'+(e.photos&&e.photos[0]?'<img class="insp-ref" src="'+SEC.esc(e.photos[0])+'" alt="">':'')+'<code>'+SEC.esc(e.code||'—')+'</code><span class="factory-pill">'+SEC.esc(factoryName(factoryOf(e)))+'</span><span class="go">›</span></div>'+
-      '<div class="insp-meta">'+T.icon+' <b>'+SEC.esc(fireTypeLabel(e.type))+'</b><br>'+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(e.loc):'')+'</div></div>'+
+      '<div class="insp-meta">'+T.icon+' <b>'+SEC.esc(fireTypeLabel(e.type))+'</b><br>'+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(locT(e)):'')+'</div></div>'+
       '<div class="fire-insp-period">'+fireInspectionResultTag(r,l)+(dateTag?' '+dateTag:'')+'</div>'+
       '<div class="insp-actions"><button type="button" data-i="'+SEC.esc(e.id)+'" data-r="ok" class="insp-choice ok'+(r==='ok'?' on':'')+'">✅ '+SEC.esc(L('正常','Normal','ធម្មតា'))+'</button><button type="button" data-i="'+SEC.esc(e.id)+'" data-r="fault" class="insp-choice fault'+(r==='fault'?' on':'')+'">⛔ '+SEC.esc(L('異常','Fault','មិនប្រក្រតី'))+'</button></div>'+
       '<input data-i="'+SEC.esc(e.id)+'" class="insp-note" value="'+SEC.esc(v.n||'')+'" placeholder="'+SEC.esc(L('異常原因／備註','Abnormal reason / remark','មូលហេតុ / កំណត់ចំណាំ'))+'">'+fireInspDatesMarkup(e,v,r)+fireInspPhotoMarkup(e,v)+'</div>';
@@ -1315,14 +1317,14 @@ function fireDeviceView(id,code,nav){
   var e=DB.filter(function(q){return q.id===id;})[0]||DB.filter(function(q){return code&&String(q.code||'').toUpperCase()===String(code).toUpperCase();})[0];
   if(!e)return {title:code||'',html:'<p class="dn">'+SEC.esc(L('設備清單裡找不到這台','Not in the equipment list',''))+'</p>'};
   var T=TYPES[e.type]||TYPES.other;
-  return {title:T.icon+' '+(e.code||'')+' · '+L('歷史紀錄','History','ប្រវត្តិ'),html:'<p style="margin:0 0 6px">'+SEC.esc(fireTypeLabel(e.type))+' · '+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(e.loc):'')+' · '+SEC.esc(L('主檔','Master','មេ'))+' '+stLabel(statusOf(e))+'</p>'+fireCardHistory(e,false)+'<p style="margin-top:8px"><button type="button" class="btn sm gh" data-opencard>🧯 '+SEC.esc(L('打開設備卡（照片、編輯）','Open equipment card (photos, edit)',''))+'</button></p>',bind:function(box){var b=box.querySelector('[data-opencard]');if(b)b.onclick=function(){nav.close();fireOpenDeviceCard(e.id,'hist');};}};
+  return {title:T.icon+' '+(e.code||'')+' · '+L('歷史紀錄','History','ប្រវត្តិ'),html:'<p style="margin:0 0 6px">'+SEC.esc(fireTypeLabel(e.type))+' · '+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(locT(e)):'')+' · '+SEC.esc(L('主檔','Master','មេ'))+' '+stLabel(statusOf(e))+'</p>'+fireCardHistory(e,false)+'<p style="margin-top:8px"><button type="button" class="btn sm gh" data-opencard>🧯 '+SEC.esc(L('打開設備卡（照片、編輯）','Open equipment card (photos, edit)',''))+'</button></p>',bind:function(box){var b=box.querySelector('[data-opencard]');if(b)b.onclick=function(){nav.close();fireOpenDeviceCard(e.id,'hist');};}};
 }
 function fireDrillDevice(id,code,nav){
   var e=DB.filter(function(q){return q.id===id;})[0]||DB.filter(function(q){return code&&String(q.code||'').toUpperCase()===String(code).toUpperCase();})[0];
   if(!e){SEC.toast(L('設備清單裡找不到這台','Not in the equipment list','រកមិនឃើញ'),'warn');return;}
   var T=TYPES[e.type]||TYPES.other;
   nav.push(T.icon+' '+(e.code||'')+' · '+L('歷史紀錄','History','ប្រវត្តិ'),
-    '<p style="margin:0 0 6px">'+SEC.esc(fireTypeLabel(e.type))+' · '+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(e.loc):'')+' · '+SEC.esc(L('主檔','Master','មេ'))+' '+stLabel(statusOf(e))+'</p>'+fireCardHistory(e,false)+
+    '<p style="margin:0 0 6px">'+SEC.esc(fireTypeLabel(e.type))+' · '+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(locT(e)):'')+' · '+SEC.esc(L('主檔','Master','មេ'))+' '+stLabel(statusOf(e))+'</p>'+fireCardHistory(e,false)+
     '<p style="margin-top:8px"><button type="button" class="btn sm gh" data-opencard>🧯 '+SEC.esc(L('打開設備卡（照片、編輯）','Open equipment card (photos, edit)','បើកកាតឧបករណ៍'))+'</button></p>',
     function(box){var b=box.querySelector('[data-opencard]');if(b)b.onclick=function(){nav.close();fireOpenDeviceCard(e.id,'hist');};});
 }
@@ -2155,7 +2157,7 @@ function qrFireLangRefresh(){
 }
 function qrFireCardItem(e){
   var z=zoneObj(e.zone),t=TYPES[e.type]||TYPES.other;
-  return '<div class="qr-eq" data-id="'+SEC.esc(e.id||'')+'"><div><b>'+SEC.esc(e.code||'—')+'</b> · '+t.icon+' '+t3(t.zh,t.en,t.km)+'<br><span class="hint">'+(z?t3(z.zh,z.en,z.km):SEC.esc(e.zone||''))+(e.loc?' · '+SEC.esc(e.loc):'')+'</span></div>'+
+  return '<div class="qr-eq" data-id="'+SEC.esc(e.id||'')+'"><div><b>'+SEC.esc(e.code||'—')+'</b> · '+t.icon+' '+t3(t.zh,t.en,t.km)+'<br><span class="hint">'+(z?t3(z.zh,z.en,z.km):SEC.esc(e.zone||''))+(e.loc?' · '+SEC.esc(locT(e)):'')+'</span></div>'+
     '<div class="insp-actions"><button type="button" class="insp-choice ok" data-r="ok">✅ '+t3('正常','Normal','ធម្មតា')+'</button><button type="button" class="insp-choice fault" data-r="fault">⛔ '+t3('異常','Fault','មិនប្រក្រតី')+'</button></div>'+
     '<input class="qr-note" data-zh="備註／異常說明" data-en="Note / fault details" data-km="កំណត់ចំណាំ / ព័ត៌មានបញ្ហា" placeholder="'+SEC.esc(L('備註／異常說明','Note / fault details','កំណត់ចំណាំ / ព័ត៌មានបញ្ហា'))+'">'+
     '<div class="qr-photo-wrap"><button type="button" class="btn sm gh qr-photo-btn">📷 '+t3('照片','Photo','រូបថត')+'</button><span class="hint qr-photo-n"></span><div class="qr-photo-list"></div></div></div>';
