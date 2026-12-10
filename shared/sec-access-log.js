@@ -485,6 +485,7 @@ function presentEditor(row,scroll=true,draft){
     if(details)details.open=draft.details;
   }
   T.bind(form,L);
+  form.querySelectorAll('input[type=date]').forEach(el=>{el.max=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());});
   const attach=$('accessAttachments'),drawPhotos=()=>{
     attach.innerHTML=S.photoListHtml(photos,true);
     attach.querySelectorAll('.del').forEach((e,i)=>e.onclick=()=>{photos.splice(i,1);drawPhotos();});
@@ -576,6 +577,7 @@ function normalize(row){
   });
 }
 function valid(row,{historical=false,source=false}={}){
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());if([row.date,row.inDate,row.outDate].some(v=>v&&v>today))return false;
   if(row.inTime&&!row.inDate||row.outTime&&!row.outDate||!A.chronological(row))return false;
   const k=A.pageKind(row);
   if(k==='gate')return Boolean(typeMap.some(v=>v[0]===row.visitorType)||(historical||source)&&(row.emp||row.name||row.plate||row.pass||row.visitorType));
