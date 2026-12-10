@@ -842,6 +842,7 @@ function tkValidate() {
   return ok;
 }
 async function tkSaveEdit() {
+ if(!window.SECRecordDateOK(["t_date","t_exitDate"]))return;
   if (TK_SAVING) return;                       /* 防連點：處理中不再重複送出 */
   if (!tkValidate()) return;
   TK_SAVING = true; setBusy('#tkSaveBtn', true);
@@ -1069,6 +1070,7 @@ function ciResetForm() {
 }
 function ciCancelEdit() { ciResetForm(); SEC.toast('↩️ ' + L('已取消編輯', 'Edit cancelled', 'បានបោះបង់ការកែ'), 'ok'); }
 function ciSave(notify) {
+ if(!window.SECRecordDateOK(["ci_date"]))return;
   if (CI_SAVING) return;
   var card = document.getElementById('p-ci-form'); clearInvalid(card);
   var dateEl = document.getElementById('ci_date'), cnoEl = document.getElementById('ci_cno');
@@ -1239,6 +1241,7 @@ function gdResetForm() {
 }
 function gdCancelEdit() { gdResetForm(); SEC.toast('↩️ ' + L('已取消編輯', 'Edit cancelled', 'បានបោះបង់ការកែ'), 'ok'); }
 function gdSave(notify) {
+ if(!window.SECRecordDateOK(["gd_date"]))return;
   if (GD_SAVING) return;
   var card = document.getElementById('p-gd-new'); clearInvalid(card);
   var items = [];
@@ -1845,6 +1848,7 @@ function qrContainerBuild(){
   return {action:'qrPush',lang:SEC.lang(),tool:'container',token:QR_CONT_INFO.token,mode:mode,id:QR_CONT_INFO.id,operator:operator,notify:!!(document.getElementById('qrContNotify')||{}).checked,records:[r],summary:{qr:true,period:r.date}};
 }
 async function qrContainerSubmit(){
+ if(!window.SECRecordDateOK(["qct_date","qct_exitDate","qcg_date","qci_date"]))return;
   if(QR_CONT_SENDING)return;
   var payload=qrContainerBuild();if(!payload)return;
   return qrContainerSend(payload);
@@ -1975,5 +1979,5 @@ if (SEC.Compact) {
 </script>
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
 <script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js?v=20261210.1" defer></script>
-</body>
+<script>(function(){const ids=["ci_date","gd_date","t_date","t_exitDate","qct_date","qct_exitDate","qcg_date","qci_date"];function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}function cap(){for(const id of ids){const e=document.getElementById(id);if(e&&e.max!==today())e.max=today();}}window.SECRecordDateOK=function(ids){for(const id of ids){const e=document.getElementById(id);if(e&&e.value&&e.value>today()){SEC.toast(SEC.L?SEC.L('實際紀錄不可超過今天','Actual record date cannot be in the future','កាលបរិច្ឆេទមិនអាចលើសថ្ងៃនេះ'):'Actual record date cannot be in the future','warn');e.focus();return false;}}return true;};cap();new MutationObserver(cap).observe(document.body,{childList:true,subtree:true});document.addEventListener('focusin',cap);})();</script></body>
 </html>
