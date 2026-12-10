@@ -1262,6 +1262,7 @@ function paintFireEditBanner() {
   if (h) document.getElementById('fireHistEditText').textContent = L('編輯中：', 'Editing: ', 'កំពុងកែ៖ ') + (h.date || '') + ' · ' + (h.by || '—') + ' · ' + (h.n || (h.items || []).length || 0) + ' ' + L('項', 'items', 'ឧបករណ៍');
 }
 function saveInsp(push) {
+ if(!window.SECRecordDateOK(["cDate"]))return;
   if (FIRE_SAVING) return;
   var ids = Object.keys(INSP).filter(function (k) { return INSP[k].r; });
   if (!ids.length) { SEC.toast('⚠ ' + L('尚未勾選任何判定', 'No result selected yet', 'មិនទាន់ជ្រើសលទ្ធផល'), 'warn'); return; }
@@ -2220,6 +2221,7 @@ function qrFireBuild(){
   return batches;
 }
 async function qrFireSubmit(){
+ if(!window.SECRecordDateOK(["qrFireDate"]))return;
   if(QR_FIRE_SENDING)return;
   var batches=qrFireBuild();if(!batches)return;
   return qrFireSend(batches);
@@ -2297,5 +2299,5 @@ function firePhotoChart(){SEC.PhotoChart.open({L:L,title:L('消防設備照片�
   done:async function(n){if(!n)return;ensureFireSyncKeys();await save();renderAll();SEC.scheduleAutoCloudSync(TOOL,'fire-photo-chart',n+' photos');}});}
 </script>
 <script src="./shared/sec-smart-equipment-photo.js?v=20261207.2"></script>
-</body>
+<script>(function(){const ids=["cDate","e_assetDate","e_last","qrFireDate"];function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}function cap(){for(const id of ids){const e=document.getElementById(id);if(e&&e.max!==today())e.max=today();}}window.SECRecordDateOK=function(ids){for(const id of ids){const e=document.getElementById(id);if(e&&e.value&&e.value>today()){SEC.toast(SEC.L?SEC.L('實際紀錄不可超過今天','Actual record date cannot be in the future','កាលបរិច្ឆេទមិនអាចលើសថ្ងៃនេះ'):'Actual record date cannot be in the future','warn');e.focus();return false;}}return true;};cap();new MutationObserver(cap).observe(document.body,{childList:true,subtree:true});document.addEventListener('focusin',cap);})();</script></body>
 </html>
