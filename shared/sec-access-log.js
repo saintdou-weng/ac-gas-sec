@@ -614,7 +614,7 @@ function scan(capture){
   const identify=o=>wh?'wh':fk?'fk':o.plate?'vehicle':'person';
   return scan.open({
     L,title:wh?warehouseName(targetWarehouse):fk?factoryName(targetFactory):categoryName(page),fields,identities:['emp','name','pass','plate'],detailKeys:['inTime','outTime','time'],
-    carry:['inDate'],dateOptional:true,rotatePaper:true,
+    carry:['inDate'],dateOptional:true,rotatePaper:true,accessFallback:wh,
     blank:()=>({inDate:ref()}),
     prepare:(row,p)=>{
       const k=A.token(row.kind),file=A.token(p.label);
