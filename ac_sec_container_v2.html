@@ -506,7 +506,7 @@ async function load() {
   if (!Array.isArray(GD)) GD = [];
   if(containerDedupe()) { saveTk();saveCi();saveGd(); }
 }
-function saveTk() { SEC.dbPut(LS_TK, TK); }
+function saveTk() { return SEC.dbPut(LS_TK, TK); }
 function saveCi() { SEC.dbPut(LS_CI, CI); }
 function saveGd() { SEC.dbPut(LS_GD, GD); }
 function containerDedupe(){
@@ -772,6 +772,7 @@ function tkAdd(id) {
     document.getElementById('t_signIn').value = SEC.getCfg().operator || '';
   }
   document.getElementById('tkDelBtn').style.display = TK_EDIT ? '' : 'none';   /* 新增時不顯示刪除 */
+  ['t_date','t_exitDate'].forEach(id=>document.getElementById(id)?._vrtResetDate?.());
   truckFillExitDate('t',false);
   paintEditBanners();
   SEC.openModal('mTk');
@@ -866,7 +867,8 @@ async function tkSaveEdit() {
     document.getElementById('tkTitle').textContent = L('編輯貨櫃車紀錄', 'Edit truck record', 'កែកំណត់ត្រារថយន្ត');
     document.getElementById('tkDelBtn').style.display = '';
     paintEditBanners();
-    saveTk(); renderAll(); SEC.scheduleAutoCloudSync(TOOL, 'container-truck-save', o.date);
+    if(!await saveTk()){SEC.toast('Record not saved to device. Telegram not sent. Retry Save. / 本機儲存失敗，未發送通知。','err');return;}
+    PER.at=SEC.parseD(o.date);document.getElementById('tkQ').value='';document.getElementById('tkFie').value='';renderAll(); SEC.scheduleAutoCloudSync(TOOL, 'container-truck-save', o.date);
     var phase = '';
     if (o.notifyMode === 'live') phase = o.timeOut ? 'exit' : (o.timeIn ? 'entry' : '');
     else if (o.notifyMode === 'complete' && o.timeIn && o.timeOut) phase = 'complete';
@@ -1983,10 +1985,10 @@ if (SEC.Compact) {
 const ids=["ci_date","gd_date","t_date","t_exitDate","qct_date","qct_exitDate","qcg_date","qci_date"];
 function today(){const parts=new Intl.DateTimeFormat('en',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}
 function iso(y,m,d){const s=String(y).padStart(4,'0')+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');const t=Date.parse(s+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===s?s:'';}
-function parse(v,order){const a=String(v).trim().match(/^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})$/);if(!a)return '';const x=+a[1],y=+a[2],z=+a[3];if(a[1].length===4)return iso(x,y,z);if(a[3].length!==4)return '';if(x>12)return iso(z,y,x);if(y>12)return iso(z,x,y);return order==='MDY'?iso(z,x,y):iso(z,y,x);}
+function parse(v,order){const a=String(v).trim().match(/^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})$/);if(!a)return '';const x=+a[1],y=+a[2];let z=+a[3];if(a[1].length===4)return iso(x,y,z);if(a[3].length===2)z+=2000;else if(a[3].length!==4)return '';if(x>12)return iso(z,y,x);if(y>12)return iso(z,x,y);return order==='MDY'?iso(z,x,y):iso(z,y,x);}
 function cap(){for(const id of ids){const e=document.getElementById(id);if(!e)continue;if(e.max!==today())e.max=today();if(e.dataset.vrtDateHelper)continue;e.dataset.vrtDateHelper='1';e.lang='en-CA';
-const wrap=document.createElement('div');wrap.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:5px 0;align-items:center';const f=document.createElement('select');for(const v of ['YMD','DMY','MDY']){const o=document.createElement('option');o.value=v;o.textContent=({YMD:'YYYY/MM/DD',DMY:'DD/MM/YYYY',MDY:'MM/DD/YYYY'})[v];f.append(o);}f.value='YMD';const input=document.createElement('input');input.type='text';input.inputMode='text';input.placeholder='YYYY/MM/DD';input.style.cssText='flex:1;min-width:100px';const button=document.createElement('button');button.type='button';button.textContent='✓';button.className='btn sm gh';const hint=document.createElement('small');hint.style.cssText='width:100%';hint.textContent=e.value?'ISO: '+e.value:'';wrap.append(f,input,button,hint);e.after(wrap);
-f.onchange=()=>{input.placeholder=f.options[f.selectedIndex].textContent;};function apply(){if(!input.value.trim())return true;const v=parse(input.value,f.value);if(!v||v>today()){hint.textContent='Invalid or future date / 日期無效或超過今天';return false;}e.value=v;input.value='';hint.textContent='ISO: '+v;e.dispatchEvent(new Event('change',{bubbles:true}));return true;}button.onclick=apply;input.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();apply();}};e.addEventListener('change',()=>{hint.textContent='ISO: '+e.value;});e._vrtApplyDate=apply;}}
+const wrap=document.createElement('div');wrap.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:5px 0;align-items:center';const f=document.createElement('select');for(const v of ['YMD','DMY','MDY']){const o=document.createElement('option');o.value=v;o.textContent=({YMD:'YYYY/MM/DD',DMY:'DD/MM/YYYY',MDY:'MM/DD/YYYY'})[v];f.append(o);}f.value='DMY';const input=document.createElement('input');input.type='text';input.inputMode='text';input.placeholder='DD/MM/YYYY';input.style.cssText='flex:1;min-width:100px';const button=document.createElement('button');button.type='button';button.textContent='✓';button.className='btn sm gh';const hint=document.createElement('small');hint.style.cssText='width:100%';hint.textContent=e.value?'ISO: '+e.value:'';wrap.append(f,input,button,hint);e.after(wrap);
+f.onchange=()=>{input.placeholder=f.options[f.selectedIndex].textContent;};function apply(){if(!input.value.trim())return true;const v=parse(input.value,f.value);if(!v||v>today()){hint.textContent='Invalid or future date / 日期無效或超過今天';return false;}e.value=v;input.value='';hint.textContent='ISO: '+v;e.dispatchEvent(new Event('change',{bubbles:true}));return true;}button.onclick=apply;input.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();apply();}};e.addEventListener('change',()=>{hint.textContent='ISO: '+e.value;});e._vrtApplyDate=apply;e._vrtResetDate=()=>{input.value='';hint.textContent=e.value?'ISO: '+e.value:'';};}}
 window.SECRecordDateOK=function(list){for(const id of list){const e=document.getElementById(id);if(!e)continue;if(e._vrtApplyDate&&!e._vrtApplyDate())return false;if(e.value&&(!iso(+e.value.slice(0,4),+e.value.slice(5,7),+e.value.slice(8,10))||e.value>today())){SEC.toast('Actual record date cannot be in the future / 實際日期不可超過今天','warn');e.focus();return false;}}return true;};
 cap();new MutationObserver(cap).observe(document.body,{childList:true,subtree:true});document.addEventListener('focusin',cap);
 })();</script></body>
