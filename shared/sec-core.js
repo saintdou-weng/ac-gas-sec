@@ -2194,6 +2194,19 @@ function bindHeader(tool, handlers) {
   /* 網址 ?tg=summary|approval&ptype=month&period=2026-09：資料載入後直接打開 Telegram 視窗（智慧匯入「發摘要／核可」用） */
   try {
     var qs = new URLSearchParams(location.search), tgq = qs.get('tg');
+    // CCTV/Patrol yesterday preview. Never initiate a daily makeup send from a
+    // URL alone: only the authoritative server can prove the day's report unsent.
+    var dailyTarget = /^(cctv|patrol)$/.test(String(HEADER_TOOL||''));
+    var dailyPreview = dailyTarget && (qs.get('dailyPreview') === '1' || (qs.get('autosend') === '1' && (!tgq || qs.get('ptype') === 'day')));
+    if (dailyPreview) {
+      var parts = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+      var dparts={};parts.forEach(function(p){dparts[p.type]=p.value;});
+      var ictToday=dparts.year+'-'+dparts.month+'-'+dparts.day;
+      var yesterday=new Date(Date.parse(ictToday+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+      qs.set('tg','summary');tgq='summary';qs.set('ptype','day');qs.set('period',yesterday);qs.set('scope','all');qs.set('autosend','0');
+      if(!qs.get('lang'))qs.set('lang','both');
+      G.__AC_AUTOSEND={state:'preview-only',tool:HEADER_TOOL,period:yesterday,reason:'Daily makeup needs verified server delivery ledger and atomic conditional send'};
+    }
     if (tgq && typeof handlers.onTelegram === 'function') {
       tgPreset({ mode:tgq === 'approval' ? 'approval' : 'summary', ptype:qs.get('ptype') || '', period:qs.get('period') || '', lang:qs.get('lang') || '', scope:qs.get('scope') || '', autosend:qs.get('autosend') === '1' });
       dataReady().then(function () { setTimeout(function () { try { run(handlers.onTelegram); } catch (e) {} }, 900); });
