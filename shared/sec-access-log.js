@@ -614,13 +614,14 @@ function scan(capture){
   const identify=o=>wh?'wh':fk?'fk':o.plate?'vehicle':'person';
   return scan.open({
     L,title:wh?warehouseName(targetWarehouse):fk?factoryName(targetFactory):categoryName(page),fields,identities:['emp','name','pass','plate'],detailKeys:['inTime','outTime','time'],
-    carry:['inDate'],dateOptional:true,
+    carry:['inDate'],dateOptional:true,rotatePaper:true,
     blank:()=>({inDate:ref()}),
     prepare:(row,p)=>{
       const k=A.token(row.kind),file=A.token(p.label);
       if(['gate','warehouse','forklift','generator'].includes(k)&&k!==page)return [];
       const declaredWarehouse=wh&&(row.place||(/成品|finished/.test(file)?'finished':/主料|material/.test(file)?'material':''));
-      if(declaredWarehouse&&warehouseTabFor(declaredWarehouse)!==targetWarehouse)return [];
+      if(declaredWarehouse&&warehouseTabFor(declaredWarehouse)!=='legacy'&&warehouseTabFor(declaredWarehouse)!==targetWarehouse)return [];
+      if(wh&&/^\d{1,3}$/.test(String(row.place||'').trim()))row.note=[row.note,'Warehouse no. '+row.place].filter(Boolean).join(' · ');
       const declaredFactory=fk&&(factoryKey(row.place)||factoryKey(p.label));
       if(declaredFactory&&declaredFactory!==targetFactory)return [];
       const marks=['load','transport'].filter(v=>/^(1|x|v|p|yes|true|ok|✓|✔|√)$/i.test(A.text(row[v])));
