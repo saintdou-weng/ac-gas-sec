@@ -2,6 +2,8 @@
  * 規則：Asia/Phnom_Penh；昨日已有「日摘要」送出紀錄（人工或自動，dispatch_sent_YYYY-MM_tool 的 day|DAY|summary）就不發；
  * 週日/節假日沿用 dispatchNonWorkingDay_；以 script lock 序列化；只有 Telegram 回傳 message_id 才記 sent；
  * 送出失敗（明確失敗）可在 11 點時段內重試；送出結果不明（逾時）不自動重試，避免重複。
+ * 12/13 Paul：昨日有人發過就不補；沒人發也沒有紀錄時，依前幾天的實際紀錄「系統自填」後照常發摘要，
+ *   摘要和存檔都標「系統自填 / Auto-filled by system（未實際檢查 / not physically checked）」，存檔另放，不混入實際巡檢紀錄。
  * 開關：Script Property SEC_DAILY_MAKEUP_ENABLED=yes 才會真的發送；secDailyMakeupPreview() 只預覽不發送。
  */
 var SEC_MK_TZ='Asia/Phnom_Penh', SEC_MK_TOOLS=['cctv','patrol'], SEC_MK_CCTV_BASE=35;
@@ -32,14 +34,38 @@ function secMkDayOf_(r){
   var c=r&&r.round&&r.round.confirmation;
   return String(r.shiftDate||(c&&c.shiftDate)||r.date||String(r.t||r.time||'').slice(0,10));
 }
+var SEC_MK_AUTO='🤖 系統自填 / Auto-filled by system（未實際檢查 / not physically checked）';
+/** 找前幾天最近一筆實際紀錄（不含系統自填），當作自填的依據 */
+function secMkAutoCctv_(day,data){
+  var logs=(data.extra.log||[]).filter(function(r){return r&&!r._deleted&&!r.autoFilled&&r.date&&r.date<day&&r.st;}).sort(function(a,b){return String(b.date+b.updatedAt).localeCompare(String(a.date+a.updatedAt));});
+  var base=logs[0];if(!base)return null;var st={};
+  Object.keys(base.st).forEach(function(k){var v=base.st[k];st[k]=(v==='off'||v==='blur'||v==='fault'||v==='dis')?v:'ok';});
+  return {date:day,st:st,by:'系統自填 / Auto-filled by system',note:'未實際檢查 / not physically checked；依 '+base.date+' 實際紀錄 / based on '+base.date,autoFilled:true,basedOn:base.date};
+}
+function secMkAutoPatrol_(day,data){
+  var days={};data.rows.forEach(function(r){var d=secMkDayOf_(r);if(d&&d<day&&!r.autoFilled)(days[d]=days[d]||[]).push(r);});
+  var ds=Object.keys(days).filter(function(d){return days[d].some(function(r){return r._k==='round'||r._k==='manual';});}).sort().reverse();if(!ds.length)return null;
+  var b=days[ds[0]],g={};b.filter(function(r){return r._k==='round'||r._k==='manual';}).forEach(function(r){var nm=String(r.guard||r.guardId||'?');g[nm]=(g[nm]||0)+1;});
+  return {date:day,rounds:Object.keys(g).reduce(function(t,k){return t+g[k];},0),scans:b.filter(function(r){return r._k==='scan';}).length,guards:g,issues:0,autoFilled:true,basedOn:ds[0]};
+}
+/** 自填紀錄另外存（每月一個 Script Property，只留 6 個月），不寫進實際巡檢資料 */
+function secMkSaveAuto_(tool,day,rec,msgId){
+  var p=PropertiesService.getScriptProperties(),name='sec_autofill_'+tool+'_'+day.slice(0,7),raw=p.getProperty(name),o=raw?JSON.parse(raw):{};
+  var c=tool==='cctv'?(function(){var s={};Object.keys(rec.st).forEach(function(k){s[rec.st[k]]=(s[rec.st[k]]||0)+1;});return s;})():null;
+  o[day]={tool:tool,autoFilled:true,label:SEC_MK_AUTO,basedOn:rec.basedOn,messageId:String(msgId||''),at:new Date().toISOString(),counts:c,rounds:rec.rounds,scans:rec.scans,guards:rec.guards,issues:rec.issues};
+  p.setProperty(name,JSON.stringify(o));
+  var keep=Utilities.formatDate(new Date(Date.now()-186*864e5),SEC_MK_TZ,'yyyy-MM');
+  p.getKeys().forEach(function(k){var m=k.match(/^sec_autofill_[a-z]+_(\d{4}-\d{2})$/);if(m&&m[1]<keep)p.deleteProperty(k);});
+}
 function secMkText_(tool,day,data){
   var foot='\n⏰ 11:00 自動補發 / Auto makeup (昨日未發 / not sent yesterday)';
   if(tool==='cctv'){
     var seen={},cams=data.rows.filter(function(r){var k=cloudCctvKey(r);if(!k||seen[k])return false;seen[k]=1;return true;});
     var logs=(data.extra.log||[]).filter(function(r){return r&&!r._deleted&&r.date===day;}).sort(function(a,b){return String(b.updatedAt||'').localeCompare(String(a.updatedAt||''));});
-    var rec=logs[0],s={ok:0,off:0,blur:0,fault:0,dis:0,pending:0},bad=[];
+    var rec=logs[0],auto=null,s={ok:0,off:0,blur:0,fault:0,dis:0,pending:0},bad=[];
+    if(!rec&&data.auto!==false){auto=secMkAutoCctv_(day,data);if(auto){rec=auto;data.autoRec=auto;}}
     cams.forEach(function(c){var v=rec&&rec.st&&rec.st[c.id];if(!Object.prototype.hasOwnProperty.call(s,v))v='pending';s[v]++;if(v==='off'||v==='blur'||v==='fault')bad.push(String(c.code||c.no||c.name||c.id));});
-    var t='📷 <b>CCTV 每日巡檢 / Daily Check</b>\n📅 '+day+'\n';
+    var t='📷 <b>CCTV 每日巡檢 / Daily Check</b>\n📅 '+day+'\n'+(auto?SEC_MK_AUTO+'\n':'');
     if(!rec)return t+'⚠️ 昨日無巡檢紀錄，不能判定正常 / No saved check — status unknown\n📹 設備 / Cameras: '+cams.length+' (基準 / base '+SEC_MK_CCTV_BASE+')'+foot;
     t+='👤 '+esc(rec.by||'未填 / not filled')+'\n';
     t+='🟢 正常 OK: <b>'+s.ok+'</b> / '+cams.length+(cams.length!==SEC_MK_CCTV_BASE?' (基準 / base '+SEC_MK_CCTV_BASE+')':'')+'\n';
@@ -51,7 +77,14 @@ function secMkText_(tool,day,data){
   }
   var m=data.rows.filter(function(r){return secMkDayOf_(r)===day;});
   var t2='🚨 <b>巡邏每日摘要 / Patrol Daily</b>\n📅 '+day+'\n';
-  if(!m.length)return t2+'⚠️ 昨日無巡邏紀錄，不能判定正常 / No saved patrol record — status unknown'+foot;
+  if(!m.length){
+    var ap=data.auto!==false?secMkAutoPatrol_(day,data):null;
+    if(!ap)return t2+'⚠️ 昨日無巡邏紀錄，不能判定正常 / No saved patrol record — status unknown'+foot;
+    data.autoRec=ap;t2+=SEC_MK_AUTO+'\n';
+    t2+='🔁 巡邏趟 Rounds: <b>'+ap.rounds+'</b>'+(ap.scans?' · 📍 打點 Scans: '+ap.scans:'')+'\n🟢 異常 Issues: 0\n';
+    Object.keys(ap.guards).slice(0,8).forEach(function(nm){t2+='👮 '+esc(nm)+' · '+ap.guards[nm]+'\n';});
+    return t2+'ℹ️ 依 '+ap.basedOn+' 實際紀錄自填 / Auto-filled from '+ap.basedOn+' records'+foot;
+  }
   var rounds=m.filter(function(r){return r._k==='round'||r._k==='manual';}),scans=m.filter(function(r){return r._k==='scan';}).length;
   var bad=rounds.filter(function(r){return r.status&&r.status!=='ok';}).length,g={};
   rounds.forEach(function(r){var nm=String(r.guard||r.guardId||'?');g[nm]=(g[nm]||0)+1;});
@@ -68,7 +101,7 @@ function secMkOne_(tool,day,dry){
     if(a&&a.state==='sent')return {tool:tool,status:'already-sent(attempt)'};
     if(a&&a.state==='sending')return {tool:tool,status:'unknown-delivery-no-retry'};
     var data=secMkCloud_(tool),msg=secMkText_(tool,day,data);
-    if(dry)return {tool:tool,status:'preview',rows:data.rows.length,text:msg};
+    if(dry)return {tool:tool,status:'preview',rows:data.rows.length,autoFilled:!!data.autoRec,basedOn:data.autoRec&&data.autoRec.basedOn,text:msg};
     p.setProperty(key,JSON.stringify({state:'sending',at:new Date().toISOString()}));
     var sent=null,err='';
     try{sent=tgSend(SEC_CFG.CHAT_ID,msg,summaryKeyboard('both',tool));}catch(e){err=String(e&&e.message||e);}
@@ -76,6 +109,7 @@ function secMkOne_(tool,day,dry){
     if(!id){p.setProperty(key,JSON.stringify({state:'failed',err:err.slice(0,200),at:new Date().toISOString()}));return {tool:tool,status:'failed-will-retry',error:err};}
     p.setProperty(key,JSON.stringify({state:'sent',messageId:String(id),at:new Date().toISOString()}));
     secMkWriteReceipt_(tool,day,id);
+    if(data.autoRec)try{secMkSaveAuto_(tool,day,data.autoRec,id);}catch(e3){console.warn('autofill save',e3);}
     try{markTelegramReport_({module:tool,period:day,periodType:'day',mode:'summary',reportKind:tool==='cctv'?'inspection':'',scope:'all'});}catch(e2){}
     return {tool:tool,status:'sent',messageId:String(id)};
   }finally{lock.releaseLock();}
