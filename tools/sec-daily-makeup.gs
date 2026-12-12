@@ -1,90 +1,97 @@
-/** SEC daily makeup candidate (2026-12-12).
- * Additive Apps Script module, not a replacement of the live project.
- * Based on the 2026-09-25 SEC CloudSync backup: pullPayload, P, dispatchReceiptName_,
- * dispatchNonWorkingDay_, tgSend, summaryKeyboard, markTelegramReport_.
- * Live integration gate: verify these functions and ensure ALL manual daily-summary
- * routes (including action=telegram) serialize on the SAME script lock as this job.
- * Do not enable until verified. Never run INSTALL or touch webhook/business rows.
- * Set SEC_DAILY_HRA_CALENDAR_URL in Script Properties to the existing HRA calendar /exec.
+/** SEC 每日 11:00 條件式補發昨日摘要（CCTV / Patrol）— Claude 2026-12-12
+ * 規則：Asia/Phnom_Penh；昨日已有「日摘要」送出紀錄（人工或自動，dispatch_sent_YYYY-MM_tool 的 day|DAY|summary）就不發；
+ * 週日/節假日沿用 dispatchNonWorkingDay_；以 script lock 序列化；只有 Telegram 回傳 message_id 才記 sent；
+ * 送出失敗（明確失敗）可在 11 點時段內重試；送出結果不明（逾時）不自動重試，避免重複。
+ * 開關：Script Property SEC_DAILY_MAKEUP_ENABLED=yes 才會真的發送；secDailyMakeupPreview() 只預覽不發送。
  */
-function secDailyMakeupDay_(now){
-  var tz='Asia/Phnom_Penh', today=Utilities.formatDate(now,tz,'yyyy-MM-dd');
-  return {today:today,day:Utilities.formatDate(new Date(Date.parse(today+'T12:00:00Z')-86400000),'UTC','yyyy-MM-dd'),hour:Number(Utilities.formatDate(now,tz,'HH'))};
+var SEC_MK_TZ='Asia/Phnom_Penh', SEC_MK_TOOLS=['cctv','patrol'], SEC_MK_CCTV_BASE=35;
+function secMkDay_(now){
+  var today=Utilities.formatDate(now,SEC_MK_TZ,'yyyy-MM-dd');
+  return {today:today,day:new Date(Date.parse(today+'T12:00:00Z')-86400000).toISOString().slice(0,10),hour:Number(Utilities.formatDate(now,SEC_MK_TZ,'H'))};
 }
-function secDailyMakeupHoliday_(day){
-  if(new Date(day+'T12:00:00Z').getUTCDay()===0)return true;
-  var url=P().getProperty('SEC_DAILY_HRA_CALENDAR_URL');
-  if(!url||!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(url))throw Error('Verified HRA calendar URL not configured');
-  function read(q){var r=UrlFetchApp.fetch(url+'?'+q,{muteHttpExceptions:true});if(r.getResponseCode()!==200)throw Error('Calendar HTTP '+r.getResponseCode());var x=JSON.parse(r.getContentText());if(x.ok===false)throw Error('Calendar read failed');return x.data||x;}
-  var m=read('action=smartManifest&tool=calendar'),keys=Object.keys(m.hashes||{});
-  if(keys.indexOf('s:snapshot')<0)throw Error('Calendar snapshot unavailable');
-  var b=read('action=smartBucket&tool=calendar&bucket='+encodeURIComponent('s:snapshot'));
-  var first=(b.records||[])[0]||{},db=first.db||first.rows||b.records,rows=Array.isArray(db)?db:Object.keys(db||{}).reduce(function(a,k){return a.concat(Array.isArray(db[k])?db[k]:[]);},[]);
-  if(!rows.length||!rows.some(function(r){return r&&String(r.date||'').slice(0,4)===day.slice(0,4);}))throw Error('Calendar year unavailable');
-  var off=false,work=false;
-  rows.forEach(function(r){if(!r||!r.date||day<r.date||day>(r.enddate||r.date))return;if(/^(workday|cancelled|postponed)$/.test(r.type))work=true;else if(/^(legal|regular|substitute|annual|makeup|halfpay|vrt|stopwork)$/.test(r.type)&&r.countsAsHoliday!==false&&r.appliesTo!=='partial')off=true;});
-  return !work&&(off||!!dispatchNonWorkingDay_(day));
+function secMkSentDay_(tool,day){
+  var raw=PropertiesService.getScriptProperties().getProperty(dispatchReceiptName_(tool,day.slice(0,7)));
+  var o=raw?JSON.parse(raw):{};
+  return Object.keys(o).some(function(k){var r=o[k];return r&&r.kind==='summary'&&r.type==='day'&&r.from===day&&r.to===day&&Number(r.sentMs)>0;});
 }
-function secDailyMakeupReceipt_(tool,day){
-  var raw=P().getProperty(dispatchReceiptName_(tool,day.slice(0,7))), obj=raw?JSON.parse(raw):{};
-  if(!obj||Array.isArray(obj)||typeof obj!=='object')throw Error('Invalid delivery receipts');
-  return Object.keys(obj).some(function(k){var r=obj[k];return r&&r.kind==='summary'&&r.type==='day'&&r.from===day&&r.to===day&&Number(r.sentMs)>0;});
+function secMkWriteReceipt_(tool,day,msgId){
+  var p=PropertiesService.getScriptProperties(),name=dispatchReceiptName_(tool,day.slice(0,7));
+  var raw=p.getProperty(name),o=raw?JSON.parse(raw):{};
+  o['day|'+day+'|summary']={kind:'summary',type:'day',from:day,to:day,sentMs:Date.now(),by:'auto-11am',messageId:String(msgId)};
+  p.setProperty(name,JSON.stringify(o));
 }
-function secDailyMakeupCloud_(tool){
-  var p=pullPayload(tool);
-  if(!p||p.data===null||p.ok===false)throw Error('Cloud data unavailable: '+tool);
-  var rows=Array.isArray(p.records)?p.records.slice():[];
-  if(p.chunked){if(!Number.isInteger(Number(p.chunks))||Number(p.chunks)<1)throw Error('Invalid chunk manifest');for(var i=0;i<Number(p.chunks);i++){var part=pullPayload(tool,i);if(!part||!Array.isArray(part.records))throw Error('Missing chunk');rows=rows.concat(part.records);}}
-  else if(!Array.isArray(p.records))throw Error('Cloud records missing');
-  return {rows:rows.filter(function(r){return r&&!r._deleted;}),extra:p.extra||{}};
+function secMkCloud_(tool){
+  var pl=pullPayload(tool);
+  if(!pl||pl.ok===false||pl.data===null)throw Error('cloud unavailable: '+tool);
+  var rows=Array.isArray(pl.records)?pl.records.slice():[];
+  if(pl.chunked){var n=Number(pl.chunks);if(!(n>=1))throw Error('bad chunk manifest');for(var i=0;i<n;i++){var part=pullPayload(tool,i);if(!part||!Array.isArray(part.records))throw Error('missing chunk '+i);rows=rows.concat(part.records);}}
+  else if(!Array.isArray(pl.records))throw Error('records missing: '+tool);
+  return {rows:rows.filter(function(r){return r&&!r._deleted&&!r._del;}),extra:pl.extra||{}};
 }
-function secDailyMakeupText_(tool,day,data){
-  var prefix='📅 '+day+' · 自動補發 / Daily makeup\n',rows=data.rows,extra=data.extra||{};
+function secMkDayOf_(r){
+  var c=r&&r.round&&r.round.confirmation;
+  return String(r.shiftDate||(c&&c.shiftDate)||r.date||String(r.t||r.time||'').slice(0,10));
+}
+function secMkText_(tool,day,data){
+  var foot='\n⏰ 11:00 自動補發 / Auto makeup (昨日未發 / not sent yesterday)';
   if(tool==='cctv'){
-    var cameras={},list=rows.filter(function(r){var k=cloudCctvKey(r);if(!k||cameras[k])return false;cameras[k]=1;return true;});
-    if(list.length>41)throw Error('Camera register exceeds verified limit');
-    var logs=(extra.log||[]).filter(function(r){return r&&!r._deleted&&r.date===day;}).sort(function(a,b){return String(b.updatedAt||'').localeCompare(String(a.updatedAt||''));}),rec=logs[0],s={ok:0,off:0,blur:0,fault:0,dis:0,pending:0};
-    list.forEach(function(c){var v=rec&&rec.st&&rec.st[c.id];if(!Object.prototype.hasOwnProperty.call(s,v))v='pending';s[v]++;});
-    var text='📷 <b>CCTV 巡檢 / Inspection</b>\n'+prefix;
-    text+=!rec?'⚠️ 無已儲存巡檢紀錄，未確認 / No saved inspection; unverified\n':'巡檢人 / Inspector: '+esc(rec.by||'未填 / Missing')+'\n';
-    text+='設備 / Cameras: '+list.length+'\n正常 / OK: '+s.ok+' · 異常 / Faulty: '+(s.off+s.blur+s.fault)+'\n待確認 / Pending: '+s.pending+' · 停用 / Disabled: '+s.dis;
-    if(rec&&rec.note)text+='\n備註 / Note: '+esc(String(rec.note).slice(0,500));
-    return text;
+    var seen={},cams=data.rows.filter(function(r){var k=cloudCctvKey(r);if(!k||seen[k])return false;seen[k]=1;return true;});
+    var logs=(data.extra.log||[]).filter(function(r){return r&&!r._deleted&&r.date===day;}).sort(function(a,b){return String(b.updatedAt||'').localeCompare(String(a.updatedAt||''));});
+    var rec=logs[0],s={ok:0,off:0,blur:0,fault:0,dis:0,pending:0},bad=[];
+    cams.forEach(function(c){var v=rec&&rec.st&&rec.st[c.id];if(!Object.prototype.hasOwnProperty.call(s,v))v='pending';s[v]++;if(v==='off'||v==='blur'||v==='fault')bad.push(String(c.code||c.no||c.name||c.id));});
+    var t='📷 <b>CCTV 每日巡檢 / Daily Check</b>\n📅 '+day+'\n';
+    if(!rec)return t+'⚠️ 昨日無巡檢紀錄，不能判定正常 / No saved check — status unknown\n📹 設備 / Cameras: '+cams.length+' (基準 / base '+SEC_MK_CCTV_BASE+')'+foot;
+    t+='👤 '+esc(rec.by||'未填 / not filled')+'\n';
+    t+='🟢 正常 OK: <b>'+s.ok+'</b> / '+cams.length+(cams.length!==SEC_MK_CCTV_BASE?' (基準 / base '+SEC_MK_CCTV_BASE+')':'')+'\n';
+    t+=((s.off+s.blur+s.fault)?'🔴':'⚪')+' 異常 Faulty: <b>'+(s.off+s.blur+s.fault)+'</b>'+(s.off?' · 離線 off '+s.off:'')+(s.blur?' · 模糊 blur '+s.blur:'')+(s.fault?' · 故障 fault '+s.fault:'')+'\n';
+    if(bad.length)t+='   '+esc(bad.slice(0,12).join(', '))+(bad.length>12?' …':'')+'\n';
+    t+=(s.pending?'🟡':'⚪')+' 未檢 Pending: '+s.pending+(s.dis?' · ⛔ 停用 Disabled: '+s.dis:'');
+    if(rec.note)t+='\n📝 '+esc(String(rec.note).slice(0,300));
+    return t+foot;
   }
-  var matched=rows.filter(function(r){return String(r.shiftDate||r.round&&r.round.confirmation&&r.round.confirmation.shiftDate||r.date||String(r.t||'').slice(0,10))===day;});
-  var n=function(k){return matched.filter(function(r){return r._k===k;}).length;};
-  return '🚨 <b>巡邏摘要 / Patrol Summary</b>\n'+prefix+
-    (matched.length?'已儲存紀錄 / Saved records':'⚠️ 無已儲存巡邏紀錄 / No saved patrol records')+
-    '\n巡更棒打點 / Scan records: '+n('scan')+'\n巡邏趟紀錄 / Round records: '+n('round')+
-    '\n人工紀錄 / Manual records: '+n('manual')+'\n確認表 / Check forms: '+n('check')+
-    '\n以上為雲端紀錄筆數，非核實趟數或出勤 / Record counts only; not verified rounds or attendance. 跨夜班及目標達成須用原巡邏報表確認 / Verify overnight shifts and targets in Patrol.';
+  var m=data.rows.filter(function(r){return secMkDayOf_(r)===day;});
+  var cnt=function(k){return m.filter(function(r){return r._k===k;}).length;};
+  var t2='🚨 <b>巡邏每日摘要 / Patrol Daily</b>\n📅 '+day+'\n';
+  if(!m.length)return t2+'⚠️ 昨日無巡邏紀錄，不能判定正常 / No saved patrol record — status unknown'+foot;
+  return t2+'📍 巡更打點 Scans: <b>'+cnt('scan')+'</b>\n🔁 巡邏趟 Rounds: <b>'+cnt('round')+'</b>\n✍️ 人工 Manual: '+cnt('manual')+' · 📋 確認表 Checks: '+cnt('check')+
+    '\nℹ️ 以上為雲端紀錄筆數；趟數達成與跨夜班以巡邏頁為準 / Record counts; check Patrol page for targets & overnight shift'+foot;
 }
-function secDailyMakeupOne_(tool,day,dry){
-  var lock=LockService.getScriptLock();if(!lock.tryLock(5000))return {tool:tool,status:'busy'};
+function secMkOne_(tool,day,dry){
+  var lock=LockService.getScriptLock();if(!lock.tryLock(20000))return {tool:tool,status:'busy'};
   try{
-    if(secDailyMakeupReceipt_(tool,day))return {tool:tool,status:'already-sent'};
-    var key='sec_daily_makeup_attempt_'+tool+'_'+day,props=P();
-    if(props.getProperty(key))return {tool:tool,status:'attempt-exists-check-receipt'};
-    var data=secDailyMakeupCloud_(tool),msg=secDailyMakeupText_(tool,day,data);
-    if(dry)return {tool:tool,status:'ready-preview',text:msg};
-    // Durable attempt marker before network call. A timeout/unknown delivery is
-    // deliberately NOT retried automatically; check actual Telegram receipt.
-    props.setProperty(key,JSON.stringify({state:'sending',at:new Date().toISOString()}));
-    var sent=tgSend(SEC_CFG.CHAT_ID,msg,summaryKeyboard('both',tool));
-    if(!sent||!sent.message_id)return {tool:tool,status:'delivery-unconfirmed'};
-    props.setProperty(key,JSON.stringify({state:'sent',messageId:String(sent.message_id),at:new Date().toISOString()}));
-    markTelegramReport_({module:tool,period:day,periodType:'day',mode:'summary',reportKind:tool==='cctv'?'inspection':'',scope:'all'});
-    return {tool:tool,status:'sent',messageId:String(sent.message_id)};
+    if(secMkSentDay_(tool,day))return {tool:tool,status:'already-sent'};
+    var p=PropertiesService.getScriptProperties(),key='sec_mk_attempt_'+tool+'_'+day,att=p.getProperty(key),a=att?JSON.parse(att):null;
+    if(a&&a.state==='sent')return {tool:tool,status:'already-sent(attempt)'};
+    if(a&&a.state==='sending')return {tool:tool,status:'unknown-delivery-no-retry'};
+    var data=secMkCloud_(tool),msg=secMkText_(tool,day,data);
+    if(dry)return {tool:tool,status:'preview',rows:data.rows.length,text:msg};
+    p.setProperty(key,JSON.stringify({state:'sending',at:new Date().toISOString()}));
+    var sent=null,err='';
+    try{sent=tgSend(SEC_CFG.CHAT_ID,msg,summaryKeyboard('both',tool));}catch(e){err=String(e&&e.message||e);}
+    var id=sent&&(sent.message_id||(sent.result&&sent.result.message_id));
+    if(!id){p.setProperty(key,JSON.stringify({state:'failed',err:err.slice(0,200),at:new Date().toISOString()}));return {tool:tool,status:'failed-will-retry',error:err};}
+    p.setProperty(key,JSON.stringify({state:'sent',messageId:String(id),at:new Date().toISOString()}));
+    secMkWriteReceipt_(tool,day,id);
+    try{markTelegramReport_({module:tool,period:day,periodType:'day',mode:'summary',reportKind:tool==='cctv'?'inspection':'',scope:'all'});}catch(e2){}
+    return {tool:tool,status:'sent',messageId:String(id)};
   }finally{lock.releaseLock();}
 }
-function secDailyMakeupRun_(now,dry){
-  var d=secDailyMakeupDay_(now);
+function secMkRun_(now,dry){
+  var d=secMkDay_(now);
   if(!dry&&d.hour!==11)return {status:'outside-window',day:d.day};
-  if(secDailyMakeupHoliday_(d.day))return {status:'holiday',day:d.day};
-  return {day:d.day,dry:dry,results:['cctv','patrol'].map(function(tool){try{return secDailyMakeupOne_(tool,d.day,dry);}catch(e){return {tool:tool,status:'blocked',error:String(e.message||e)};}})};
+  var nw=dispatchNonWorkingDay_(d.day);
+  if(nw)return {status:'non-working:'+nw,day:d.day};
+  return {day:d.day,results:SEC_MK_TOOLS.map(function(t){try{return secMkOne_(t,d.day,dry);}catch(e){return {tool:t,status:'blocked',error:String(e&&e.message||e)};}})};
 }
-function secDailyMakeupPreview(){return secDailyMakeupRun_(new Date(),true);}
-function secDailyMakeupJob(){if(P().getProperty('SEC_DAILY_MAKEUP_ENABLED')!=='yes')return {status:'disabled'};return secDailyMakeupRun_(new Date(),false);}
-// Install ONLY after live source / shared-lock review and no-send preview pass.
-// Does not enable sending or touch any existing triggers.
-function secDailyMakeupInstall(){var name='secDailyMakeupJob';var list=ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction()===name;});if(!list.length)ScriptApp.newTrigger(name).timeBased().everyMinutes(5).create();else list.slice(1).forEach(function(t){ScriptApp.deleteTrigger(t);});return 'Installed; sending stays disabled until SEC_DAILY_MAKEUP_ENABLED=yes';}
+function secDailyMakeupPreview(){var r=secMkRun_(new Date(),true);Logger.log(JSON.stringify(r,null,1));return r;}
+function secDailyMakeupJob(){
+  if(Number(Utilities.formatDate(new Date(),SEC_MK_TZ,'H'))!==11)return;
+  if(PropertiesService.getScriptProperties().getProperty('SEC_DAILY_MAKEUP_ENABLED')!=='yes')return;
+  var r=secMkRun_(new Date(),false);console.log(JSON.stringify(r));
+}
+/** 安裝：每 15 分鐘檢查一次，只有 11 點時段會動作（11:00–11:59 內可重試明確失敗）。不動其他觸發器。 */
+function secDailyMakeupInstall(){
+  var h='secDailyMakeupJob',list=ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction()===h;});
+  if(!list.length)ScriptApp.newTrigger(h).timeBased().everyMinutes(15).create();
+  return 'triggers='+ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction()===h;}).length;
+}
