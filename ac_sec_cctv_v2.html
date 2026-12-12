@@ -58,7 +58,7 @@
   #cctvKpis .kpi .l{margin:0;font-size:10.5px;white-space:nowrap}
 }
 </style>
-</head>
+<style>#p-list .sp{flex-wrap:wrap;max-width:100%;min-width:0;gap:5px}#p-list .sp .vrt-mf{flex:1 1 110px;min-width:100px}#p-list .tw{max-width:100%;overflow-x:auto}#p-list .tw th:first-child,#p-list .tw td:first-child{position:sticky;left:0;z-index:2;background:var(--card,#fff);color:var(--ink,#334155)}#p-list .tw td[colspan]{position:static}</style></head>
 <body>
 <div id="hdr"></div>
 
@@ -141,9 +141,9 @@
     <div class="card">
       <h3>📷 <span data-zh="攝影機清單" data-en="Camera List" data-km="បញ្ជីកាមេរ៉ា">攝影機清單</span>
         <span class="sp">
-          <select id="fFactory" style="width:auto" onchange="renderList()"></select>
-          <select id="fZone" style="width:auto" onchange="renderList()"></select>
-          <select id="fStatus" style="width:auto" onchange="renderList()"></select>
+          <select id="fFactory" multiple data-vrt-multi data-label="廠區 Factory" onchange="renderList()"></select>
+          <select id="fZone" multiple data-vrt-multi data-label="區域 Zone" onchange="renderList()"></select>
+          <select id="fStatus" multiple data-vrt-multi data-label="狀態 Status" onchange="renderList()"></select>
           <input id="q" data-zh="搜尋編號／位置…" data-en="Search code / location…" data-km="ស្វែងរកលេខ / ទីតាំង…" placeholder="搜尋編號／位置…" style="width:150px" oninput="renderList()">
           <button class="btn sm" onclick="openEdit()">➕ <span data-t="add">新增</span></button>
           <button class="btn sm" onclick="guardClick('tg',openCctvChangesTelegram)">✈️ <span data-zh="設備異動摘要" data-en="Camera changes" data-km="សង្ខេបការផ្លាស់ប្តូរកាមេរ៉ា">設備異動摘要</span></button><button class="btn sm gh" onclick="expExcel()">📊 Excel</button>
@@ -694,17 +694,7 @@ function fillZones() {
   et.innerHTML = Object.keys(CAM_TYPES).map(function (k) { return '<option value="' + k + '">' + SEC.esc(typeLabel(k, l)) + '</option>'; }).join(''); if (etc) et.value = etc;
   var es = document.getElementById('e_status'), esc2 = es.value;
   es.innerHTML = ['ok','off','blur','fault','dis'].map(function (k) { return '<option value="' + k + '">' + STAT[k].icon + ' ' + SEC.esc(statLabel(k, l)) + '</option>'; }).join(''); if (esc2) es.value = esc2;
-  var fs = document.getElementById('fFactory'), fcur = fs.value;
-  fs.innerHTML = '<option value="">' + SEC.esc(t('全部廠區', 'All factories', 'គ្រប់រោងចក្រ')) + '</option>' + factoryOptionsHtml();
-  fs.value = fcur;
-  var s = document.getElementById('fZone'), cur = s.value;
-  s.innerHTML = '<option value="">' + SEC.esc(t('全部區域', 'All zones', 'គ្រប់តំបន់')) + '</option>' + o;
-  s.value = cur;
-  var st = document.getElementById('fStatus');
-  var scur = st ? st.value : '';
-  if (st) st.innerHTML = '<option value="">' + SEC.esc(t('全部狀態', 'All statuses', 'គ្រប់ស្ថានភាព')) + '</option>' +
-    ['ok','off','blur','fault','dis'].map(function(k){return '<option value="'+k+'">'+STAT[k].icon+' '+SEC.esc(statLabel(k,l))+'</option>';}).join('');
-  if (st) st.value = scur;
+  cctvRefillFacets();
 }
 function applyCctvPageLanguage() {
   var h = document.querySelector('.hdr-t1');
@@ -1370,18 +1360,12 @@ function pushDay(rec) { return openCctvTelegram('day', rec && rec.date ? rec.dat
 function pushFault() { return openCctvTelegram(); }
 
 /* ═══ 清單 / 編輯 ═══ */
+var CCTV_FACETS={fFactory:c=>factoryOf(c),fZone:c=>c.zone,fStatus:c=>c.status||'ok'};
+function cctvFacetValues(id){return Array.from(document.getElementById(id)?.selectedOptions||[]).map(o=>o.value).filter(Boolean)}
+function cctvFiltered(skip){const q=(document.getElementById('q')?.value||'').toLowerCase();return DB.filter(c=>c&&!c._deleted&&(!q||String(c.code||'').toLowerCase().includes(q)||String(c.name||'').toLowerCase().includes(q))&&Object.keys(CCTV_FACETS).every(id=>{const s=cctvFacetValues(id);return id===skip||!s.length||s.includes(CCTV_FACETS[id](c))}))}
+function cctvRefillFacets(){if(!CCTV_FACETS)return;const lang=SEC.lang(),names={fFactory:v=>factoryLabel(v,lang),fZone:v=>zn(v,lang),fStatus:v=>statLabel(v,lang)};Object.keys(CCTV_FACETS).forEach(id=>{const el=document.getElementById(id);if(!el)return;const keep=cctvFacetValues(id),counts=new Map();cctvFiltered(id).forEach(c=>{const v=CCTV_FACETS[id](c);if(v)counts.set(v,(counts.get(v)||0)+1)});keep.forEach(v=>{if(!counts.has(v))counts.set(v,0)});const signature=JSON.stringify([lang,...counts]);if(el.dataset.facetSig===signature)return;el.dataset.facetSig=signature;el.replaceChildren(...Array.from(counts).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))).map(([v,n])=>{const o=new Option(names[id](v)+' ('+n+')',v);o.selected=keep.includes(v);return o}));el._vrtMfRepaint?.()})}
 function renderList() {
-  var list = DB.slice();
-  var f = document.getElementById('fFactory').value;
-  var z = document.getElementById('fZone').value;
-  var fs = document.getElementById('fStatus').value;
-  var q = (document.getElementById('q').value || '').toLowerCase();
-  if (f) list = list.filter(function (c) { return factoryOf(c) === f; });
-  if (z) list = list.filter(function (c) { return c.zone === z; });
-  if (fs) list = list.filter(function (c) { return (c.status || 'ok') === fs; });
-  if (q) list = list.filter(function (c) {
-    return String(c.code || '').toLowerCase().indexOf(q) >= 0 || String(c.name || '').toLowerCase().indexOf(q) >= 0;
-  });
+  cctvRefillFacets();var list=cctvFiltered();
   var lang = SEC.lang();
   document.getElementById('tbList').innerHTML = list.length ? list.map(function (c) {
     var s = c.status || 'ok', id = SEC.esc(String(c.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
@@ -1391,7 +1375,7 @@ function renderList() {
       '<td>' + SEC.esc(factoryLabel(factoryOf(c), lang)) + '</td><td>' + SEC.esc(zn(c.zone, lang)) + '</td><td>' + SEC.esc(typeLabel(c.type, lang)) + '</td>' +
       '<td>' + SEC.esc(c.nvr || '') + '</td><td>' + SEC.esc(c.ch || '') + '</td><td>' + SEC.esc(c.ip || '') + '</td>' +
       '<td>' + (STAT[s] || STAT.pending).icon + ' ' + SEC.esc(statLabel(s, lang)) + '</td><td>' + SEC.esc(c.lastCheck || '') + '</td>' +
-      '<td><button class="btn sm gh" title="' + SEC.esc(t('編輯', 'Edit', 'កែ')) + '" onclick="openEdit(\'' + id + '\')">✏️</button></td></tr>';
+      '<td><button class="btn sm gh" title="' + SEC.esc(t('編輯', 'Edit', 'កែ')) + '" onclick="openEdit(\'' + id + '\')">✏️</button> <button type="button" class="btn sm gh" data-cctv-qr="'+SEC.esc(String(c.code||''))+'">▦ QR</button></td></tr>';
   }).join('') : '<tr><td colspan="11" class="empty">' + SEC.T().noData + '</td></tr>';
 }
 var EF = ['code','name','factory','zone','type','nvr','ch','ip','status','remark'];
@@ -1773,7 +1757,7 @@ function genCamsNow() {
 }
 function expExcel() {
   var l = SEC.lang();
-  SEC.exportExcel([{ name: 'Cameras', rows: DB.filter(function (c) { return c && !c._deleted; }).map(function (c, i) {
+  SEC.exportExcel([{ name: 'Cameras', rows: cctvFiltered().map(function (c, i) {
     var o = { '#': i + 1 };
     o[t('編號','Code','លេខកូដ')] = c.code; o[t('名稱','Name','ឈ្មោះ')] = c.name; o[t('廠區','Factory','រោងចក្រ')] = factoryLabel(factoryOf(c), l);
     o[t('區域','Zone','តំបន់')] = zn(c.zone, l); o[t('類型','Type','ប្រភេទ')] = typeLabel(c.type, l); o['NVR'] = c.nvr; o[t('通道','CH','ឆាណែល')] = c.ch; o['IP'] = c.ip;
@@ -1887,5 +1871,12 @@ function cctvPhotoChart(){SEC.PhotoChart.open({L:t,title:t('CCTV 照片表匯入
   done:async function(n){if(!n)return;ensureCctvSyncKeys();await save();renderAll();SEC.scheduleAutoCloudSync(TOOL,'cctv-photo-chart',n+' photos');}});}
 </script>
 <script src="./shared/sec-smart-equipment-photo.js?v=20261207.2"></script><script src="./shared/vrt-object-photo-v1.js?v=20261207.2"></script><script>(function(){'use strict';const original=window.SECSmartEquipmentPhoto;async function smart(initial){try{await VRTObjectPhoto.open({L:t,title:t('CCTV 智慧拍照','CCTV smart photos','ថតរូប CCTV'),items:()=>DB.filter(x=>!x._deleted),keyOf:x=>x.code,labelOf:x=>x.name||x.loc||'',initial,maxW:760,apply:async(x,d,role,note)=>{const p=VRTObjectPhoto.plan(x,d,role,note,4);if(!p.changed)return false;Object.assign(x,p.item,{updatedAt:new Date().toISOString()});return true;},done:async(n,processed)=>{if(!processed)return;ensureCctvSyncKeys();const r=await save();if(!Array.isArray(r)||r[0]!==true)throw Error('Local save failed / 本機儲存失敗');renderAll();SEC.scheduleAutoCloudSync(TOOL,'cctv-smart-photo',String(n));},openItem:code=>{const x=DB.find(r=>!r._deleted&&r.code===code);if(!x)return;if(window.CCTV_COMPACT){const hit=()=>CCTV_COMPACT.openWhere(tr=>String(tr.getAttribute('data-id'))===String(x.id),'photo');if(!hit()){for(const key of ['fFactory','fZone','fStatus','q']){const e=document.getElementById(key);if(e)e.value='';}renderList();hit();}}}});}catch(e){SEC.toast('⚠ '+e.message,'warn');}}const b=document.querySelector('#p-list .sec-smart-launch button');if(b)b.onclick=()=>smart('');window.cctvPhotoChart=()=>smart('');})();</script>
-<script>(function(){const ids=["cDate","e_assetDate"];function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}function cap(){for(const id of ids){const e=document.getElementById(id);if(e&&e.max!==today())e.max=today();}}window.SECRecordDateOK=function(ids){for(const id of ids){const e=document.getElementById(id);if(e&&e.value&&e.value>today()){SEC.toast(SEC.L?SEC.L('實際紀錄不可超過今天','Actual record date cannot be in the future','កាលបរិច្ឆេទមិនអាចលើសថ្ងៃនេះ'):'Actual record date cannot be in the future','warn');e.focus();return false;}}return true;};cap();new MutationObserver(cap).observe(document.body,{childList:true,subtree:true});document.addEventListener('focusin',cap);})();</script></body>
+<script>(function(){const ids=["cDate","e_assetDate"];function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}function cap(){for(const id of ids){const e=document.getElementById(id);if(e&&e.max!==today())e.max=today();}}window.SECRecordDateOK=function(ids){for(const id of ids){const e=document.getElementById(id);if(e&&e.value&&e.value>today()){SEC.toast(SEC.L?SEC.L('實際紀錄不可超過今天','Actual record date cannot be in the future','កាលបរិច្ឆេទមិនអាចលើសថ្ងៃនេះ'):'Actual record date cannot be in the future','warn');e.focus();return false;}}return true;};cap();new MutationObserver(cap).observe(document.body,{childList:true,subtree:true});document.addEventListener('focusin',cap);})();</script><script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261213.2"></script><script>VRTMulti.auto();</script>
+<script src="../ac-admin/shared/vrt-object-qr-v1.js?v=20261213.1"></script>
+<script>(function(){
+function find(code){const a=DB.filter(c=>c&&!c._deleted&&String(c.code||'')===code);return a.length===1?a[0]:null}
+function show(c){const d=document.createElement('dialog');d.style.cssText='width:min(94vw,580px);max-height:85vh;overflow:auto;border:1px solid #94a3b8;border-radius:12px;padding:14px;background:#fff;color:#17233b';const h=document.createElement('h2');h.textContent=c.code+' · '+(c.name||'');const meta=document.createElement('p');meta.textContent=[factoryLabel(factoryOf(c),SEC.lang()),zn(c.zone,SEC.lang()),statLabel(c.status||'ok',SEC.lang())].join(' · ');const ph=document.createElement('div');(c.photos||[]).slice(0,1).forEach(src=>{const im=document.createElement('img');im.src=src;im.alt='Camera';im.style.cssText='max-width:100%;max-height:160px;object-fit:contain';ph.append(im)});const list=document.createElement('div');const rows=cctvCamHistory(c);let at=0;const more=document.createElement('button');more.type='button';more.textContent='更多歷史 / More history';function next(){rows.slice(at,at+45).forEach(r=>{const p=document.createElement('p');p.textContent=r.date+' · '+statLabel(r.s,SEC.lang());list.append(p)});at+=45;more.hidden=at>=rows.length}next();if(!rows.length)list.textContent='尚無巡檢紀錄 / No inspection records';more.onclick=next;const close=document.createElement('button');close.type='button';close.textContent='關閉 / Close';close.onclick=()=>d.close();d.append(h,meta,ph,list,more,close);d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cctv-qr]');if(!b)return;e.preventDefault();e.stopPropagation();const c=find(b.dataset.cctvQr);if(!c){SEC.toast('找不到唯一攝影機 / No unique camera','warn');return}VRTObjectQR.show(VRTObjectQR.url('cctv',String(c.code)),String(c.code)).catch(e=>SEC.toast(e.message,'warn'))},true);
+if(location.hash.startsWith('#qr=')){const q=VRTObjectQR.parse(location.hash.slice(4));if(!q||q.kind!=='cctv')return;let n=0;const t=setInterval(()=>{const c=find(q.id);if(c){clearInterval(t);show(c)}else if(++n>=80){clearInterval(t);SEC.toast('找不到唯一攝影機，請確認同步 / Camera not found; check sync','warn')}},250)}
+})();</script></body>
 </html>
