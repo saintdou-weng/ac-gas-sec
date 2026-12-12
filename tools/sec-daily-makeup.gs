@@ -50,11 +50,15 @@ function secMkText_(tool,day,data){
     return t+foot;
   }
   var m=data.rows.filter(function(r){return secMkDayOf_(r)===day;});
-  var cnt=function(k){return m.filter(function(r){return r._k===k;}).length;};
   var t2='🚨 <b>巡邏每日摘要 / Patrol Daily</b>\n📅 '+day+'\n';
   if(!m.length)return t2+'⚠️ 昨日無巡邏紀錄，不能判定正常 / No saved patrol record — status unknown'+foot;
-  return t2+'📍 巡更打點 Scans: <b>'+cnt('scan')+'</b>\n🔁 巡邏趟 Rounds: <b>'+cnt('round')+'</b>\n✍️ 人工 Manual: '+cnt('manual')+' · 📋 確認表 Checks: '+cnt('check')+
-    '\nℹ️ 以上為雲端紀錄筆數；趟數達成與跨夜班以巡邏頁為準 / Record counts; check Patrol page for targets & overnight shift'+foot;
+  var rounds=m.filter(function(r){return r._k==='round'||r._k==='manual';}),scans=m.filter(function(r){return r._k==='scan';}).length;
+  var bad=rounds.filter(function(r){return r.status&&r.status!=='ok';}).length,g={};
+  rounds.forEach(function(r){var nm=String(r.guard||r.guardId||'?');g[nm]=(g[nm]||0)+1;});
+  t2+='🔁 巡邏趟 Rounds: <b>'+rounds.length+'</b>'+(scans?' · 📍 打點 Scans: '+scans:'')+'\n';
+  t2+=(bad?'🔴 異常 Issues: <b>'+bad+'</b>':'🟢 異常 Issues: 0')+'\n';
+  Object.keys(g).slice(0,8).forEach(function(nm){t2+='👮 '+esc(nm)+' · '+g[nm]+'\n';});
+  return t2+'ℹ️ 依雲端已存紀錄；日夜班與趟數目標以巡邏頁為準 / From saved records; see Patrol page for shift targets'+foot;
 }
 function secMkOne_(tool,day,dry){
   var lock=LockService.getScriptLock();if(!lock.tryLock(20000))return {tool:tool,status:'busy'};
