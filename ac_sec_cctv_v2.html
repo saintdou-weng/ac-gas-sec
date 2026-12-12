@@ -279,6 +279,7 @@ if (typeof SEC === 'undefined') {
 
 var LS = 'ac_sec_cctv_db', LSL = 'ac_sec_cctv_log';
 var DB = [], LOG = [], TODAY = {}, TODAY_PHOTOS = [], EDIT_PHOTOS = [], BRUSH = 'ok', CH = {}, TOOL = 'cctv';
+var CCTV_FACETS={fFactory:c=>factoryOf(c),fZone:c=>c.zone,fStatus:c=>c.status||'ok'};
 var PER = new SEC.Period('month'), EDIT_ID = '', paintCctvPeriod;
 
 var ZONES = [
@@ -1360,7 +1361,7 @@ function pushDay(rec) { return openCctvTelegram('day', rec && rec.date ? rec.dat
 function pushFault() { return openCctvTelegram(); }
 
 /* ═══ 清單 / 編輯 ═══ */
-var CCTV_FACETS={fFactory:c=>factoryOf(c),fZone:c=>c.zone,fStatus:c=>c.status||'ok'};
+
 function cctvFacetValues(id){return Array.from(document.getElementById(id)?.selectedOptions||[]).map(o=>o.value).filter(Boolean)}
 function cctvFiltered(skip){const q=(document.getElementById('q')?.value||'').toLowerCase();return DB.filter(c=>c&&!c._deleted&&(!q||String(c.code||'').toLowerCase().includes(q)||String(c.name||'').toLowerCase().includes(q))&&Object.keys(CCTV_FACETS).every(id=>{const s=cctvFacetValues(id);return id===skip||!s.length||s.includes(CCTV_FACETS[id](c))}))}
 function cctvRefillFacets(){if(!CCTV_FACETS)return;const lang=SEC.lang(),names={fFactory:v=>factoryLabel(v,lang),fZone:v=>zn(v,lang),fStatus:v=>statLabel(v,lang)};Object.keys(CCTV_FACETS).forEach(id=>{const el=document.getElementById(id);if(!el)return;const keep=cctvFacetValues(id),counts=new Map();cctvFiltered(id).forEach(c=>{const v=CCTV_FACETS[id](c);if(v)counts.set(v,(counts.get(v)||0)+1)});keep.forEach(v=>{if(!counts.has(v))counts.set(v,0)});const signature=JSON.stringify([lang,...counts]);if(el.dataset.facetSig===signature)return;el.dataset.facetSig=signature;el.replaceChildren(...Array.from(counts).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))).map(([v,n])=>{const o=new Option(names[id](v)+' ('+n+')',v);o.selected=keep.includes(v);return o}));el._vrtMfRepaint?.()})}
