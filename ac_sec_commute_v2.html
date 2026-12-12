@@ -2038,7 +2038,7 @@ function scanLate(capture){
     return {...row,date:S.date(row.date),checkIn:S.time(row.checkIn),checkOut:S.time(row.checkOut)};
   }
   const identity=r=>commuteOcrStableKey('late',r);
-  return S.open({
+  return S.open({smartModule:'sec-commute',
     L,title:L('遲到登記','Come late register','បញ្ជីមកយឺត'),identities:['empId','name'],detailKeys:['checkIn','checkOut'],carry:['date','gate'],dateOptional:true,
     fields:[
       F('date',L('日期','Date','កាលបរិច្ឆេទ'),H.date,'date'),

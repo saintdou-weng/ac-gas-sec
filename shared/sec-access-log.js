@@ -613,6 +613,8 @@ function scan(capture){
   ];
   const identify=o=>wh?'wh':fk?'fk':o.plate?'vehicle':'person';
   return scan.open({
+    smartModule:wh?'sec-warehouse':fk?'sec-forklift':'sec-gate',
+    smartHint:'Access log. One row per person or vehicle visit; a row can hold both the In time and the Out time. The same person can appear on several rows in one day. Keep times exactly as written.',
     L,title:wh?warehouseName(targetWarehouse):fk?factoryName(targetFactory):categoryName(page),fields,identities:['emp','name','pass','plate'],detailKeys:['inTime','outTime','time'],
     carry:['inDate'],dateOptional:true,rotatePaper:true,accessFallback:wh,
     blank:()=>({inDate:ref()}),

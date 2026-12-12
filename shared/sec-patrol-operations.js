@@ -398,12 +398,12 @@
     for(const e of entries){
       const id=empKey(e.id),hits=draft.rows.filter(r=>id&&(empKey(r.guardId)===id||key(r.guard)===key(e.id)));
       if(hits.length!==1||!Number.isInteger(e.count)||e.count<0||e.count>99||e.count<hits[0]?.measured){unmatched.push(e);continue;}
-      const k=hits[0].id;if(seen.has(k)&&seen.get(k).count!==e.count){conflicts.add(k);unmatched.push(e);continue;}seen.set(k,{r:hits[0],count:e.count});
+      const k=hits[0].id;if(seen.has(k)&&seen.get(k).count!==e.count){conflicts.add(k);unmatched.push(e);continue;}seen.set(k,{r:hits[0],count:e.count,unsure:e.unsure});
     }
     for(const [k,x] of seen)if(!conflicts.has(k))matched.push(x);else unmatched.push({id:x.r.guardId,count:x.count});
     if(!matched.length){g.alert(L('無可配對資料，未寫入','No matching entries; nothing written','គ្មានទិន្នន័យផ្គូផ្គង'));return;}
     const d=document.createElement('dialog');d.className='patrol-rule-dialog';
-    d.innerHTML='<h3>'+E(caption)+'</h3><p>'+E(draft.date)+' · '+E(label(draft.shift))+'</p><p>'+escL('以下只更新草稿，最後仍需整班確認。','This updates the draft only; shift confirmation is still required.','កែសេចក្តីព្រាងប៉ុណ្ណោះ។')+'</p><div style="max-height:55vh;overflow:auto">'+matched.map(x=>'<p>'+E(x.r.guard)+' · '+x.r.count+' → '+x.count+'</p>').join('')+unmatched.map(x=>'<p>⚠️ '+E(x.id)+' · '+E(x.count)+'</p>').join('')+'</div><div class="row"><button class="btn" data-apply>'+escL('套用草稿','Apply draft','អនុវត្តសេចក្តីព្រាង')+'</button><button class="btn gh" data-cancel>'+escL('取消','Cancel','បោះបង់')+'</button></div>';
+    d.innerHTML='<h3>'+E(caption)+'</h3><p>'+E(draft.date)+' · '+E(label(draft.shift))+'</p><p>'+escL('以下只更新草稿，最後仍需整班確認。','This updates the draft only; shift confirmation is still required.','កែសេចក្តីព្រាងប៉ុណ្ណោះ។')+'</p><div style="max-height:55vh;overflow:auto">'+matched.map(x=>'<p>'+(x.unsure?'⚠️ ':'')+E(x.r.guard)+' · '+x.r.count+' → '+x.count+'</p>').join('')+unmatched.map(x=>'<p>⚠️ '+E(x.id)+' · '+E(x.count)+'</p>').join('')+'</div><div class="row"><button class="btn" data-apply>'+escL('套用草稿','Apply draft','អនុវត្តសេចក្តីព្រាង')+'</button><button class="btn gh" data-cancel>'+escL('取消','Cancel','បោះបង់')+'</button></div>';
     document.body.append(d);d.showModal();d.querySelector('[data-cancel]').onclick=()=>d.close();
     d.querySelector('[data-apply]').onclick=()=>{for(const x of matched)quickEdited.set(x.r.id,{count:x.count,issue:x.r.issue,note:x.r.note,photos:x.r.photos.slice()});d.close();renderQuick();};
     d.addEventListener('close',()=>d.remove(),{once:true});
@@ -419,12 +419,27 @@
       countImportPreview(draft,entries,L('Excel 匯入預覽','Excel import preview','មើល Excel ជាមុន'));
     });
   }
+  function logScan(){
+    if(g.VRTLogScan)return Promise.resolve(g.VRTLogScan);
+    return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='../ac-ga-exp/shared/vrt-log-scan.js?v=20261212.a56';s.onload=()=>resolve(g.VRTLogScan);s.onerror=reject;document.head.append(s);});
+  }
+  async function smartCounts(file){
+    const S=await logScan();if(!S||!S.smart||!await S.smart.available())return null;
+    const pages=await S.read(file,{smartModule:'sec-patrol',title:'Patrol rounds count sheet',
+      smartHint:'One row per guard: employee ID (or name when no ID is written) and the number of patrol rounds.',
+      fields:[{key:'id',label:'Employee ID or name',type:'text',alias:['ID','Name']},{key:'count',label:'Rounds',type:'number',alias:['Count','Rounds']}]});
+    const page=pages[0];if(!page||!page.smart)return null;
+    return page.rows.filter(r=>r.id&&r.count!=='').map(r=>({id:String(r.id).trim(),count:Number(r.count),unsure:(r._uncertain||[]).length>0}));
+  }
   async function importCountPhoto(draft){
     const input=document.createElement('input');input.type='file';input.accept='image/*';
     input.onchange=async()=>{
       if(!input.files?.[0])return;let worker;
       const status=$('quickStatus');status.textContent=L('照片辨識中，首次需下載辨識工具','Recognising photo; first use downloads OCR','កំពុងស្គាល់រូបថត');
       try{
+        // Shared AI scan first (only when the owner has switched it on); every row still goes to the preview.
+        const smart=await smartCounts(input.files[0]).catch(()=>null);
+        if(smart){status.textContent='';countImportPreview(draft,smart,L('AI 照片辨識預覽（請核對）','AI photo preview (check each row)','មើលលទ្ធផល AI'));return;}
         if(!g.Tesseract)await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.0/tesseract.min.js';s.onload=resolve;s.onerror=reject;document.head.append(s);});
         worker=await g.Tesseract.createWorker('eng');const result=await worker.recognize(input.files[0]);
         const d=document.createElement('dialog');d.className='patrol-rule-dialog';d.innerHTML='<h3>'+escL('辨識結果：核對工號及趟數','OCR result: review ID and count','ពិនិត្យអត្តលេខ និងចំនួនជុំ')+'</h3><p class="hint">'+escL('每行工號＋趟數，必要時修改。','One employee ID and count per line; edit as needed.','កែអត្តលេខ និងចំនួនជុំមួយជួរ។')+'</p><textarea rows="12" style="width:100%"></textarea><div class="row"><button class="btn" data-next>'+escL('預覽配對','Preview matches','មើលការផ្គូផ្គង')+'</button><button class="btn gh" data-close>'+escL('取消','Cancel','បោះបង់')+'</button></div>';
