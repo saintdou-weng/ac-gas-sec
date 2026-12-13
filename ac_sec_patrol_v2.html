@@ -1431,8 +1431,11 @@ function renderPatrolDaily(){
       '</td><td>'+E(r.details||'')+(r.id?' <button type="button" class="btn gh sm" data-edit-patrol="'+E(r.id)+'">✏️</button>':'')+'</td></tr>').join('')+
     (!rows.length?'<tr><td colspan="7" class="empty">'+E(SEC.T().noData)+'</td></tr>':'')+'</tbody></table></div>'+
     (rows.length>PATROL_DAILY_LIMIT?'<button type="button" class="btn sm gh" data-patrol-more>'+E(t('更多','More','បន្ថែម'))+'</button>':'');
+  host.querySelector('#patrolDailyDate').max=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   host.querySelector('#patrolDailyDate').onchange=e=>{
-    if(!SECPatrolOps.validDate(e.target.value)){e.target.value=SEC.ymd(PATROL_DAILY.at);return;}
+    const pdToday=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    /* S16: patrol records cannot be viewed or entered for a future date */
+    if(!SECPatrolOps.validDate(e.target.value)||e.target.value>pdToday){e.target.value=SEC.ymd(PATROL_DAILY.at)>pdToday?pdToday:SEC.ymd(PATROL_DAILY.at);return;}
     PATROL_DAILY.mode='day';PATROL_DAILY.at=SEC.parseD(e.target.value);PATROL_DAILY_LIMIT=60;paintPatrolDailyPeriod?.();renderPatrolDaily();renderManual();
   };
   host.querySelector('#patrolDailyShift').onchange=e=>{PATROL_DAILY_SHIFT=e.target.value;PATROL_DAILY_LIMIT=60;renderPatrolDaily();renderManual();};
