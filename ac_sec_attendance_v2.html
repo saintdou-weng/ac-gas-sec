@@ -205,7 +205,7 @@
 </div>
 
 <div id="toastwrap"></div>
-<script src="./shared/sec-core.js?v=20261123b"></script>
+<script src="./shared/sec-core.js?v=20261213.date1"></script>
 <script defer src="./shared/sec-surface-lite.js?v=20261209.3"></script>
 <script src="./shared/sec-period-table.js?v=20261207.0432"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
@@ -574,7 +574,7 @@ function renderGrid() {
 
   t0.querySelectorAll('[data-edit-person]').forEach(function(b){b.disabled=!ATT_HYDRATED;b.onclick=function(){if(ATT_HYDRATED)editAttendancePerson(b.dataset.editPerson);};});
   t0.querySelectorAll('[data-remove-person]').forEach(function(b){b.disabled=!ATT_HYDRATED;b.onclick=function(){if(ATT_HYDRATED)editAttendancePerson(b.dataset.removePerson,true);};});
-  t0.querySelectorAll('[data-att-day]').forEach(function(b){b.onclick=function(){ATT_DAY=b.dataset.attDay;attPaintDay(STAFF,M,'local');t0.querySelectorAll('.dh').forEach(x=>x.classList.toggle('att-sel',x.contains(b)));if(ATT_DAY<=attTodayDate()){if(ATT_EDIT&&BRUSH!==null)attBulkEdit('day',ATT_DAY.slice(8));else attFillDate(ATT_DAY);}};});
+  t0.querySelectorAll('[data-att-day]').forEach(function(b){b.onclick=function(){ATT_DAY=b.dataset.attDay;PER.at=SEC.parseD(ATT_DAY)||PER.at;if(paintPeriodNav)paintPeriodNav();attPaintDay(STAFF,M,'local');t0.querySelectorAll('.dh').forEach(x=>x.classList.toggle('att-sel',x.contains(b)));if(ATT_DAY<=attTodayDate()){if(ATT_EDIT&&BRUSH!==null)attBulkEdit('day',ATT_DAY.slice(8));else attFillDate(ATT_DAY);}};});
   t0.querySelectorAll('[data-att-row]').forEach(b=>{b.disabled=!ATT_HYDRATED;b.onclick=()=>attChooseStatus('row',b.dataset.attRow);});
   t0.querySelectorAll('.cell').forEach(function(el){el.onclick=function(){if(!ATT_HYDRATED||!ATT_EDIT)return;if(BRUSH===null){attChooseStatus('cell',el.dataset.k,el.dataset.d);return;}paint(el);};});
   renderKpi();
@@ -956,7 +956,7 @@ function jumpToImportedMonth(months) {
   var list = Object.keys(months || {}).sort();
   if (!list.length) return;
   var m = list[list.length - 1].match(/^(\d{4})-(\d{2})$/);
-  if (m) { PER.at = new Date(+m[1], +m[2] - 1, 1); if (paintPeriodNav) paintPeriodNav(); }
+  if (m) { PER.at = new Date(+m[1], +m[2] - 1, 1); ATT_DAY=SEC.ymd(PER.at); if (paintPeriodNav) paintPeriodNav(); }
 }
 /* ═══ 2026-10-09 出勤匯入（重寫）═══
    ① 讀檔 → 統一成「一人一天一筆」（月曆式：每天一欄；長格式：工號／姓名、日期、狀態［、上下班］）
