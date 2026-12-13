@@ -614,7 +614,7 @@ function scan(capture){
   const identify=o=>wh?'wh':fk?'fk':o.plate?'vehicle':'person';
   return scan.open({
     smartModule:wh?'sec-warehouse':fk?'sec-forklift':'sec-gate',
-    smartHint:'Access log. One row per person or vehicle visit; a row can hold both the In time and the Out time. The same person can appear on several rows in one day. Keep times exactly as written.',
+    smartHint:'Access log. One row per person or vehicle visit; a row can hold both the In time and the Out time. The same person can appear on several rows in one day. Keep times exactly as written. Dates are usually day.month.year with a two-digit year: 26 means 2026.',
     L,title:wh?warehouseName(targetWarehouse):fk?factoryName(targetFactory):categoryName(page),fields,identities:['emp','name','pass','plate'],detailKeys:['inTime','outTime','time'],
     carry:['inDate'],dateOptional:true,rotatePaper:true,accessFallback:wh,
     blank:()=>({inDate:ref()}),
@@ -628,6 +628,10 @@ function scan(capture){
       if(declaredFactory&&declaredFactory!==targetFactory)return [];
       const marks=['load','transport'].filter(v=>/^(1|x|v|p|yes|true|ok|✓|✔|√)$/i.test(A.text(row[v])));
       const arrived=exact(row.inTime),left=exact(row.outTime),other=exact(row.time),isOut=/^(out|出|離|ចេញ)$/i.test(A.text(row.dir));
+      /* 12/14: a two-digit year (28.11.26) was sometimes read as 2023. A log photo is recent, so a date over 200 days old that becomes recent with this year (or last year) is corrected; the note keeps what was read. */
+      const yearFix=v=>{const d=dateValid(v);if(!d)return d;const now=new Date(),age=x=>(now-new Date(x+'T12:00:00'))/864e5;if(age(d)<=200)return d;for(const y of [now.getFullYear(),now.getFullYear()-1]){const c=y+d.slice(4);if(dateValid(c)===c&&age(c)>=-1&&age(c)<=200){row.note=[row.note,L('年份已更正（原讀 ','Year corrected (read as ','ឆ្នាំបានកែ (អានថា ')+d.slice(0,4)+')'].filter(Boolean).join(' · ');return c;}}return d;};
+      if(row.inDate)row.inDate=yearFix(row.inDate);else if(row.date)row.date=yearFix(row.date);
+      if(row.outDate&&dateValid(row.outDate)&&row.outDate.slice(0,4)!==String(row.inDate||row.date||'').slice(0,4)&&row.outDate.slice(4)===String(row.inDate||row.date||'').slice(4))row.outDate=row.inDate||row.date;
       const recognizedDate=dateValid(row.inDate||row.date);
       if(recognizedDate)p.accessDate=recognizedDate;
       const inDate=recognizedDate||p.accessDate||'',outDate=dateValid(row.outDate||row.date||inDate);
