@@ -203,3 +203,10 @@ function secDailyMakeupInstall(){
   if(!list.length)ScriptApp.newTrigger(h).timeBased().everyMinutes(15).create();
   return 'triggers='+ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction()===h;}).length;
 }
+/** 只看週摘要文字（不檢查是否已發、不發送），並列出上週週摘要的送出紀錄 */
+function secWeeklyPreviewText(){
+  var n=new Date(),d=Number(Utilities.formatDate(n,SEC_MK_TZ,'u')),w=secWkRange_(new Date(n.getTime()+((8-d)%7)*864e5));
+  var p=PropertiesService.getScriptProperties(),rc=[];
+  [w.from.slice(0,7),w.to.slice(0,7)].forEach(function(m){var raw=p.getProperty(dispatchReceiptName_('cctv',m)),o=raw?JSON.parse(raw):{};Object.keys(o).forEach(function(k){var r=o[k];if(r&&r.type==='week'&&r.from===w.from)rc.push({k:k,by:r.by,at:new Date(Number(r.sentMs)).toISOString()});});});
+  var t=secWkCctvText_(w,secMkCloud_('cctv'));Logger.log(JSON.stringify(rc));Logger.log(t);return t;
+}
