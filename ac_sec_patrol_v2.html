@@ -317,7 +317,7 @@
 </div>
 
 <div id="toastwrap"></div>
-<script src="./shared/sec-core.js?v=20261208.9"></script>
+<script src="./shared/sec-core.js?v=20261213.date1"></script>
 <script src="./shared/sec-visual-v1.js?v=20261209.3" defer></script>
 <script src="./shared/sec-period-table.js?v=20261207.0432"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
@@ -1432,8 +1432,8 @@ function renderPatrolDaily(){
     (!rows.length?'<tr><td colspan="7" class="empty">'+E(SEC.T().noData)+'</td></tr>':'')+'</tbody></table></div>'+
     (rows.length>PATROL_DAILY_LIMIT?'<button type="button" class="btn sm gh" data-patrol-more>'+E(t('更多','More','បន្ថែម'))+'</button>':'');
   host.querySelector('#patrolDailyDate').onchange=e=>{
-    if(!SECPatrolOps.validDate(e.target.value))return;
-    PATROL_DAILY.at=SEC.parseD(e.target.value);PATROL_DAILY_LIMIT=60;paintPatrolDailyPeriod?.();renderPatrolDaily();renderManual();
+    if(!SECPatrolOps.validDate(e.target.value)){e.target.value=SEC.ymd(PATROL_DAILY.at);return;}
+    PATROL_DAILY.mode='day';PATROL_DAILY.at=SEC.parseD(e.target.value);PATROL_DAILY_LIMIT=60;paintPatrolDailyPeriod?.();renderPatrolDaily();renderManual();
   };
   host.querySelector('#patrolDailyShift').onchange=e=>{PATROL_DAILY_SHIFT=e.target.value;PATROL_DAILY_LIMIT=60;renderPatrolDaily();renderManual();};
   host.querySelectorAll('[data-edit-patrol]').forEach(b=>b.onclick=()=>editMan(b.dataset.editPatrol));
