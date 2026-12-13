@@ -123,7 +123,7 @@ function secMkRun_(now,dry){
 }
 
 /** 12/13 Paul：每週一 11:00 時段發上週（週一到週日）CCTV 週摘要。
- * 上週已有週摘要送出紀錄（人工或自動）就不發；週一是節假日照樣發（週報不受單日假期影響，只看是否已發）。
+ * 上週結束後（週一起）已有人發過上週的週摘要就不發；週中提前發的週摘要資料不完整，不算；週一是節假日照樣發（週報不受單日假期影響，只看是否已發）。
  * 同樣用 script lock、attempt 狀態與 message_id 判定送達；送出結果不明不自動重試。 */
 function secWkRange_(now){
   var today=Utilities.formatDate(now,SEC_MK_TZ,'yyyy-MM-dd'),t=Date.parse(today+'T12:00:00Z'),dow=new Date(t).getUTCDay();
@@ -134,7 +134,7 @@ function secWkRange_(now){
 function secWkSent_(tool,w){
   var p=PropertiesService.getScriptProperties(),ms={};ms[w.from.slice(0,7)]=1;ms[w.to.slice(0,7)]=1;
   return Object.keys(ms).some(function(m){var raw=p.getProperty(dispatchReceiptName_(tool,m)),o=raw?JSON.parse(raw):{};
-    return Object.keys(o).some(function(k){var r=o[k];return r&&r.kind==='summary'&&r.type==='week'&&r.from===w.from&&Number(r.sentMs)>0;});});
+    return Object.keys(o).some(function(k){var r=o[k];return r&&r.kind==='summary'&&r.type==='week'&&r.from===w.from&&Number(r.sentMs)>0&&Utilities.formatDate(new Date(Number(r.sentMs)),SEC_MK_TZ,'yyyy-MM-dd')>w.to;});});
 }
 function secWkWriteReceipt_(tool,w,msgId){
   var p=PropertiesService.getScriptProperties(),name=dispatchReceiptName_(tool,w.from.slice(0,7)),raw=p.getProperty(name),o=raw?JSON.parse(raw):{};
@@ -207,6 +207,6 @@ function secDailyMakeupInstall(){
 function secWeeklyPreviewText(){
   var n=new Date(),d=Number(Utilities.formatDate(n,SEC_MK_TZ,'u')),w=secWkRange_(new Date(n.getTime()+((8-d)%7)*864e5));
   var p=PropertiesService.getScriptProperties(),rc=[];
-  [w.from.slice(0,7),w.to.slice(0,7)].forEach(function(m){var raw=p.getProperty(dispatchReceiptName_('cctv',m)),o=raw?JSON.parse(raw):{};Object.keys(o).forEach(function(k){var r=o[k];if(r&&r.type==='week'&&r.from===w.from)rc.push({k:k,by:r.by,at:new Date(Number(r.sentMs)).toISOString()});});});
+  Object.keys((function(){var x={};x[w.from.slice(0,7)]=1;x[w.to.slice(0,7)]=1;return x;})()).forEach(function(m){var raw=p.getProperty(dispatchReceiptName_('cctv',m)),o=raw?JSON.parse(raw):{};Object.keys(o).forEach(function(k){var r=o[k];if(r&&r.type==='week'&&r.from===w.from)rc.push({k:k,by:r.by,at:new Date(Number(r.sentMs)).toISOString(),counts:Utilities.formatDate(new Date(Number(r.sentMs)),SEC_MK_TZ,'yyyy-MM-dd')>w.to});});});
   var t=secWkCctvText_(w,secMkCloud_('cctv'));Logger.log(JSON.stringify(rc));Logger.log(t);return t;
 }
