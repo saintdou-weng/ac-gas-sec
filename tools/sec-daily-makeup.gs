@@ -222,3 +222,12 @@ function secWeeklyPreviewText(){
 }
 /** 開啟週一週摘要（沿用 secDailyMakeupJob 的 15 分鐘觸發器，不另建觸發器）；要停用改成 'no' */
 function secWeeklyEnable(){PropertiesService.getScriptProperties().setProperty('SEC_WEEKLY_ENABLED','yes');var t=ScriptApp.getProjectTriggers().filter(function(x){return x.getHandlerFunction()==='secDailyMakeupJob';}).length;Logger.log('SEC_WEEKLY_ENABLED=yes, makeup triggers='+t+', daily='+PropertiesService.getScriptProperties().getProperty('SEC_DAILY_MAKEUP_ENABLED'));}
+/** 只讀檢查：今天起 9 天，每天 11:00 會不會補發（日摘要）、會不會發週摘要。不發送。 */
+function secHolidayGateCheck(){
+  var out=[],now=new Date();
+  for(var i=0;i<9;i++){
+    var n=new Date(now.getTime()+i*864e5),d=secMkDay_(n),w=secWkRange_(n);
+    out.push(d.today+' today='+(dispatchNonWorkingDay_(d.today)||'work')+' makeup('+d.day+')='+(dispatchNonWorkingDay_(d.today)?'skip':dispatchNonWorkingDay_(d.day)?'skip':'run')+' weekly='+(secWkFirstWorkday_(w)?'run('+w.from+')':'-'));
+  }
+  Logger.log(out.join('\n'));return out;
+}
