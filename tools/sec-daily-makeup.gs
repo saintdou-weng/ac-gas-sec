@@ -210,3 +210,5 @@ function secWeeklyPreviewText(){
   Object.keys((function(){var x={};x[w.from.slice(0,7)]=1;x[w.to.slice(0,7)]=1;return x;})()).forEach(function(m){var raw=p.getProperty(dispatchReceiptName_('cctv',m)),o=raw?JSON.parse(raw):{};Object.keys(o).forEach(function(k){var r=o[k];if(r&&r.type==='week'&&r.from===w.from)rc.push({k:k,by:r.by,at:new Date(Number(r.sentMs)).toISOString(),counts:Utilities.formatDate(new Date(Number(r.sentMs)),SEC_MK_TZ,'yyyy-MM-dd')>w.to});});});
   var t=secWkCctvText_(w,secMkCloud_('cctv'));Logger.log(JSON.stringify(rc));Logger.log(t);return t;
 }
+/** 開啟週一週摘要（沿用 secDailyMakeupJob 的 15 分鐘觸發器，不另建觸發器）；要停用改成 'no' */
+function secWeeklyEnable(){PropertiesService.getScriptProperties().setProperty('SEC_WEEKLY_ENABLED','yes');var t=ScriptApp.getProjectTriggers().filter(function(x){return x.getHandlerFunction()==='secDailyMakeupJob';}).length;Logger.log('SEC_WEEKLY_ENABLED=yes, makeup triggers='+t+', daily='+PropertiesService.getScriptProperties().getProperty('SEC_DAILY_MAKEUP_ENABLED'));}
