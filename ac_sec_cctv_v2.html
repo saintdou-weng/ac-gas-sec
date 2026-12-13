@@ -88,7 +88,7 @@
     <div class="card">
       <h3>🎛 <span data-zh="今日巡檢狀態盤" data-en="Daily Check Board" data-km="ផ្ទាំងត្រួតពិនិត្យ">今日巡檢狀態盤</span>
         <span class="sp">
-          <input type="date" id="cDate" style="width:auto" onchange="loadDay()">
+          <input type="date" id="cDate" style="width:auto" onchange="cctvSelectDay(this.value)">
           <input id="cBy" data-zh="巡檢人" data-en="Inspector" data-km="អ្នកត្រួតពិនិត្យ" placeholder="巡檢人" style="width:110px" autocomplete="off">
           <input id="cNote" data-zh="巡檢備註／通知事項" data-en="Inspection note / notice" data-km="កំណត់ចំណាំ / ជូនដំណឹង" placeholder="巡檢備註／通知事項" style="width:200px">
         </span></h3>
@@ -460,7 +460,7 @@ function paintCctvSyncStatus() {
 document.getElementById('hdr').innerHTML = SEC.headerHtml('📷', 'CCTV 監控', 'AC SECURITY · CCTV');
 document.getElementById('pnavHost').innerHTML = SEC.periodNavHtml('pnav');
 SEC.bindHeader(TOOL, { onUpload: function () { return guardClick('up', doUpload); }, onDownload: function () { return guardClick('down', doDownload); }, onTelegram: function(){return guardClick('tg', function(){return document.querySelector('#tabs .tab.on[data-p="list"]')?openCctvChangesTelegram():openCctvTelegram();});}, onSmartImport: impExcel });
-paintCctvPeriod = SEC.bindPeriodNav('pnav', PER, renderAll);
+paintCctvPeriod = SEC.bindPeriodNav('pnav', PER, cctvNavigatePeriod);
 document.getElementById('tabs').addEventListener('click', function (e) {
   var b = SEC.closest(e.target, '.tab'); if (!b) return;
   document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('on'); });
@@ -530,7 +530,7 @@ if (SEC.Compact) window.CCTV_COMPACT = SEC.Compact.attach({ card:'#p-list .card'
     { key:'bad', label:function () { return '⛔ ' + t('異常', 'Faults', 'មិនប្រក្រតី'); }, count:function (tr) { return cctvCamHistory(cctvRowCam(tr)).filter(function (x) { return isBad(x.s); }).length; }, render:function (tr) { return cctvCardHistory(cctvRowCam(tr), true); } },
     { key:'photo', label:function () { return '📷 ' + t('照片', 'Photos', 'រូបថត'); }, count:function (tr) { var c = cctvRowCam(tr); return c && Array.isArray(c.photos) ? c.photos.length : 0; }, render:function (tr) { return cctvCardPhotos(cctvRowCam(tr)); } }
   ] });
-SEC.dataReady().then(load).then(function () { loadDay(); renderAll(); SEC.markPageReady(); }).catch(SEC.bootError);
+SEC.dataReady().then(load).then(function () { if(!CCTV_DATE_PICKED){var latest=cctvLatestIn(null);if(latest)document.getElementById('cDate').value=latest;} loadDay(); renderAll(); SEC.markPageReady(); }).catch(SEC.bootError);
 /* ═══ 智慧匯入／參考報告登記（2026-10-22）：同一個匯入器（impExcel）、同一套 Telegram 巡檢摘要（＋設備異動）邏輯 ═══ */
 /* ═══ 日檢表匯入（2026-10-23）：VRT CCTV Camera Check — 每台攝影機一列、每天一欄打 √／×，分 Building A／B 區段 ═══
    月份：先看表頭「Month:」，再看檔名（Oct 2026、2026-10），都沒有就用目前畫面的月份。
@@ -805,14 +805,36 @@ function applyCctvBrush(id) {
   var st=STAT[BRUSH]||STAT.pending,hint=document.getElementById('brushHint');
   if(hint){hint.dataset.active=BRUSH;hint.textContent=st.icon+' '+SEC.str(cam.code||cam.name||cam.id)+' → '+statLabel(BRUSH)+t('；完成後請按「儲存」',' · press Save when finished',' · ចុច «រក្សាទុក» ពេលរួច');}
 }
+/* One calendar anchor for period filters and the daily check board. Never write on navigation. */
+var CCTV_LOADED_DATE='',CCTV_LOADED_MODE='month',CCTV_DAY_BASE='',CCTV_DATE_PICKED=false;
+function cctvToday(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+function cctvValidDay(d){return /^\d{4}-\d{2}-\d{2}$/.test(d||'')&&!!SEC.parseD(d)&&SEC.ymd(SEC.parseD(d))===d&&d<=cctvToday();}
+function cctvLatestIn(p){return LOG.filter(function(r){return r&&!r._deleted&&cctvValidDay(r.date)&&(!p||p.has(r.date));}).map(function(r){return r.date;}).sort().pop()||'';}
+function cctvDayFingerprint(){return JSON.stringify([Object.keys(TODAY||{}).sort().map(function(k){return [k,TODAY[k]];}),TODAY_PHOTOS||[],document.getElementById('cBy').value,document.getElementById('cNote').value]);}
+function cctvDayDirty(){return !!CCTV_LOADED_DATE&&CCTV_DAY_BASE!==cctvDayFingerprint();}
+function cctvRestoreDate(){var d=CCTV_LOADED_DATE||cctvToday();document.getElementById('cDate').value=d;PER.mode=CCTV_LOADED_MODE;PER.at=SEC.parseD(d);if(paintCctvPeriod)paintCctvPeriod();}
+function cctvSelectDay(date,mode){CCTV_DATE_PICKED=true;mode=mode||'day';if(!cctvValidDay(date)){cctvRestoreDate();return false;}
+ if(CCTV_LOADED_DATE&&date!==CCTV_LOADED_DATE&&cctvDayDirty()&&!confirm(t('此日尚有未儲存的修改。確定切換日期？','Unsaved changes on this date. Switch dates?','មានការកែប្រែមិនទាន់រក្សាទុក។ ប្តូរកាលបរិច្ឆេទ?'))){cctvRestoreDate();return false;}
+ PER.mode=mode;PER.at=SEC.parseD(date);document.getElementById('cDate').value=date;
+ if(date!==CCTV_LOADED_DATE)loadDay();else{CCTV_LOADED_MODE=mode;if(paintCctvPeriod)paintCctvPeriod();}
+ renderAll();return true;}
+function cctvNavigatePeriod(){var mode=PER.mode,anchor=SEC.ymd(PER.at),today=cctvToday();if(anchor>today)anchor=today;
+ var p=new SEC.Period(mode,SEC.parseD(anchor));
+ // The Today button and day navigation remain exact. Wider historical periods open their latest actual inspection.
+ var d=mode==='day'||anchor===today?anchor:(cctvLatestIn(p)||anchor);
+ return cctvSelectDay(d,mode);}
+
 function loadDay() {
   CCTV_REPLACE_DAY = false;
   var d = document.getElementById('cDate').value;
-  var rec = LOG.filter(function (l) { return l.date === d; })[0];
+  if(!cctvValidDay(d)){cctvRestoreDate();d=document.getElementById('cDate').value;}
+  PER.at=SEC.parseD(d);if(paintCctvPeriod)paintCctvPeriod();
+  var rec = LOG.filter(function (l) { return l.date === d && !l._deleted; })[0];
   TODAY = rec && rec.st && typeof rec.st === 'object' ? Object.assign({}, rec.st) : {};
   TODAY_PHOTOS = rec && Array.isArray(rec.photos) ? rec.photos.slice(0, 4) : [];
-  if (rec && rec.by) document.getElementById('cBy').value = rec.by;
+  document.getElementById('cBy').value = rec ? (rec.by || '') : (SEC.getCfg().operator || '');
   document.getElementById('cNote').value = rec ? (rec.note || '') : '';
+  CCTV_LOADED_DATE=d;CCTV_LOADED_MODE=PER.mode;CCTV_DAY_BASE=cctvDayFingerprint();
   renderCctvPhotos();
   renderBoard(); renderKpi(); renderFault();
 }
@@ -863,7 +885,7 @@ function hasDayRecord() { var d = document.getElementById('cDate').value; return
 /* 期間卡片必須只讀取所選日／週／月／年；沒有該期間的巡檢紀錄時，
    不得把目前清單的 status 當成該期間已檢查。 */
 function cctvPeriodRecord() {
-  var logs = LOG.filter(function (r) { return PER.has(r.date); })
+  var logs = LOG.filter(function (r) { return r && !r._deleted && PER.has(r.date); })
     .slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
   return logs.length ? logs[0] : null;
 }
@@ -971,7 +993,7 @@ function renderKpi() {
   document.getElementById('k7').textContent = 'A ' + a + ' / B ' + b;
 }
 function consecBad(id) {
-  var days = LOG.slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
+  var days = LOG.filter(function(r){return r&&!r._deleted&&r.date<=document.getElementById('cDate').value;}).sort(function (a, b) { return b.date.localeCompare(a.date); });
   var n = 0;
   for (var i = 0; i < days.length; i++) {
     var st = days[i] && days[i].st && typeof days[i].st === 'object' ? days[i].st : {};
@@ -1026,6 +1048,7 @@ function saveDayNow(push) {
   SEC.clearDeleted('cctv-log',rec);
   LOG.sort(function (a, b) { return b.date.localeCompare(a.date); });
   // Keep prior years of inspection history.
+  CCTV_DAY_BASE=cctvDayFingerprint();
   save(); renderAll();
   SEC.scheduleAutoCloudSync(TOOL, 'cctv-save', d);
   SEC.toast('✅ ' + t('已儲存 ' + d + ' 巡檢（可用率 ' + rec.uptime + '%）', 'Saved inspection for ' + d + ' (uptime ' + rec.uptime + '%)', 'បានរក្សាទុកការត្រួតពិនិត្យ ' + d + ' (អត្រាដំណើរការ ' + rec.uptime + '%)'), badList.length ? 'warn' : 'ok', 5000);
@@ -1450,8 +1473,7 @@ function cctvPeriodKeys(type) {
 }
 function jumpCctvPeriod(key) {
   PER.at = cctvPeriodDate(PER.mode, key);
-  if (paintCctvPeriod) paintCctvPeriod();
-  renderAll();
+  cctvNavigatePeriod();
 }
 function cctvPeriodSummary(type) {
   return cctvPeriodKeys(type).map(function (key) {
@@ -1530,9 +1552,7 @@ function deleteCctvLog(date){
   SEC.toast('🗑 '+t('已刪除','Deleted','បានលុប'),'ok');
 }
 function openDay(d) {
-  document.getElementById('cDate').value = d;
-  loadDay();
-  document.querySelector('.tab[data-p="board"]').click();
+  if(cctvSelectDay(d,'day'))document.querySelector('.tab[data-p="board"]').click();
 }
 function renderAna() {
   var lang = SEC.lang();
@@ -1835,7 +1855,7 @@ async function doDownload(opts) {
       if (!(opts && opts.auto) && !SEC.confirmBlankMerge(lm.blankConflicts, t('CCTV 巡檢紀錄下載確認', 'Confirm CCTV inspection download', 'បញ្ជាក់ការទាញយកកំណត់ត្រាត្រួតពិនិត្យ'))) return false;
       LOG = lm.records;
     }
-    await save(); renderAll();
+    await save(); if(!cctvDayDirty())loadDay(); renderAll();
     setCctvSyncStatus('downloaded', (clean.removed || clean.ignored || clean.overflow) ? 'warn' : '');
     var added = Math.max(0, DB.length - before);
     if (!(opts && opts.silent)) SEC.toast('⬇️☁ ' + t('已更新 ' + m.updated + ' 筆／新增 ' + added + ' 支；移除重複 ' + clean.removed + '，忽略非攝影機列 ' + clean.ignored + '，超出 41 支未納入 ' + clean.overflow + '；目前共 ' + DB.length + ' 支',
