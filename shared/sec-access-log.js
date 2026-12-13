@@ -632,9 +632,16 @@ function scan(capture){
       if(recognizedDate)p.accessDate=recognizedDate;
       const inDate=recognizedDate||p.accessDate||'',outDate=dateValid(row.outDate||row.date||inDate);
       if(arrived&&left&&inDate&&outDate&&inDate!==outDate)return [];
+      /* 12/14 Paul's warehouse sheet: staff write afternoon times as 1:18, 3:09 (no AM/PM). Warehouse and forklift work only in the day, so 01:00-05:59 becomes 13:00-17:59 and the note keeps what was written. */
+      const pmFix=t=>{const m=/^(\d{2}):(\d{2})(:\d{2})?$/.exec(t||'');return m&&+m[1]>=1&&+m[1]<=5?String(+m[1]+12)+':'+m[2]+(m[3]||''):t};
+      let inT=arrived,outT=left;
+      if((wh||fk)&&inT&&pmFix(inT)!==inT&&(!outT||pmFix(outT)!==outT||outT<inT)){
+        const fixedIn=pmFix(inT),fixedOut=outT?pmFix(outT):'';
+        if(!fixedOut||fixedOut>=fixedIn){row.note=[row.note,L('下午時間已換成24小時制（原寫 ','Afternoon time changed to 24-hour (written ','ម៉ោងរសៀលប្តូរជា២៤ម៉ោង (សរសេរ ')+inT+(outT?'–'+outT:'')+')'].filter(Boolean).join(' · ');inT=fixedIn;outT=fixedOut;}
+      }
       return [normalize({...row,kind:identify(row),
         place:wh?targetWarehouse:fk?targetFactory:row.place,
-        inDate,outDate,inTime:arrived||(!isOut?other:''),outTime:left||(isOut?other:''),
+        inDate,outDate,inTime:inT||(!isOut?other:''),outTime:outT||(isOut?other:''),
         reason:row.reason||(fk&&marks.length===1?marks[0]:'')
       })];
     },
