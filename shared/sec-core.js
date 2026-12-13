@@ -371,8 +371,12 @@ Period.prototype.shift = function (n) {
   var d = this.at;
   if (this.mode === 'day')   d.setDate(d.getDate() + n);
   if (this.mode === 'week')  d.setDate(d.getDate() + n * 7);
-  if (this.mode === 'month') d.setMonth(d.getMonth() + n);
-  if (this.mode === 'year')  d.setFullYear(d.getFullYear() + n);
+  if (this.mode === 'month' || this.mode === 'year') {
+    var day = d.getDate(); d.setDate(1);
+    if (this.mode === 'month') d.setMonth(d.getMonth() + n);
+    else d.setFullYear(d.getFullYear() + n);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  }
   return this;
 };
 Period.prototype.today = function () { this.at = new Date(); return this; };
