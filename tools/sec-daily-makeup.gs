@@ -117,13 +117,16 @@ function secMkOne_(tool,day,dry){
 function secMkRun_(now,dry){
   var d=secMkDay_(now);
   if(!dry&&d.hour!==11)return {status:'outside-window',day:d.day};
+  // 12/13 Paul：節假日不發。今天是週日/假日就整天不補發；昨天是週日/假日也不補發。
+  var nwT=dispatchNonWorkingDay_(d.today);
+  if(nwT&&!dry)return {status:'today-non-working:'+nwT,today:d.today,day:d.day};
   var nw=dispatchNonWorkingDay_(d.day);
   if(nw)return {status:'non-working:'+nw,day:d.day};
   return {day:d.day,results:SEC_MK_TOOLS.map(function(t){try{return secMkOne_(t,d.day,dry);}catch(e){return {tool:t,status:'blocked',error:String(e&&e.message||e)};}})};
 }
 
 /** 12/13 Paul：每週一 11:00 時段發上週（週一到週日）CCTV 週摘要。
- * 上週結束後（週一起）已有人發過上週的週摘要就不發；週中提前發的週摘要資料不完整，不算；週一是節假日照樣發（週報不受單日假期影響，只看是否已發）。
+ * 上週結束後（週一起）已有人發過上週的週摘要就不發；週中提前發的週摘要資料不完整，不算；12/13 改：節假日不發，週一放假就在本週第一個上班日 11:00 發。
  * 同樣用 script lock、attempt 狀態與 message_id 判定送達；送出結果不明不自動重試。 */
 function secWkRange_(now){
   var today=Utilities.formatDate(now,SEC_MK_TZ,'yyyy-MM-dd'),t=Date.parse(today+'T12:00:00Z'),dow=new Date(t).getUTCDay();
@@ -161,7 +164,7 @@ function secWkCctvText_(w,data){
   var fc=Object.keys(faultCam).sort(function(a,b){return faultCam[b]-faultCam[a];});
   t+=fc.length?'🔴 本週異常鏡頭 / Faulty this week: '+esc(fc.slice(0,12).map(function(k){return k+'×'+faultCam[k];}).join(', '))+(fc.length>12?' …':''):'🟢 本週無異常鏡頭 / No faulty camera';
   if(autoN)t+='\n'+SEC_MK_AUTO;
-  return t+'\n⏰ 週一自動發送 / Monday auto summary';
+  return t+'\n⏰ 週摘要自動發送 / Weekly auto summary';
 }
 function secWkOne_(tool,w,dry){
   var lock=LockService.getScriptLock();if(!lock.tryLock(20000))return {tool:tool,status:'busy'};
@@ -183,9 +186,16 @@ function secWkOne_(tool,w,dry){
     return {tool:tool,status:'sent',messageId:String(id)};
   }finally{lock.releaseLock();}
 }
+/** 12/13 Paul：節假日不發。週摘要在本週第一個上班日 11:00 發（週一放假就延到週二，以此類推）；今天放假不發。 */
+function secWkFirstWorkday_(w){
+  if(dispatchNonWorkingDay_(w.today))return false;
+  var t=Date.parse(w.today+'T12:00:00Z'),dow=new Date(t).getUTCDay(),back=(dow+6)%7;
+  for(var i=back;i>=1;i--){if(!dispatchNonWorkingDay_(new Date(t-i*864e5).toISOString().slice(0,10)))return false;}
+  return true;
+}
 function secWeeklyRun_(now,dry){
   var w=secWkRange_(now);
-  if(!dry&&(!w.isMonday||Number(Utilities.formatDate(now,SEC_MK_TZ,'H'))!==11))return {status:'outside-window',week:w.from};
+  if(!dry&&(Number(Utilities.formatDate(now,SEC_MK_TZ,'H'))!==11||!secWkFirstWorkday_(w)))return {status:'outside-window',week:w.from};
   try{return {week:w.from,results:[secWkOne_('cctv',w,dry)]};}catch(e){return {week:w.from,status:'blocked',error:String(e&&e.message||e)};}
 }
 /** 預覽：用「下一個週一（含今天）」那一週的範圍，不發送 */
