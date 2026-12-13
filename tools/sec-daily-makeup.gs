@@ -121,11 +121,81 @@ function secMkRun_(now,dry){
   if(nw)return {status:'non-working:'+nw,day:d.day};
   return {day:d.day,results:SEC_MK_TOOLS.map(function(t){try{return secMkOne_(t,d.day,dry);}catch(e){return {tool:t,status:'blocked',error:String(e&&e.message||e)};}})};
 }
+
+/** 12/13 Paul：每週一 11:00 時段發上週（週一到週日）CCTV 週摘要。
+ * 上週已有週摘要送出紀錄（人工或自動）就不發；週一是節假日照樣發（週報不受單日假期影響，只看是否已發）。
+ * 同樣用 script lock、attempt 狀態與 message_id 判定送達；送出結果不明不自動重試。 */
+function secWkRange_(now){
+  var today=Utilities.formatDate(now,SEC_MK_TZ,'yyyy-MM-dd'),t=Date.parse(today+'T12:00:00Z'),dow=new Date(t).getUTCDay();
+  var mon=new Date(t-((dow+6)%7+7)*864e5).toISOString().slice(0,10),days=[];
+  for(var i=0;i<7;i++)days.push(new Date(Date.parse(mon+'T12:00:00Z')+i*864e5).toISOString().slice(0,10));
+  return {today:today,isMonday:dow===1,from:mon,to:days[6],days:days};
+}
+function secWkSent_(tool,w){
+  var p=PropertiesService.getScriptProperties(),ms={};ms[w.from.slice(0,7)]=1;ms[w.to.slice(0,7)]=1;
+  return Object.keys(ms).some(function(m){var raw=p.getProperty(dispatchReceiptName_(tool,m)),o=raw?JSON.parse(raw):{};
+    return Object.keys(o).some(function(k){var r=o[k];return r&&r.kind==='summary'&&r.type==='week'&&r.from===w.from&&Number(r.sentMs)>0;});});
+}
+function secWkWriteReceipt_(tool,w,msgId){
+  var p=PropertiesService.getScriptProperties(),name=dispatchReceiptName_(tool,w.from.slice(0,7)),raw=p.getProperty(name),o=raw?JSON.parse(raw):{};
+  o['week|'+w.from+'|summary']={kind:'summary',type:'week',from:w.from,to:w.to,sentMs:Date.now(),by:'auto-monday',messageId:String(msgId)};
+  p.setProperty(name,JSON.stringify(o));
+}
+function secWkCctvText_(w,data){
+  var seen={},cams=data.rows.filter(function(r){var k=cloudCctvKey(r);if(!k||seen[k])return false;seen[k]=1;return true;});
+  var p=PropertiesService.getScriptProperties(),auto={};
+  [w.from.slice(0,7),w.to.slice(0,7)].forEach(function(m){var raw=p.getProperty('sec_autofill_cctv_'+m),o=raw?JSON.parse(raw):{};Object.keys(o).forEach(function(d){auto[d]=1;});});
+  var real=0,autoN=0,none=[],off=0,faultCam={},lines=[];
+  w.days.forEach(function(d){
+    var logs=(data.extra.log||[]).filter(function(r){return r&&!r._deleted&&r.date===d;}).sort(function(a,b){return String(b.updatedAt||'').localeCompare(String(a.updatedAt||''));});
+    var rec=logs[0],nw=dispatchNonWorkingDay_(d),wd=['一','二','三','四','五','六','日'][w.days.indexOf(d)];
+    if(!rec){if(auto[d]){autoN++;lines.push(d.slice(5)+' ('+wd+') 🤖 系統自填 / auto');}else{lines.push(d.slice(5)+' ('+wd+') '+(nw?'⚪ 休 / off':'⚠️ 無紀錄 / none'));if(!nw)none.push(d.slice(5));}return;}
+    var isAuto=!!rec.autoFilled;isAuto?autoN++:real++;
+    var b=0;cams.forEach(function(c){var v=rec.st&&rec.st[c.id];if(v==='off'||v==='blur'||v==='fault'){b++;var k=String(c.code||c.no||c.name||c.id);faultCam[k]=(faultCam[k]||0)+1;}});
+    off+=b;lines.push(d.slice(5)+' ('+wd+') '+(isAuto?'🤖':(b?'🔴':'🟢'))+' '+(b?'異常 '+b:'正常 OK')+(isAuto?' · 系統自填 / auto':''));
+  });
+  var t='📷 <b>CCTV 週摘要 / Weekly Check</b>\n📅 '+w.from+' ～ '+w.to+'\n';
+  t+='📹 設備 / Cameras: '+cams.length+(cams.length!==SEC_MK_CCTV_BASE?' (基準 / base '+SEC_MK_CCTV_BASE+')':'')+'\n';
+  t+='✅ 實際巡檢 / Checked: <b>'+real+'</b> 天'+(autoN?' · 🤖 系統自填 / Auto-filled: '+autoN+' 天':'')+(none.length?' · ⚠️ 無紀錄 / None: '+none.length+' 天':'')+'\n';
+  t+=lines.join('\n')+'\n';
+  var fc=Object.keys(faultCam).sort(function(a,b){return faultCam[b]-faultCam[a];});
+  t+=fc.length?'🔴 本週異常鏡頭 / Faulty this week: '+esc(fc.slice(0,12).map(function(k){return k+'×'+faultCam[k];}).join(', '))+(fc.length>12?' …':''):'🟢 本週無異常鏡頭 / No faulty camera';
+  if(autoN)t+='\n'+SEC_MK_AUTO;
+  return t+'\n⏰ 週一自動發送 / Monday auto summary';
+}
+function secWkOne_(tool,w,dry){
+  var lock=LockService.getScriptLock();if(!lock.tryLock(20000))return {tool:tool,status:'busy'};
+  try{
+    if(secWkSent_(tool,w))return {tool:tool,status:'already-sent'};
+    var p=PropertiesService.getScriptProperties(),key='sec_wk_attempt_'+tool+'_'+w.from,att=p.getProperty(key),a=att?JSON.parse(att):null;
+    if(a&&a.state==='sent')return {tool:tool,status:'already-sent(attempt)'};
+    if(a&&a.state==='sending')return {tool:tool,status:'unknown-delivery-no-retry'};
+    var data=secMkCloud_(tool),msg=secWkCctvText_(w,data);
+    if(dry)return {tool:tool,status:'preview',week:w.from,text:msg};
+    p.setProperty(key,JSON.stringify({state:'sending',at:new Date().toISOString()}));
+    var sent=null,err='';
+    try{sent=tgSend(SEC_CFG.CHAT_ID,msg,summaryKeyboard('both',tool));}catch(e){err=String(e&&e.message||e);}
+    var id=sent&&(sent.message_id||(sent.result&&sent.result.message_id));
+    if(!id){p.setProperty(key,JSON.stringify({state:'failed',err:err.slice(0,200),at:new Date().toISOString()}));return {tool:tool,status:'failed-will-retry',error:err};}
+    p.setProperty(key,JSON.stringify({state:'sent',messageId:String(id),at:new Date().toISOString()}));
+    secWkWriteReceipt_(tool,w,id);
+    try{markTelegramReport_({module:tool,period:w.from,periodType:'week',mode:'summary',reportKind:'inspection',scope:'all'});}catch(e2){}
+    return {tool:tool,status:'sent',messageId:String(id)};
+  }finally{lock.releaseLock();}
+}
+function secWeeklyRun_(now,dry){
+  var w=secWkRange_(now);
+  if(!dry&&(!w.isMonday||Number(Utilities.formatDate(now,SEC_MK_TZ,'H'))!==11))return {status:'outside-window',week:w.from};
+  try{return {week:w.from,results:[secWkOne_('cctv',w,dry)]};}catch(e){return {week:w.from,status:'blocked',error:String(e&&e.message||e)};}
+}
+/** 預覽：用「下一個週一（含今天）」那一週的範圍，不發送 */
+function secWeeklyPreview(){var n=new Date(),d=Number(Utilities.formatDate(n,SEC_MK_TZ,'u'));var r=secWeeklyRun_(new Date(n.getTime()+((8-d)%7)*864e5),true);Logger.log(JSON.stringify(r,null,1));return r;}
 function secDailyMakeupPreview(){var r=secMkRun_(new Date(),true);Logger.log(JSON.stringify(r,null,1));return r;}
 function secDailyMakeupJob(){
   if(Number(Utilities.formatDate(new Date(),SEC_MK_TZ,'H'))!==11)return;
   if(PropertiesService.getScriptProperties().getProperty('SEC_DAILY_MAKEUP_ENABLED')!=='yes')return;
   var r=secMkRun_(new Date(),false);console.log(JSON.stringify(r));
+  if(PropertiesService.getScriptProperties().getProperty('SEC_WEEKLY_ENABLED')==='yes'){var w=secWeeklyRun_(new Date(),false);console.log(JSON.stringify(w));}
 }
 /** 安裝：每 15 分鐘檢查一次，只有 11 點時段會動作（11:00–11:59 內可重試明確失敗）。不動其他觸發器。 */
 function secDailyMakeupInstall(){
