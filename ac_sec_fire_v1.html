@@ -257,7 +257,7 @@
       <h3>✅ <span data-zh="消防設備巡檢（免核可，可批次登錄）" data-en="Fire Inspection (no approval, batch entry)" data-km="ការត្រួតពិនិត្យអគ្គិភ័យ (មិនត្រូវអនុម័ត)">消防設備巡檢（免核可，可批次登錄）</span>
         <span class="sp"><button class="btn sm gh" onclick="openFireInspectionTelegram()">✈️ <span data-zh="巡檢摘要" data-en="Inspection summary" data-km="សង្ខេបការត្រួតពិនិត្យ">巡檢摘要</span></button></span></h3>
       <div class="fire-filters">
-        <div class="f"><label class="req" data-zh="巡檢日期" data-en="Date" data-km="កាលបរិច្ឆេទ">巡檢日期</label><input type="date" id="cDate"></div>
+        <div class="f"><label class="req" data-zh="巡檢日期" data-en="Date" data-km="កាលបរិច្ឆេទ">巡檢日期</label><input type="date" id="cDate" onchange="fireSelectInspectionDay(this.value)"></div>
         <div class="f"><label data-zh="巡檢人" data-en="Inspector" data-km="អ្នកត្រួតពិនិត្យ">巡檢人</label><input id="cBy"></div>
         <div class="f"><label data-zh="廠別" data-en="Factory" data-km="រោងចក្រ">廠別</label><select id="cFactory" onchange="renderInsp()"></select></div>
         <div class="f"><label data-zh="區域篩選" data-en="Zone" data-km="តំបន់">區域篩選</label><select id="cZone" onchange="renderInsp()"></select></div>
@@ -368,7 +368,7 @@
 <button class="btn" id="eSaveBtn" onclick="saveEdit()" data-zh="儲存" data-en="Save" data-km="រក្សាទុក">儲存</button></div></div></div>
 
 <div id="toastwrap"></div>
-<script src="./shared/sec-core.js?v=20261123b"></script>
+<script src="./shared/sec-core.js?v=20261213.date1"></script>
 <script src="./shared/sec-visual-v1.js?v=20261209.3" defer></script>
 <script src="./shared/sec-period-table.js?v=20261207.0432"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
@@ -687,11 +687,29 @@ function syncFireServiceLabel() {
   if (hint) hint.textContent = fireT(l,'填寫後才會顯示日期提醒','Fill this to show a date reminder','បំពេញដើម្បីបង្ហាញការរំលឹកកាលបរិច្ឆេទ');
 }
 
+/* Keep the daily inspection form on the date selected by the shared period navigation. */
+var FIRE_SELECTED_DATE=SEC.ymd(),FIRE_SELECTED_MODE=PER.mode;
+function fireTodayDate(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+function fireValidDay(d){return /^\d{4}-\d{2}-\d{2}$/.test(d||'')&&!!SEC.parseD(d)&&SEC.ymd(SEC.parseD(d))===d&&d<=fireTodayDate();}
+function fireSelectInspectionDay(d,mode){
+ mode=mode||'day';
+ var el=document.getElementById('cDate'),old=FIRE_SELECTED_DATE;
+ var dirty=Object.keys(INSP||{}).length||INSP_OVERALL_PHOTOS.length||FIRE_HIST_EDIT_ID;
+ if(!fireValidDay(d)||(d!==old&&dirty&&!confirm(L('巡檢尚未儲存，確定切換日期？','Unsaved inspection changes. Switch dates?','មានការកែប្រែមិនទាន់រក្សាទុក។ ប្តូរកាលបរិច្ឆេទ?')))){
+   el.value=old;PER.mode=FIRE_SELECTED_MODE;PER.at=SEC.parseD(old);if(firePaintPeriod)firePaintPeriod();return false;
+ }
+ if(d!==old){INSP={};INSP_OVERALL_PHOTOS=[];FIRE_HIST_EDIT_ID='';renderFireOverallPhotos();document.getElementById('cBy').value=SEC.getCfg().operator||'';}
+ FIRE_SELECTED_DATE=d;FIRE_SELECTED_MODE=mode;PER.mode=mode;PER.at=SEC.parseD(d);el.value=d;if(firePaintPeriod)firePaintPeriod();renderAll();return true;
+}
+function fireNavigatePeriod(){var d=SEC.ymd(PER.at),today=fireTodayDate();if(d>today)d=today;var p=new SEC.Period(PER.mode,SEC.parseD(d));
+ if(PER.mode!=='day'&&d!==today){var latest=live(HIST).filter(function(h){return h&&fireValidDay(h.date)&&p.has(h.date);}).map(function(h){return h.date;}).sort().pop();if(latest)d=latest;}
+ return fireSelectInspectionDay(d,PER.mode);}
+
 /* ═══════════ 初始化 ═══════════ */
 document.getElementById('hdr').innerHTML = SEC.headerHtml('🧯', '消防設備', 'AC SECURITY · FIRE');
 document.getElementById('pnavHost').innerHTML = SEC.periodNavHtml('pnav');
 SEC.bindHeader(TOOL, { onUpload: doUpload, onDownload: doDownload, onTelegram: openFireTelegram, onSmartImport: impExcel });
-SEC.bindPeriodNav('pnav', PER, renderAll);
+var firePaintPeriod = SEC.bindPeriodNav('pnav', PER, fireNavigatePeriod);
 document.getElementById('pnavHost').style.display = '';
 document.getElementById('tabs').addEventListener('click', function (e) {
   var b = SEC.closest(e.target, '.tab'); if (!b) return;
@@ -704,7 +722,7 @@ document.getElementById('tabs').addEventListener('click', function (e) {
   document.getElementById('pnavHost').style.display = (b.dataset.p === 'insp' || b.dataset.p === 'ana' || b.dataset.p === 'list') ? '' : 'none';
   renderAll();
 });
-document.getElementById('cDate').value = SEC.ymd();
+document.getElementById('cDate').value = FIRE_SELECTED_DATE;
 if (document.getElementById('e_type')) document.getElementById('e_type').addEventListener('change', syncFireServiceLabel);
 fillZoneSelects();
 window.onLangChange = function () { renderAll(); applyFireLanguage(); };
@@ -1068,10 +1086,10 @@ function delEquip() {
 }
 
 /* ═══════════ 巡檢 ═══════════ */
-function firePeriodInspectionMap() {
+function firePeriodInspectionMap(day) {
   var out = {};
   live(HIST).forEach(function (h) {
-    if (!h || !h.date || !PER.has(h.date)) return;
+    if (!h || !h.date || (day ? h.date!==day : !PER.has(h.date))) return;
     (h.items || []).forEach(function (x) {
       var key = x.id || x.code;
       if (!key) return;
@@ -1097,7 +1115,7 @@ function fireInspectionResultTag(result, l) {
   return '<span class="tag warn">⏳ ' + SEC.esc(fireT(l,'本期未檢查','Pending this period','មិនទាន់ត្រួតពិនិត្យ')) + '</span>';
 }
 function fireInspectionVisibleList() {
-  var map = firePeriodInspectionMap(), f=document.getElementById('cFactory').value, z=document.getElementById('cZone').value,
+  var map = firePeriodInspectionMap(FIRE_SELECTED_DATE), f=document.getElementById('cFactory').value, z=document.getElementById('cZone').value,
       t=document.getElementById('cType').value, rf=(document.getElementById('cResult') || {}).value || '';
   return DB.filter(function (e) {
     if (e.status === 'off' || (f && factoryOf(e) !== f) || (z && e.zone !== z) || (t && e.type !== t)) return false;
@@ -1196,7 +1214,7 @@ function fireGallery(ph) {
   m.onclick = function (ev) { if (ev.target === m || ev.target.tagName === 'BUTTON') m.remove(); }; document.body.appendChild(m);
 }
 function renderInsp() {
-  var l=SEC.lang(), map=firePeriodInspectionMap(), list=fireInspectionVisibleList(), box=document.getElementById('tbInsp');
+  var l=SEC.lang(), map=firePeriodInspectionMap(FIRE_SELECTED_DATE), list=fireInspectionVisibleList(), box=document.getElementById('tbInsp');
   if (list.length && fireInspView() === 'list') { renderInspList(l, map, list, box); fireBindInsp(box, map, l); paintFireInspCount(); return; }
   box.innerHTML=(list.length ? fireInspToggleHtml() : '') + (list.length ? '<div class="fire-insp-grid">' + list.map(function(e){
     var T=TYPES[e.type]||TYPES.other, v=fireInspValue(e,map), r=v.r||v.result||'', ds=statusOf(e);
@@ -1217,7 +1235,7 @@ function fireBindInsp(box, map, l) {
   box.querySelectorAll('.fire-photo-add').forEach(function(add){var id=add.dataset.i,host=add.parentNode;add.onclick=function(){var v=fireEnsureInsp(id,map),arr=v.photos=Array.isArray(v.photos)?v.photos:[];if(arr.length>=4){SEC.toast(L('每台設備最多4張照片','Maximum 4 photos per item','អតិបរមា 4 រូបក្នុងមួយឧបករណ៍'),'warn');return;}SEC.pickPhoto(function(d){if(arr.length<4)arr.push(d);fireRefreshInspPhoto(id,host);},760,4-arr.length);};fireRefreshInspPhoto(id,host);});
 }
 function markAll(v) {
-  var map=firePeriodInspectionMap(), list=fireInspectionVisibleList();
+  var map=firePeriodInspectionMap(FIRE_SELECTED_DATE), list=fireInspectionVisibleList();
   if(!list.length){SEC.toast(L('此篩選沒有可檢查設備','No equipment in this filter','គ្មានឧបករណ៍ក្នុងការជ្រើសនេះទេ'),'warn');return;}
   var clearAllOk=v==='ok'&&list.every(function(e){return (fireInspValue(e,map).r||fireInspValue(e,map).result)==='ok';});
   list.forEach(function(e){if(v===''||clearAllOk){if(INSP[e.id]){delete INSP[e.id].r;if(!INSP[e.id].n&&!(INSP[e.id].photos||[]).length)delete INSP[e.id];}}else fireEnsureInsp(e.id,map).r=v;});
@@ -1250,7 +1268,7 @@ function fireUpsertHistory(date,by,newItems,photos,editId){
 }
 function fireResetInspForm() {
   FIRE_HIST_EDIT_ID = ''; INSP = {}; INSP_OVERALL_PHOTOS = [];
-  document.getElementById('cDate').value = SEC.ymd();
+  document.getElementById('cDate').value = FIRE_SELECTED_DATE;
   clearInvalid(document.getElementById('p-insp'));
   renderFireOverallPhotos(); paintFireEditBanner();
 }
@@ -1294,7 +1312,7 @@ function editFireHistory(id){
   var h=HIST.filter(function(x){return x.id===id;})[0];if(!h)return;
   var tab=document.querySelector('#tabs .tab[data-p="insp"]');if(tab)tab.click();   /* 先切換（會清除舊編輯狀態），再載入 */
   FIRE_HIST_EDIT_ID=id;INSP={};(h.items||[]).forEach(function(x){var e=DB.filter(function(q){return q.id===x.id||fireItemKey(q)===fireItemKey(x);})[0];if(e)INSP[e.id]={r:x.result||'ok',n:x.note||'',due:x.due||'',done:x.done||'',photos:Array.isArray(x.photos)?x.photos.slice(0,4):[]};});
-  INSP_OVERALL_PHOTOS=Array.isArray(h.photos)?h.photos.slice(0,4):[];document.getElementById('cDate').value=h.date||SEC.ymd();document.getElementById('cBy').value=h.by||'';renderFireOverallPhotos();
+  INSP_OVERALL_PHOTOS=Array.isArray(h.photos)?h.photos.slice(0,4):[];FIRE_SELECTED_DATE=h.date||fireTodayDate();FIRE_SELECTED_MODE='day';PER.mode='day';PER.at=SEC.parseD(FIRE_SELECTED_DATE);if(firePaintPeriod)firePaintPeriod();document.getElementById('cDate').value=FIRE_SELECTED_DATE;document.getElementById('cBy').value=h.by||'';renderFireOverallPhotos();
   renderInsp();paintFireEditBanner();SEC.toast('✏️ '+L('已載入巡檢批次；儲存時會更新原紀錄，不會重複新增','Inspection batch loaded; saving updates it instead of adding a new one','បានផ្ទុកវគ្គត្រួតពិនិត្យ; ការរក្សាទុកនឹងកែវគ្គដើម'),'ok',5000);
 }
 function deleteFireHistory(id){
