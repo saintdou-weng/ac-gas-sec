@@ -421,7 +421,7 @@
   }
   function logScan(){
     if(g.VRTLogScan)return Promise.resolve(g.VRTLogScan);
-    return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='../ac-ga-exp/shared/vrt-log-scan.js?v=20261212.a56';s.onload=()=>resolve(g.VRTLogScan);s.onerror=reject;document.head.append(s);});
+    return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='../ac-ga-exp/shared/vrt-log-scan.js?v=20261213.t180';s.onload=()=>resolve(g.VRTLogScan);s.onerror=reject;document.head.append(s);});
   }
   async function smartCounts(file){
     const S=await logScan();if(!S||!S.smart||!await S.smart.available())return null;
