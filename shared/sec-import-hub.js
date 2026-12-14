@@ -314,7 +314,7 @@
   };
   Hub.prototype.run = async function () {
     var self = this; if (self.busy) return;
-    var todo = self.items.filter(function (it) { return it.on && it.tool && TOOLS[it.tool] && it.state !== 'run'; });
+    var todo = self.items.filter(function (it) { return it.on && it.tool && TOOLS[it.tool] && it.state !== 'run' && it.state !== 'pending'; });
     if (!todo.length) { SEC.toast(L('沒有勾選要匯入的檔案', 'Nothing ticked to import', 'គ្មានឯកសារ'), 'warn'); return; }
     if (!navigator.onLine) { SEC.toast(SEC.netFailText(), 'err', 0); return; }
     self.busy = true; self.touched = {}; self.render();
@@ -332,23 +332,26 @@
             try {
               var r = await runIn(w, tool, it.kind, it.file);
               var last = r.error || r.notes.slice(-1)[0] || L('已處理', 'Done', 'រួច');
-              it.state = r.ok ? 'ok' : 'err'; it.msg = (/^[✅❌⚠ℹ]/.test(last) ? '' : (r.ok ? '✅ ' : '❌ ')) + last; it.log = r.log; it.on = false;
-              if (r.ok) { log[it.hash] = { name:it.name, tool:tool, kind:it.kind, at:Date.now(), result:it.msg }; var tk = self.touched[tool] || (self.touched[tool] = { months:{}, kinds:{} }); if (it.month) tk.months[it.month] = 1; tk.kinds[it.kind] = 1; }
+              it.state = r.ok ? 'pending' : 'err'; it.msg = (r.ok ? '⏳ ' : '❌ ') + last.replace(/^[✅❌⚠ℹ]\s*/, ''); it.log = r.log; it.on = false;
             } catch (e) { it.state = 'err'; it.msg = '❌ ' + String(e && e.message || e); }
             self.render();
           }
           /* 等該模組的自動同步把資料送上雲端 */
           var sync = await waitSynced(w, tool, since);
-          list.forEach(function (it) { if (it.state === 'ok') it.msg += sync.ok ? ' · ☁ ' + L('已上雲', 'uploaded', 'បានដាក់ពពក') : ' · ⚠ ' + L('雲端尚未確認，模組會自動重試', 'cloud not confirmed yet; the module will retry', 'ពពកមិនទាន់បញ្ជាក់') + (sync.text ? '（' + sync.text + '）' : ''); });
-        } catch (e) { list.forEach(function (it) { if (it.state !== 'ok') { it.state = 'err'; it.msg = '❌ ' + String(e && e.message || e); } }); }
+          list.forEach(function (it) { if (it.state !== 'pending') return;
+            if (sync.ok) { it.state = 'ok'; it.msg += ' · ☁ ' + L('已上雲', 'uploaded', 'បានដាក់ពពក'); if (it.hash) log[it.hash] = { name:it.name, tool:tool, kind:it.kind, at:Date.now(), result:it.msg }; var tk = self.touched[tool] || (self.touched[tool] = { months:{}, kinds:{} }); if (it.month) tk.months[it.month] = 1; tk.kinds[it.kind] = 1; }
+            else { it.msg += ' · ⚠ ' + L('雲端尚未確認，請先到原模組核對儲存狀態', 'Cloud not confirmed; check saved status in the source module first', 'ពពកមិនទាន់បញ្ជាក់ សូមពិនិត្យការរក្សាទុក') + (sync.text ? '（' + sync.text + '）' : ''); }
+          });
+        } catch (e) { list.forEach(function (it) { if (it.state === 'pending') { it.msg += ' · ⚠ ' + L('同步尚未確認', 'Sync not confirmed', 'មិនទាន់បញ្ជាក់') + ': ' + String(e && e.message || e); } else if (it.state !== 'ok') { it.state = 'err'; it.msg = '❌ ' + String(e && e.message || e); } }); }
         finally { if (fr) setTimeout(function (f) { try { f.frame.src = 'about:blank'; f.frame.remove(); } catch (_) {} }.bind(null, fr), 300); }
         self.render();
       }
       await logWrite(log);
       if (photos.length) await self.handoffPhotos(photos);
     } finally { self.busy = false; self.render(); }
-    var bad = self.items.filter(function (it) { return it.state === 'err'; }).length;
-    SEC.toast(bad ? '⚠ ' + L('匯入完成，' + bad + ' 個檔案失敗', 'Done; ' + bad + ' file(s) failed', 'រួច; ' + bad + ' បរាជ័យ') : '✅ ' + L('匯入並上傳完成', 'Imported and uploaded', 'បាននាំចូល និងដាក់ពពក'), bad ? 'warn' : 'ok', 4000);
+    var bad = todo.filter(function (it) { return it.state === 'err'; }).length, pending = todo.filter(function (it) { return it.state === 'pending'; }).length, good = todo.filter(function (it) { return it.state === 'ok'; }).length;
+    if (bad || pending || good !== todo.length) SEC.toast('⚠ ' + L('已確認 ' + good + '；待核對／同步 ' + pending + '；失敗 ' + bad, 'Confirmed ' + good + '; review/sync pending ' + pending + '; failed ' + bad, 'បានបញ្ជាក់ ' + good + ' / រង់ចាំ ' + pending + ' / បរាជ័យ ' + bad), 'warn', 4000);
+    else SEC.toast('✅ ' + L('匯入並上傳完成', 'Imported and uploaded', 'បាននាំចូល និងដាក់ពពក'), 'ok', 4000);
     if (typeof self.opt.onDone === 'function') try { self.opt.onDone(self.touched); } catch (_) {}
   };
   /* 照片：OCR 要人核對，所以到通勤頁去跑（本頁就是通勤頁則直接跑） */
@@ -359,14 +362,14 @@
     if (self.tool === 'commute' && SEC.importers().commute) {
       for (var i = 0; i < kinds.length; i++) {
         var list = byKind[kinds[i]];
-        for (var j = 0; j < list.length; j++) { var it = list[j]; it.state = 'run'; self.render(); try { var r = await runIn(g, 'commute', kinds[i], it.file); it.state = r.ok ? 'ok' : 'err'; it.msg = (r.ok ? '✅ ' : '❌ ') + (r.error || L('已送到辨識視窗，請核對後儲存', 'Sent to the recognition window — review and save', 'សូមពិនិត្យ')); } catch (e) { it.state = 'err'; it.msg = '❌ ' + String(e && e.message || e); } it.on = false; self.render(); }
+        for (var j = 0; j < list.length; j++) { var it = list[j]; it.state = 'run'; self.render(); try { var r = await runIn(g, 'commute', kinds[i], it.file); it.state = r.ok ? 'pending' : 'err'; it.msg = (r.ok ? '⏳ ' : '❌ ') + (r.error || L('已送到辨識視窗，請核對儲存及同步結果', 'Sent to recognition — review, save and check sync', 'សូមពិនិត្យ និងរក្សាទុក')); } catch (e) { it.state = 'err'; it.msg = '❌ ' + String(e && e.message || e); } it.on = false; self.render(); }
       }
       return;
     }
     var pack = [];
     for (var p = 0; p < photos.length; p++) pack.push({ name:photos[p].name, kind:photos[p].kind, blob:photos[p].file });
     await SEC.dbPut(HANDOFF_KEY, { tool:'commute', at:Date.now(), files:pack });
-    photos.forEach(function (it) { it.state = 'ok'; it.on = false; it.msg = '📷 ' + L('照片要到通勤頁辨識並核對', 'Photos are recognised on the Commute page for review', 'រូបថតត្រូវពិនិត្យនៅទំព័រដំណើរ'); });
+    photos.forEach(function (it) { it.state = 'pending'; it.on = false; it.msg = '📷 ' + L('照片要到通勤頁辨識、核對及儲存（尚未完成）', 'Photos require recognition, review and save on Commute (not completed)', 'រូបថតត្រូវពិនិត្យ និងរក្សាទុក'); });
     self.render();
     SEC.toast('📷 ' + L('照片將在通勤頁辨識，正在前往…', 'Opening the Commute page to recognise the photos…', 'កំពុងបើកទំព័រដំណើរ…'), 'ok', 2500);
     setTimeout(function () { location.href = TOOLS.commute.page + '?hub=1'; }, 900);
@@ -414,10 +417,10 @@
             if (it.photo && tool !== 'commute') return;
             kinds.forEach(function (k) { opts.push('<option value="' + tool + '|' + k + '"' + (it.tool === tool && it.kind === k ? ' selected' : '') + '>' + esc(destLabel(tool, k)) + '</option>'); });
           });
-          dest = '<select data-dest="' + it.id + '"' + (self.busy ? ' disabled' : '') + '><option value=""' + (!it.tool ? ' selected' : '') + '>' + esc(L('— 選擇模組 —', '— choose module —', '— ជ្រើស —')) + '</option>' + opts.join('') + '</select>';
+          dest = '<select data-dest="' + it.id + '"' + ((self.busy || it.state === 'pending') ? ' disabled' : '') + '><option value=""' + (!it.tool ? ' selected' : '') + '>' + esc(L('— 選擇模組 —', '— choose module —', '— ជ្រើស —')) + '</option>' + opts.join('') + '</select>';
         }
-        var cls = it.state === 'ok' ? 'ok' : it.state === 'err' ? 'err' : it.state === 'run' ? 'run' : it.state === 'done-before' ? 'dup' : it.state === 'ask' ? 'ask' : '';
-        return '<div class="ihub-row ' + cls + '"><input type="checkbox" data-on="' + it.id + '"' + (it.on ? ' checked' : '') + ((self.busy || it.state === 'skip' || it.state === 'err' || it.state === 'run' || it.state === 'ok') ? ' disabled' : '') + '>' +
+        var cls = it.state === 'ok' ? 'ok' : it.state === 'err' ? 'err' : it.state === 'run' ? 'run' : it.state === 'done-before' ? 'dup' : (it.state === 'ask' || it.state === 'pending') ? 'ask' : '';
+        return '<div class="ihub-row ' + cls + '"><input type="checkbox" data-on="' + it.id + '"' + (it.on ? ' checked' : '') + ((self.busy || it.state === 'skip' || it.state === 'err' || it.state === 'run' || it.state === 'ok' || it.state === 'pending') ? ' disabled' : '') + '>' +
           '<div class="ihub-name">' + esc(it.name) + '<small>' + (it.via ? esc(it.via) + ' · ' : '') + kb(it.size || 0) + (it.month ? ' · 📅 ' + it.month : '') + '</small></div>' + dest +
           (it.msg ? '<div class="ihub-msg ' + cls + '">' + esc(it.msg) + '</div>' : '') +
           (it.log ? '<details class="ihub-log"><summary>' + esc(L('匯入記錄', 'Import log', 'កំណត់ហេតុ')) + '</summary><pre>' + esc(it.log) + '</pre></details>' : '') + '</div>';
