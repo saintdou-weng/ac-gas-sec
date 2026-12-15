@@ -60,7 +60,7 @@ function renderer(canvas){
      float lens=face.x<center?(m?580.:57.):(m?620.:101.);
      vec2 d=face-vec2(lens,m?101.:114.);
      float mask=(1.-smoothstep(5.,11.,abs(d.x)))*(1.-smoothstep(2.,5.3,abs(d.y)));
-     coord-=gaze.xy*vec2(2.75,1.63)*mask;
+     coord-=gaze.xy*vec2(4.1,2.35)*mask;
      coord.y+=sign(d.y+.2)*gaze.z*4.6*mask;
     }
     c=texture2D(portrait,coord/1024.).rgb*ink;
@@ -215,8 +215,8 @@ function wardrobe(gpu,male,look){
  ball([0,lipY,.637],.136,.052,.024,0x682833);
  ball([0,lipY-.019,.655],.109,.017,.01,0xeee0d6);
  model.lips=batch();
- const a=model.shoulder=male?1.444:1.15;
- const r=male?1.205:.978,waist=male?1.028:.855,hip=model.pelvis=male?1.16:1.09;
+ const a=model.shoulder=male?1.39:1.20;
+ const r=male?1.18:1.015,waist=male?1.025:.89,hip=model.pelvis=male?1.13:1.13;
  skin([[1.31,.36,.43,0,-.018],[1.77,male?.429:.341,.405],[1.946,male?.42:.331,.392],[2.034,male?.426:.335,.394],[2.19,male?.473:.378,.417],[2.451,.716,.475],[2.76,.407,.398]],white,36,id,(y,x)=>male?[321+25*x,limit(214+(y-1.72)*40,214,245)]:[95+24*x,limit(213+(y-1.78)*40,212,243)]);
  const chest=[[2.03,.451,.404],[2.16,.66,.435],[2.26,.932,.464],[2.406,a,.499],[2.555,a+.03,.545],[2.854,a-.013,.591,0,.026],[3.25,r+.124,.661,0,.056],[3.56,r+.104,male?.657:.716,0,male?.04:.116],[3.944,r+.017,.624,0,.032],[4.255,r-.042,.557],[4.57,waist+.032,.522],[4.94,waist,.521],[5.17,waist+.066,.559],[5.41,hip-.04,.581],[5.59,hip,.591],[5.72,hip-.01,.57],[5.78,.71,.46]];
  const teeMap=[[2.03,219,29],[2.26,231,62],[2.55,242,87],[3.55,324,78],[4.6,411,70],[5.74,496,85]];
@@ -312,7 +312,7 @@ function wardrobe(gpu,male,look){
    let [,cx,b,v]=sample(tee?[[0,932,12,236],[.5,942,17,280],[1.83,952,19,377],[2.36,963,19,418],[3.9,974,16,533]]:blazer?[[0,939,6,584],[.7,942,18,630],[1.93,940,23,732],[2.29,943,22,780],[3.9,953,19,899]]:[[0,23,10,563],[1.54,39,23,638],[2.3,47,23,706],[3.2,58,21,778]],y);
    return [cx+b*x*(blazer?.66:.877),v]
   };
-  let w=male?.363:.301;
+  let w=male?.35:.32;
   const sleeve=[[-.312,.029,.031],[-.255,w*.618,.244],[-.098,w*.922,.371],[.146,w*1.03,.41],[.716,w,.373],[1.151,w*.977,.342],[1.431,w*.881,.319],[1.714,w*.811,.289],[1.966,w*.87,.29],[2.077,w*.654,.215],[2.106,.061,.06]];
   if(long)skin(sleeve,white,24,id,uv);
   else {
@@ -348,7 +348,7 @@ function wardrobe(gpu,male,look){
     [[0,831,23,369],[2.73,840,25,456],[3.6,845,23,529],[4.41,846,22,590],[6.89,854,18,803]],y);
   return [cx+b*x,v]
  };
- let thick=male?.635:.575;
+ let thick=male?.62:.59;
  const thigh=[[-.519,.055,.068],[-.401,thick*.736,.382],[-.12,thick,.56],[.151,thick,.603],[.649,thick,.641],[1.444,thick*.893,.502],[2.216,thick*.782,.447],[2.89,thick*.665,.38],[3.31,.343,.349],[3.636,.328,.338],[3.827,.155,.199],[3.867,.03,.04]];
  const shin=[[-.292,.066,.08],[-.204,.25,.264],[.047,.334,.34],[.562,.344,.346,0,-.048],[1.183,male?.396:.342,.389,0,-.088],[1.847,male?.341:.292,.329,0,-.064],[2.55,male?.316:.236,.274],[3.056,male?.309:.208,.286],[3.26,male?.311:.224,.29],[3.436,male?.31:.234,.271],[3.457,.136,.144]];
  const shade=tee||blazer?white:coat?0xeef3ff:pants;
@@ -505,7 +505,7 @@ function render(gpu,M,s,w,h,canvas){
  const t=s.time,{action,zoom,male,look}=s;
  const work=action==='type',cuppa=action==='coffee'||action==='tea',picnic=action==='picnic',lift=action==='exercise',depth=action==='depth';
  const desk=work||cuppa,park=s.scene===0,clock=s.clock??t;
- const focus=min(1,hypot(...look)*1.36);
+ const focus=s.gazeActive?max(.55,min(1,hypot(...look)*1.65)):min(1,hypot(...look)*1.36);
  const dance=action==='dance',read=action==='read',drink=action==='drink',eat=picnic||action==='eat',sing=action==='sing',walk=depth||action==='walk',sit=desk||picnic||action==='sit'||read&&s.scene!=null,crouch=action==='squat',lie=action==='lie';
  let f=t*2.79,beat=sin(f),up=limit((1-cos(1.55*t))*.93-.15,0,1);
  if(cuppa||picnic){let u=t%(picnic?6.94:8.8);up=limit(min((u-.9)/1.83,(5.66-u)/1.95),0,1);up=up*up*(3-2*up)}
@@ -544,7 +544,7 @@ function render(gpu,M,s,w,h,canvas){
   bob=travel*.081*cos(2*gait);
  }
  gpu.begin(ratio*size,size,top+size/2,male&&s.lookId===3,eyes);
- const yaw=s.yaw+turn+(desk?-.945:sit||crouch?.48:0)+(sit?0:.143*look[0])+(dance?.25*beat:walk?.063*sin(gait):0);
+ const yaw=(s.flat?0:s.yaw)+turn+(desk?-.72:sit||crouch?.28:0)+(sit?0:.143*look[0])+(dance?.25*beat:walk?.063*sin(gait):0);
  let sway=dance?.467*beat:sing?.144*sin(f*.65):walk?.069*sin(gait):.033*sin(f*.48);
  let dip=dance?.241*beat*beat:.024*sin(f*.62);
  if(relaxed)x=-(desk?1.8:park&&sit?.53:1.37)*sin(yaw)/zoom;
@@ -571,7 +571,8 @@ function render(gpu,M,s,w,h,canvas){
  let body=join(spine,pose([0,-6.506,0]));
  const glance=limit((sin(clock*.917)-.72)*4,0,1);
  let tilt=work?-.189+.226*glance:cuppa?-.128+.462*up:read?-.266:drink?.19*up:sing?.064+.056*beat:crouch?.316:sit?.064:0;
- let head=join(join(body,pose([0,1.96,0],.518*look[0]+(desk?.686*focus:0)+(walk?-sin(turn)*.443*focus:0)+.284*scan*(1-focus)+(dance?.152*sin(f):0),tilt*(1-.73*focus)-.304*look[1],-.085*look[0]+(dance?.134*cos(f):sing?.091*sin(f*.82):.016*sin(t*1.4)))),pose([0,-1.96,0]));
+ const heading=look[0]*.86,delta=Math.atan2(sin(heading-yaw),cos(heading-yaw));
+ let head=join(join(body,pose([0,1.96,0],limit(delta,-1.16,1.16)*focus+.284*scan*(1-focus),tilt*(1-focus)-.39*look[1],-.065*look[0])),pose([0,-1.96,0]));
  // Scale head about neck joint, keeping eyes and held props aligned.
  head=join(head,[mul(X,male?.96:.97),mul(Y,.94),mul(Z,.96),[0,1.96*.06,0]]);
  const eye=pt(head,[0,1.139,.644]);
@@ -687,6 +688,7 @@ window.SECGuide=optsIn=>{
  const permitted=(a,i)=>actions.includes(a)&&(i? !['picnic','exercise'].includes(a):!['type','coffee','tea'].includes(a));
  let cfg={};try{cfg=JSON.parse(localStorage.getItem(key))||{}}catch{}
  const scene=[0,1,2].includes(cfg.scene)?cfg.scene:0;
+ let randomScene=cfg.randomScene===true,sceneAt=35+Math.random()*20;
  const queues=defaults.map((d,i)=>{
   let list=cfg.queues?.[i];
   let clean=Array.isArray(list)?list.filter(a=>permitted(a,i)).slice(0,12):[];return clean.length?clean:d.slice()
@@ -700,7 +702,7 @@ window.SECGuide=optsIn=>{
  const auto=()=>choice==='random'||choice==='combo';
  const s={male:cfg.male===true,lookId:wardrobes[Number(cfg.male===true)],scene,
   action:choice==='combo'?queues[scene][0]:choice==='random'?signature[scene]:choice,
-  zoom:optsIn.life==='random'?1:clamp(+cfg.zoom||1,1,4.1),time:0,clock:0,look:[0,0],yaw:0};
+  zoom:optsIn.life==='random'?1:clamp(+cfg.zoom||1,1,4.1),time:0,clock:0,look:[0,0],yaw:0,flat:cfg.flat===true,gazeActive:false};
  let pause=optsIn.life==='random'?matchMedia('(prefers-reduced-motion:reduce)').matches:cfg.pause??matchMedia('(prefers-reduced-motion:reduce)').matches;
  function duration(a){
   return a==='depth'?12:(a==='tea'||a==='coffee')?8.8:a==='picnic'?6.94:a==='type'?12+Math.random()*5:7+Math.random()*5
@@ -708,7 +710,7 @@ window.SECGuide=optsIn=>{
  let step=0,left=duration(s.action),labels={};
  function save(){
   const {male,lookId,scene,zoom,action}=s;
-  try{localStorage.setItem(key,JSON.stringify({male,lookId,scene,zoom,action,pause,dock,spinning,choice,queues,wardrobes}))}catch{}
+  try{localStorage.setItem(key,JSON.stringify({male,lookId,scene,zoom,action,pause,dock,spinning,choice,queues,wardrobes,randomScene,flat:s.flat}))}catch{}
  }
  function showActivity(){
   q('activity').textContent=(choice==='combo'?(step+1)+' / '+queues[s.scene].length+' · ':'')+labels[s.action];
@@ -925,7 +927,7 @@ window.SECGuide=optsIn=>{
   <div id="display"><select id="place"></select><select id="layout"></select><button id="spin" hidden></button><button id="pause"></button><button id="screen"></button></div>
   <div id="program" hidden><div><select id="item"></select><button id="add"></button><button id="resetOrder"></button></div><div id="order"></div></div>
   <div id="view"><div id="places"><img alt=""></div><div id="world"><div id="floor"></div><canvas></canvas></div><span id="pct"></span><div id="now"><span id="activity"></span><button id="next"></button></div></div>
-  <div id="tools"><button id="minus"></button><button id="whole"></button><button id="face"></button><button id="center"></button><button id="plus"></button></div>
+  <div id="tools"><button id="viewMode" type="button">3D</button><button id="minus"></button><button id="whole"></button><button id="face"></button><button id="center"></button><button id="plus"></button></div>
   <div id="error" hidden></div><nav id="links"></nav><div id="tip"></div>
  </div></div><dialog id="big"></dialog>`;
  const q=id=>body.querySelector('#'+id),rig=q('rig'),big=q('big'),view=q('view'),canvas=view.querySelector('canvas'),links=q('links');
@@ -935,7 +937,7 @@ window.SECGuide=optsIn=>{
    const pos=[-31,-49,-38][s.scene];
    placeImage.style.left=-pos+'%';placeImage.style.transform='translate('+pos+'%,'+(-s.scene*100/3)+'%)';
    canvas.style.filter=['drop-shadow(2px 3px 4px #24152121)','saturate(.91) drop-shadow(2px 4px 5px #1625462a)','sepia(.09) saturate(1.11) drop-shadow(2px 4px 3px #35160640)'][s.scene];
-   q('place').value=s.scene
+   q('place').value=randomScene?3:s.scene
  }
  const abort=new AbortController();
  function on(el,event,fn,opt={}){el.addEventListener(event,fn,{...opt,signal:abort.signal})}
@@ -1009,6 +1011,7 @@ window.SECGuide=optsIn=>{
   prev=now;
   if(!pause){
    s.time+=dt;s.clock+=dt;
+    if(randomScene&&s.clock>=sceneAt&&!drag&&!pointerHover&&!points.size&&!s.gazeActive){changeScene((s.scene+1+Math.floor(Math.random()*2))%3);sceneAt=s.clock+35+Math.random()*20}
    if(auto()&&(left-=dt)<=0&&!drag&&!pointerHover&&!points.size)advance();
    if(s.clock>=glanceAt&&auto()&&!drag&&!points.size&&dock!=='below'&&links.childElementCount){
     glanceAt=s.clock+6+Math.random()*6;
@@ -1016,18 +1019,19 @@ window.SECGuide=optsIn=>{
      const anchor=links.children[Math.floor(Math.random()*links.childElementCount)];
      const b=anchor.getBoundingClientRect();
      look({clientX:b.left+b.width*.5,clientY:b.top+b.height*.5});
-     resetTimer=setTimeout(()=>aim=[0,0],940)
+     resetTimer=setTimeout(()=>{aim=[0,0];s.gazeActive=false;invalidate()},1100)
     }
    }
-   s.look=s.look.map((v,i)=>v+(aim[i]-v)*(1-Math.exp(-12*dt)))
+   
   }
-  orbit(dt);const w=canvas.clientWidth,h=canvas.clientHeight;
+  const k=1-Math.exp(-18*(dt||.04));s.look=s.look.map((v,i)=>v+(aim[i]-v)*k);
+   orbit(dt);const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
   const r=Math.min(2.5,devicePixelRatio||1,1400/Math.max(w,h));
   const cw=Math.round(w*r),ch=Math.round(h*r);
   if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
   try{model.draw(s,w,h)}catch(e){unavailable();return}
-  dirty=false;if(!pause)schedule()
+  dirty=false;if(!pause||s.look.some((v,i)=>Math.abs(v-aim[i])>.012))schedule()
  }
  function unavailable(){
   model=null;lost=true;q('error').hidden=false;
@@ -1042,7 +1046,7 @@ window.SECGuide=optsIn=>{
   button('screen',big.open?t('退出全螢幕','Exit fullscreen','ចាកចេញពីពេញអេក្រង់'):t('全螢幕','Fullscreen','ពេញអេក្រង់'),big.open?'exit':'expand');
   button('pause',pause?t('播放','Play','លេង'):t('暫停','Pause','ផ្អាក'),pause?'play':'pause');
   for(const b of ['female','male'])q(b).setAttribute('aria-pressed',String(s.male===(b==='male')));
-  q('pct').textContent=Math.round(100*s.zoom)+'%';
+  q('pct').textContent=Math.round(100*s.zoom)+'%';q('viewMode').textContent=s.flat?'2D':'3D';q('viewMode').title=t('切換平面／立體視角','Switch flat / 3D view','ប្តូរទិដ្ឋភាព');q('viewMode').setAttribute('aria-pressed',String(s.flat));
   q('minus').disabled=s.zoom<=1;q('plus').disabled=s.zoom>=4.1;
   view.toggleAttribute('data-whole',s.zoom===1);
  }
@@ -1053,7 +1057,7 @@ window.SECGuide=optsIn=>{
    const select=q(id);select.setAttribute('aria-label',label);
    select.replaceChildren(...arr.map((v,i)=>new Option(v,id==='motion'?actions[i]:i)));select.value=value
   };
-  opts('place',t('場景','Setting','ទីកន្លែង'),[t('戶外公園','Park','ក្រៅអគារ'),t('辦公室','Office','ការិយាល័យ'),t('咖啡廳','Café','ហាងកាហ្វេ')],s.scene);
+  opts('place',t('場景','Setting','ទីកន្លែង'),[t('戶外公園','Park','ក្រៅអគារ'),t('辦公室','Office','ការិយាល័យ'),t('咖啡廳','Café','ហាងកាហ្វេ'),t('隨機場景','Random scenes','ចៃដន្យ')],randomScene?3:s.scene);
   opts('layout',t('選單位置','Menu layout','ទីតាំងម៉ឺនុយ'),[t('選單下方','Below','ខាងក្រោម'),t('靠左','Left','ឆ្វេង'),t('靠右','Right','ស្ដាំ'),t('左右兩側','Both sides','សងខាង'),t('環繞旋轉','Orbit','វិលជុំ'),t('四周分散','Around','ជុំវិញ')],docks.indexOf(dock));
   terrain();
   const outfit=q('outfit');outfit.setAttribute('aria-label',t('造型','Outfit','សម្លៀកបំពាក់'));
@@ -1080,13 +1084,15 @@ window.SECGuide=optsIn=>{
  function zoom(z){s.zoom=clamp(z,1,4.1);status();save();invalidate()}
  function home(z){s.settle=false;s.yaw=0;s.look=aim=[0,0];zoom(z)}
  for(const id of ['female','male'])q(id).onclick=()=>{s.male=id==='male';s.lookId=wardrobes[Number(s.male)];refresh();save();invalidate()};
- q('place').onchange=e=>{s.scene=Number(e.target.value);if(!auto())choice=signature[s.scene];terrain();restart();choices();save()};
+ function changeScene(i){s.scene=i;if(!auto()&&!permitted(choice,i))choice='random';terrain();restart();choices();save()}
+ q('place').onchange=e=>{let n=Number(e.target.value);randomScene=n===3;sceneAt=s.clock+35+Math.random()*20;changeScene(randomScene?(s.scene+1+Math.floor(Math.random()*2))%3:n)};
+ q('viewMode').onclick=()=>{s.flat=!s.flat;s.yaw=0;status();save();invalidate()};
  q('outfit').onchange=e=>{wardrobes[Number(s.male)]=s.lookId=Number(e.target.value);save();invalidate()};
  q('motion').onchange=e=>{choice=e.target.value;restart();save()};
  q('next').onclick=advance;
  q('resetOrder').onclick=()=>{queues[s.scene]=defaults[s.scene].slice();restart();program();save()};
  q('add').onclick=()=>{if(queues[s.scene].length<12){queues[s.scene].push(q('item').value);program();q('order').scrollLeft=q('order').scrollWidth;save()}};
- q('pause').onclick=()=>{pause=!pause;aim=[0,0];prev=0;save();status();invalidate()};
+ q('pause').onclick=()=>{pause=!pause;aim=[0,0];s.gazeActive=false;prev=0;save();status();invalidate()};
  q('minus').onclick=()=>zoom(s.zoom/1.22);q('plus').onclick=()=>zoom(s.zoom*1.22);
  q('center').onclick=()=>home(1);q('whole').onclick=()=>home(1);q('face').onclick=()=>{if(['depth','lie','walk','sit','read','picnic','type','coffee','tea','squat'].includes(s.action)){choice='look';restart();choices()}home(4.1)};
  function restore(){
@@ -1100,13 +1106,13 @@ window.SECGuide=optsIn=>{
  };
  on(big,'close',()=>{if(!big.open)restore()});
  function look(e){
-  if(pause||lost)return;
-  const box=canvas.getBoundingClientRect();
-  clearTimeout(resetTimer);
-  aim=[clamp((e.clientX-box.left-box.width*(s.eyeOrigin?.[0]??.5))*3.6/box.width,-1,1),
-       clamp((e.clientY-box.top-box.height*(s.eyeOrigin?.[1]??.13))*3.4/box.height,-1,1)]
+ if(lost)return;
+ const box=canvas.getBoundingClientRect();if(!box.width||!box.height)return;
+ clearTimeout(resetTimer);s.gazeActive=true;
+ aim=[clamp((e.clientX-box.left-box.width*(s.eyeOrigin?.[0]??.5))*3.6/box.width,-1,1),clamp((e.clientY-box.top-box.height*(s.eyeOrigin?.[1]??.13))*3.4/box.height,-1,1)];
+ invalidate();
  }
- function neutral(){clearTimeout(resetTimer);resetTimer=setTimeout(()=>aim=[0,0],520)}
+ function neutral(){clearTimeout(resetTimer);resetTimer=setTimeout(()=>{aim=[0,0];s.gazeActive=false;invalidate()},650)}
  const points=new Map();
  let span=0,baseZoom=0;
  const distance=()=>{let [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y)||1};
@@ -1120,7 +1126,7 @@ window.SECGuide=optsIn=>{
   if(!p){if(e.pointerType==='mouse')look(e);return}
   const dx=e.clientX-p.x;p.x=e.clientX;p.y=e.clientY;
   if(points.size===2)zoom(baseZoom*distance()/span);
-  else{s.yaw+=dx*5.2/view.clientWidth;aim=[0,0];invalidate()}
+  else{if(!s.flat)s.yaw+=dx*5.2/view.clientWidth;look(e);invalidate()}
  });
  for(const event of ['pointerup','pointercancel','lostpointercapture'])on(canvas,event,e=>{points.delete(e.pointerId);neutral()});
  on(canvas,'pointerleave',neutral);
@@ -1133,10 +1139,10 @@ window.SECGuide=optsIn=>{
  on(links,'click',e=>{
   if(e.detail&&performance.now()<ignoreUntil){e.preventDefault();return}
   const a=e.target.closest('a');if(!a||e.metaKey||e.shiftKey||e.ctrlKey||e.altKey||e.button||e.defaultPrevented)return;
-  if(e.detail&&!pause&&!lost){
+  if(e.detail&&!lost){
    e.preventDefault();clearTimeout(navTimer);links.querySelector('.active')?.classList.remove('active');
-   a.classList.add('active');look(e);
-   navTimer=setTimeout(()=>{if(!closed&&Array.from(links.children).some(link=>link.href===a.href))location.assign(a.href)},245)
+   a.classList.add('active');const r=a.getBoundingClientRect();look({clientX:r.left+r.width/2,clientY:r.top+r.height/2});
+   navTimer=setTimeout(()=>{if(!closed&&Array.from(links.children).some(link=>link.href===a.href))location.assign(a.href)},380)
   }
  });
  on(rig,'pointerdown',()=>{
