@@ -692,6 +692,8 @@ function truckDateDay(v){
 function truckClock(v){var t=String(v||'');return /^([01]\d|2[0-3]):[0-5]\d$/.test(t)?+t.slice(0,2)*60+ +t.slice(3,5):null;}
 function truckExitDate(r){
  if(r.exitDate)return r.exitDate;
+ /* 12/15 Paul: an exit date the sheet wrote but nobody could read is never replaced by a guess. */
+ if(r.exitDateRaw)return '';
  var i=truckClock(r.timeIn),o=truckClock(r.timeOut);
  return o!==null&&i!==null&&o>=i&&truckDateDay(r.date)!==null?r.date:'';
 }
@@ -707,7 +709,7 @@ function truckDateProblem(r){
 function truckPeriodRows(p){return live(TK).filter(function(r){return p.has(r.date)||(!truckDateProblem(r)&&truckExitDate(r)&&p.has(truckExitDate(r)));});}
 function truckExitText(r){
  if(!r.timeOut&&!r.exitDate)return '—';var date=truckExitDate(r);
- return (date||L('日期待核對','Date unconfirmed','កាលបរិច្ឆេទមិនទាន់បញ្ជាក់'))+' '+(r.timeOut||'—')+(truckDateProblem(r)?' ⚠':'');
+ return (date||L('日期待核對','Date unconfirmed','កាលបរិច្ឆេទមិនទាន់បញ្ជាក់')+(r.exitDateRaw?' ('+r.exitDateRaw+')':''))+' '+(r.timeOut||'—')+(truckDateProblem(r)?' ⚠':r.exitDateAuto?' ⚠ '+L('推定隔天，請核對','next day assumed, please check','សន្មតថ្ងៃបន្ទាប់ សូមពិនិត្យ'):'');
 }
 function truckFillExitDate(prefix,force){
  var a=document.getElementById(prefix==='t'?'t_date':'qct_date'),b=document.getElementById(prefix==='t'?'t_exitDate':'qct_exitDate'),o=document.getElementById(prefix==='t'?'t_timeOut':'qct_out');
@@ -860,6 +862,7 @@ async function tkSaveEdit() {
     o.entryPhotos = TK_ENTRY_PHOTOS.slice(0, 4);
     o.exitPhotos = TK_EXIT_PHOTOS.slice(0, 4);
     delete o.photos;                            /* 不再把入廠＋出廠照片複製成第三份 */
+    delete o.exitDateAuto; delete o.exitDateRaw; /* a saved edit is the confirmed exit date */
     o.updatedAt = new Date().toISOString();
     if (!o.id) o.id = 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     if (old) { Object.keys(old).forEach(function (k) { if (!(k in o)) delete old[k]; }); Object.assign(old, o); } else { TK.push(o); old = o; }
@@ -960,6 +963,8 @@ function renderTkLog() {
   var el = document.getElementById('tkLog'), g = TK_IMPORT_LOG; if (!el) return;
   if (!g) { el.innerHTML = ''; return; }
   el.innerHTML = '<b>' + SEC.esc(L('匯入結果', 'Import result', 'លទ្ធផលនាំចូល')) + '</b>: ' + SEC.esc(L('新增 ', 'added ', 'បន្ថែម ')) + '<b>' + g.added + '</b> / ' + SEC.esc(L('更新 ', 'updated ', 'កែ ')) + '<b>' + g.updated + '</b> / ' + SEC.esc(L('略過重複 ', 'duplicates skipped ', 'រំលងស្ទួន ')) + '<b>' + g.skipped + '</b><br>' +
+    (g.review ? '<br>⚠ ' + SEC.esc(L(g.review + ' 列出廠日期待核對（⚠ 標記）', g.review + ' row(s) need the exit date checked (marked ⚠)', g.review + ' ជួរត្រូវពិនិត្យថ្ងៃចេញ')) : '') +
+    (g.noDate ? '<br>⚠ ' + SEC.esc(L(g.noDate + ' 列讀不到入廠日期，未匯入，請對原表補登', g.noDate + ' row(s) had no readable entry date and were not imported', g.noDate + ' ជួរអានថ្ងៃចូលមិនបាន')) : '') + '<br>' +
     g.sheets.map(function (x) {
       return '· <b>' + SEC.esc(x.name) + '</b>: ' + (x.bad ? SEC.esc(L('非貨櫃車登記格式，略過', 'not a truck register; skipped', 'មិនមែនទម្រង់បញ្ជីរថយន្ត; រំលង'))
         : SEC.esc(L('新增／更新 ', 'added/updated ', 'បន្ថែម/កែ ')) + '<b>' + x.n + '</b>' + (x.d0 ? ' (' + SEC.esc(L('重複略過 ', 'duplicates skipped ', 'រំលងស្ទួន ')) + x.d0 + ')' : ''));
@@ -968,7 +973,7 @@ function renderTkLog() {
 /* 貨櫃車登記表匯入（中英柬三層標題、進出口 P/V 判定）；時間欄支援 Excel 小數與序號 */
 function tkImp() {
   SEC.pickExcel(function (sheets) {
-    var added = 0, updated=0, skipped=0, log = [], seen = {}, importedDates = {};
+    var added = 0, updated=0, skipped=0, review=0, noDate=0, log = [], seen = {}, importedDates = {};
     live(TK).forEach(function (r) { seen[(r.date || '') + '|' + (r.containerNo || '') + '|' + (r.name || '')] = r; });
     sheets.forEach(function (sh) {
       var rows = sh.rows, hr = -1;
@@ -986,7 +991,7 @@ function tkImp() {
         if (no === '' || no == null) continue;
         if (typeof no === 'string' && /^(note|no|序号|ល)/i.test(no.trim())) continue;
         var name = SEC.str(R[2]); if (!name) continue;
-        var date = fmtDate(R[1]); if(truckDateDay(date)===null)continue;
+        var date = fmtDate(R[1]); if(truckDateDay(date)===null){noDate++;continue;}
         var cno = SEC.str(R[4]);
         var key = date + '|' + cno + '|' + name;
         var imp = /^[pv]$/i.test(SEC.str(R[7]));
@@ -996,8 +1001,10 @@ function tkImp() {
           company: SEC.str(R[6]), isImport: imp, isExport: exp, visitorId: SEC.str(R[9]),
           timeIn: fmtT(R[10]), signIn: SEC.str(R[11]), timeOut: fmtT(R[12]), signOut: SEC.str(R[13]),
           remark: SEC.str(R[14]), src: sh.name,updatedAt:new Date().toISOString() };
-        if(exitCol>=0&&R[exitCol]!=null&&String(R[exitCol]).trim()!==''){row.exitDate=fmtDate(R[exitCol]);if(!row.exitDate||truckDateProblem(row)){skipped++;continue;}}
-        var old=seen[key];if(old){var same=['licence','truckNo','company','isImport','isExport','visitorId','timeIn','signIn','timeOut','signOut','remark'].concat(row.exitDate?['exitDate']:[]).every(function(f){return String(old[f]||'')===String(row[f]||'');});if(same){d0++;skipped++;continue;}var id=old.id;Object.keys(row).forEach(function(f){if(row[f]!==''||old[f]==null)old[f]=row[f];});old.id=id;updated++;}else{TK.push(row);seen[key]=row;added++;}
+        /* 12/15 Paul: keep doubtful exit dates for checking instead of dropping the row. */
+        if(exitCol>=0&&R[exitCol]!=null&&String(R[exitCol]).trim()!==''){row.exitDate=fmtDate(R[exitCol]);if(!row.exitDate||truckDateProblem(row)){row.exitDateRaw=String(R[exitCol] instanceof Date?fmtDate(R[exitCol]):R[exitCol]).trim();row.exitDate='';review++;}}
+        else{var ci=truckClock(row.timeIn),co=truckClock(row.timeOut);if(ci!==null&&co!==null&&co<ci){row.exitDate=SEC.ymd(new Date(SEC.parseD(date).getTime()+864e5));row.exitDateAuto=true;review++;}}
+        var old=seen[key];if(old&&old.exitDate&&(row.exitDateAuto||row.exitDateRaw)){row.exitDate=old.exitDate;delete row.exitDateAuto;delete row.exitDateRaw;}if(old){var same=['licence','truckNo','company','isImport','isExport','visitorId','timeIn','signIn','timeOut','signOut','remark'].concat(row.exitDate?['exitDate']:[]).every(function(f){return String(old[f]||'')===String(row[f]||'');});if(same){d0++;skipped++;continue;}var id=old.id;Object.keys(row).forEach(function(f){if(row[f]!==''||old[f]==null)old[f]=row[f];});old.id=id;updated++;}else{TK.push(row);seen[key]=row;added++;}
         if (date) importedDates[date] = true;
         n++;
       }
@@ -1005,7 +1012,7 @@ function tkImp() {
     });
     saveTk(); renderAll();
     Object.keys(importedDates).forEach(function (d) { SEC.scheduleAutoCloudSync(TOOL, 'container-truck-import', d); });
-    TK_IMPORT_LOG = { added: added, updated: updated, skipped: skipped, sheets: log }; renderTkLog();
+    TK_IMPORT_LOG = { added: added, updated: updated, skipped: skipped, review: review, noDate: noDate, sheets: log }; renderTkLog();
     SEC.toast((added||updated) ? '✅ ' + L('貨櫃車：新增 ' + added + '／更新 ' + updated + '／略過重複 ' + skipped, 'Trucks: ' + added + ' added / ' + updated + ' updated / ' + skipped + ' duplicates skipped', 'រថយន្ត៖ បន្ថែម ' + added + ' / កែ ' + updated + ' / រំលង ' + skipped)
       : 'ℹ️ ' + L('沒有新資料；略過重複 ' + skipped, 'No new data; ' + skipped + ' duplicates skipped', 'គ្មានទិន្នន័យថ្មី; រំលង ' + skipped), (added||updated)?'ok':'warn', 5500);
   });
