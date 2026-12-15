@@ -57,8 +57,8 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
             <option value="A" data-zh="日班" data-en="Day shift" data-km="វេនថ្ងៃ">日班</option>
 
             <option value="C" data-zh="夜班" data-en="Night shift" data-km="វេនយប់">夜班</option></select>
-          <select id="fStat" style="width:auto" onchange="renderRos()">
-            <option value="active" data-zh="在職" data-en="Active" data-km="កំពុងធ្វើការ">在職</option>
+          <select id="fStat" multiple data-vrt-multi aria-label="Status multi-select" style="width:auto" onchange="renderRos()">
+            <option value="active" selected data-zh="在職" data-en="Active" data-km="កំពុងធ្វើការ">在職</option>
             <option value="resigned" data-zh="已離職" data-en="Resigned" data-km="បានឈប់">已離職</option>
             <option value="removed" data-zh="移出名冊" data-en="Removed" data-km="ដកចេញពីបញ្ជី">移出名冊</option>
             <option value="" data-zh="全部" data-en="All" data-km="ទាំងអស់">全部</option></select>
@@ -405,14 +405,16 @@ function personTenure(r) { var j = String(r.joinDate || ''); if (!/^\d{4}-\d{2}/
 var EDU_N = { primary:['小學','Primary','បឋមសិក្សា'], lower:['國中','Lower secondary','អនុវិទ្យាល័យ'], upper:['高中','Upper secondary','វិទ្យាល័យ'], voc:['職校／專科','Vocational','វិជ្ជាជីវៈ'], uni:['大學以上','University+','សាកលវិទ្យាល័យ'], none:['未就學','None','មិនបានសិក្សា'] };
 var MAR_N = { single:['未婚','Single','នៅលីវ'], married:['已婚','Married','រៀបការ'], other:['其他','Other','ផ្សេងៗ'] };
 function nm3(m, k) { var v = m[k]; return v ? L(v[0], v[1], v[2]) : (k || ''); }
+function secMv(el){if(typeof el==='string')el=document.getElementById(el);if(!el)return[];if(!el.multiple)return el.value?[el.value]:[];return Array.from(el.selectedOptions||[]).map(function(o){return o.value;}).filter(function(v){return v!=='';});}
+function secSetMv(el,vals){if(!el)return;var set={};(vals||[]).forEach(function(v){set[v]=1;});Array.from(el.options).forEach(function(o){o.selected=o.value!==''&&!!set[o.value];});if(el._vrtMfRepaint)el._vrtMfRepaint();}
 function paintRosStatBar() {
   var card = document.querySelector('#p-ros .card'); if (!card) return; var bar = document.getElementById('rosStatBar');
   if (!bar) { bar = document.createElement('div'); bar.id = 'rosStatBar'; bar.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 10px'; card.parentNode.insertBefore(bar, card); }
-  var all = SEC.Personnel.list(DB, personnelMonth(), true), cur = document.getElementById('fStat').value;
+  var all = SEC.Personnel.list(DB, personnelMonth(), true), cur = secMv('fStat').join(',');
   var n = { active:0, resigned:0, removed:0 }; all.forEach(function (r) { n[r.status || 'active'] = (n[r.status || 'active'] || 0) + 1; });
   var b = function (v, ic, zh, en, km, c, col) { return '<button type="button" data-st="' + v + '" style="border:2px solid ' + (cur === v ? col : 'transparent') + ';background:' + col + '18;color:' + col + ';border-radius:10px;padding:7px 4px;font:inherit;font-weight:800;cursor:pointer">' + ic + ' ' + SEC.esc(L(zh, en, km)) + ' <b style="font-size:16px">' + c + '</b></button>'; };
   bar.innerHTML = b('active', '👮', '在職', 'Active', 'កំពុងធ្វើការ', n.active, '#0f766e') + b('resigned', '🚪', '已離職', 'Resigned', 'បានឈប់', n.resigned, '#b91c1c') + b('', '📋', '全部', 'All', 'ទាំងអស់', all.length, '#475569');
-  bar.querySelectorAll('[data-st]').forEach(function (x) { x.onclick = function () { document.getElementById('fStat').value = x.dataset.st; renderRos(); }; });
+  bar.querySelectorAll('[data-st]').forEach(function (x) { x.onclick = function () { var el = document.getElementById('fStat'); if (el.multiple) secSetMv(el, x.dataset.st ? [x.dataset.st] : []); else el.value = x.dataset.st; renderRos(); }; });
 }
 function personAttHtml(r) {
   var keys = [r._attKey, r.empId, r.name, r.id].filter(Boolean).map(String), months = Object.keys(ATT_CACHE || {}).sort().reverse().slice(0, 6), rows = [];
@@ -448,10 +450,10 @@ window.acKeynoteExtra = function (row, table) {
 };
 function renderRos() {
   var list = SEC.Personnel.list(DB,personnelMonth(),true);
-  var st = document.getElementById('fStat').value;
+  var st = secMv('fStat');
   var sf = document.getElementById('fShift').value;
   var q = (document.getElementById('q').value || '').toLowerCase();
-  if (st) list = list.filter(function (r) { return (r.status || 'active') === st; });
+  if (st.length) list = list.filter(function (r) { return st.indexOf(r.status || 'active') >= 0; });
   if (sf) list = list.filter(function (r) { return rosterShift(r.shift) === sf; });
   if (q) list = list.filter(function (r) {
     return (r.name || '').toLowerCase().indexOf(q) >= 0 || String(r.empId || '').toLowerCase().indexOf(q) >= 0;
@@ -1391,5 +1393,6 @@ function personnelPhotoChart(){SEC.PhotoChart.open({L:L,title:L('保安人員照
  {zh:'離職',en:'Resigned',km:'ឈប់',color:'#dc2626',v:function(a){return a.filter(function(r){return r.kind==='resign';}).length;}},
  {zh:'其他異動',en:'Other changes',km:'ផ្សេងៗ',color:'#2563eb',v:function(a){return a.filter(function(r){return r.kind!=='join'&&r.kind!=='resign';}).length;}}]});}}catch(e){console.warn('period table',e);}return r;};})();
 </script>
+<script src="https://saintdou-weng.github.io/ac-ga-exp/shared/vrt-multi-filter.js?v=20261215.sec2"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
