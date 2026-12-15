@@ -255,3 +255,5 @@ function secOffDay_(day){
     return off&&!work?'holiday':'';
   }catch(e){return '';}
 }
+/** 只讀檢查：幾個日子會不會被當成假日（不發送、不寫入）。 */
+function secHolidayProbe(){var out=['2026-12-16','2027-01-01','2027-01-07','2027-01-08'].map(function(d){var a='';try{a=dispatchNonWorkingDay_(d)||''}catch(e){a='err'}return d+' old='+(a||'work')+' now='+(secOffDay_(d)||'work');});Logger.log(out.join('\n'));return out;}
