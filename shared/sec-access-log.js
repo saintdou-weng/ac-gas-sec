@@ -582,8 +582,9 @@ function valid(row,{historical=false,source=false}={}){
   const k=A.pageKind(row);
   if(k==='gate')return Boolean(typeMap.some(v=>v[0]===row.visitorType)||(historical||source)&&(row.emp||row.name||row.plate||row.pass||row.visitorType));
   if(k==='warehouse')return Boolean((row.emp||row.name)&&(warehouses.some(v=>v[0]===row.place)||(historical||source)&&row.place));
+  /* Imported rows keep whatever reason was written (Khmer text included); only the vehicle and a person are required. */
   return Boolean(row.plate&&(row.emp||(historical||source)&&row.name||historical)&&
-    (historical||['1','2'].includes(row.plate)&&work.some(v=>v[0]===row.reason)));
+    (historical||source||['1','2'].includes(row.plate)&&work.some(v=>v[0]===row.reason)));
 }
 function reportInvalid(){
   $('accessError').textContent=L('請確認日期、姓名或工號、車號及當天進出時間。','Check the date, name or ID, vehicle and same-day in/out times.','ពិនិត្យថ្ងៃ ម៉ោង និងលេខសម្គាល់។');
@@ -596,7 +597,7 @@ function scan(capture){
     f('date',C.date,'date',{hidden:true}),
     f('inDate',['In Date','Arrival Date','進入日期','入廠日期','入倉日期'],'date',{label:L('日期','Date','ថ្ងៃ')}),
     f('inTime',[...C.tin,'In','進','入','Arrival time','抵達時間','到廠時間'],'time',{preserveSeconds:true}),
-    f('outDate',['Out Date','Departure Date','離開日期','出廠日期','出倉日期'],'date',{hidden:true}),
+    f('outDate',['Out Date','Departure Date','離開日期','出廠日期','出倉日期'],'date'),
     f('outTime',[...C.tout,'Out','出','離開','Departure Time'],'time',{preserveSeconds:true}),
     f('time',C.time,'time',{hidden:true}),f('dir',['Direction','In/Out','方向','進出'],'text',{hidden:true}),
     f('kind',['Type','Category','Kind','類別'],'text',{hidden:true}),
@@ -612,11 +613,12 @@ function scan(capture){
     ...(fk?[f('load',['Container loading','Loading','上櫃','裝櫃'],'text',{hidden:true}),f('transport',['Transport','運送'],'text',{hidden:true})]:[])
   ];
   const identify=o=>wh?'wh':fk?'fk':o.plate?'vehicle':'person';
+  getHR();
   return scan.open({
     smartModule:wh?'sec-warehouse':fk?'sec-forklift':'sec-gate',
     smartHint:'Access log. One row per person or vehicle visit; a row can hold both the In time and the Out time. The same person can appear on several rows in one day. Keep times exactly as written. Dates are usually day.month.year with a two-digit year: 26 means 2026.',
     L,title:wh?warehouseName(targetWarehouse):fk?factoryName(targetFactory):categoryName(page),fields,identities:['emp','name','pass','plate'],detailKeys:['inTime','outTime','time'],
-    carry:['inDate'],dateOptional:true,rotatePaper:true,accessFallback:wh,
+    carry:['inDate'],dateOptional:true,rotatePaper:true,accessFallback:wh,partialSave:true,
     blank:()=>({inDate:ref()}),
     prepare:(row,p)=>{
       const k=A.token(row.kind),file=A.token(p.label);
@@ -628,26 +630,42 @@ function scan(capture){
       if(declaredFactory&&declaredFactory!==targetFactory)return [];
       const marks=['load','transport'].filter(v=>/^(1|x|v|p|yes|true|ok|✓|✔|√)$/i.test(A.text(row[v])));
       const arrived=exact(row.inTime),left=exact(row.outTime),other=exact(row.time),isOut=/^(out|出|離|ចេញ)$/i.test(A.text(row.dir));
-      /* 12/14: a two-digit year (28.11.26) was sometimes read as 2023. A log photo is recent, so a date over 200 days old that becomes recent with this year (or last year) is corrected; the note keeps what was read. */
-      const yearFix=v=>{const d=dateValid(v);if(!d)return d;const now=new Date(),age=x=>(now-new Date(x+'T12:00:00'))/864e5;if(age(d)<=200)return d;for(const y of [now.getFullYear(),now.getFullYear()-1]){const c=y+d.slice(4);if(dateValid(c)===c&&age(c)>=-1&&age(c)<=200){row.note=[row.note,L('年份已更正（原讀 ','Year corrected (read as ','ឆ្នាំបានកែ (អានថា ')+d.slice(0,4)+')'].filter(Boolean).join(' · ');return c;}}return d;};
-      if(row.inDate)row.inDate=yearFix(row.inDate);else if(row.date)row.date=yearFix(row.date);
-      if(row.outDate&&dateValid(row.outDate)&&row.outDate.slice(0,4)!==String(row.inDate||row.date||'').slice(0,4)&&row.outDate.slice(4)===String(row.inDate||row.date||'').slice(4))row.outDate=row.inDate||row.date;
-      const recognizedDate=dateValid(row.inDate||row.date);
-      if(recognizedDate)p.accessDate=recognizedDate;
-      const inDate=recognizedDate||p.accessDate||'',outDate=dateValid(row.outDate||row.date||inDate);
-      if(arrived&&left&&inDate&&outDate&&inDate!==outDate)return [];
-      /* 12/14 Paul's warehouse sheet: staff write afternoon times as 1:18, 3:09 (no AM/PM). Warehouse and forklift work only in the day, so 01:00-05:59 becomes 13:00-17:59 and the note keeps what was written. */
-      const pmFix=t=>{const m=/^(\d{2}):(\d{2})(:\d{2})?$/.exec(t||'');return m&&+m[1]>=1&&+m[1]<=5?String(+m[1]+12)+':'+m[2]+(m[3]||''):t};
-      let inT=arrived,outT=left;
-      if((wh||fk)&&inT&&pmFix(inT)!==inT&&(!outT||pmFix(outT)!==outT||outT<inT)){
-        const fixedIn=pmFix(inT),fixedOut=outT?pmFix(outT):'';
-        if(!fixedOut||fixedOut>=fixedIn){row.note=[row.note,L('下午時間已換成24小時制（原寫 ','Afternoon time changed to 24-hour (written ','ម៉ោងរសៀលប្តូរជា២៤ម៉ោង (សរសេរ ')+inT+(outT?'–'+outT:'')+')'].filter(Boolean).join(' · ');inT=fixedIn;outT=fixedOut;}
-      }
-      return [normalize({...row,kind:identify(row),
+      /* 12/15 Paul: keep the date and time exactly as read; anything doubtful is outlined in red with a hint for a person to check, never changed silently. */
+      const unsure=new Set(row._uncertain||[]),hints={},doubt=(key,zh,en,km)=>{unsure.add(key);hints[key]=[hints[key],L(zh,en,km)].filter(Boolean).join(' · ');};
+      const readIn=dateValid(row.inDate||row.date),explicitOut=dateValid(row.outDate);
+      /* A date over 200 days old may be a two-digit year read wrongly (28.11.26 as 2023), or a real old log: keep it and ask. */
+      if(readIn){const now=new Date(),age=x=>(now-new Date(x+'T12:00:00'))/864e5;if(age(readIn)>200)for(const y of [now.getFullYear(),now.getFullYear()-1]){const c=y+readIn.slice(4);if(dateValid(c)===c&&age(c)>=-1&&age(c)<=200){doubt('inDate','超過 200 天的舊日期，若是近期紀錄可能是 '+c,'Date is over 200 days old; if recent it may be '+c,'កាលបរិច្ឆេទចាស់ជាង 200 ថ្ងៃ ប្រហែលជា '+c);break;}}}
+      if(readIn)p.accessDate=readIn;
+      const inDate=readIn||p.accessDate||'';
+      let outDate=explicitOut||dateValid(row.date)||inDate;
+      if(explicitOut&&inDate&&explicitOut.slice(0,4)!==inDate.slice(0,4)&&explicitOut.slice(4)===inDate.slice(4))doubt('outDate','離開日期年份和進入日期不同','Out date year differs from in date','ឆ្នាំថ្ងៃចេញខុសពីថ្ងៃចូល');
+      if(explicitOut&&inDate&&explicitOut<inDate)doubt('outDate','離開日期早於進入日期','Out date is before in date','ថ្ងៃចេញមុនថ្ងៃចូល');
+      let inT=arrived||(!isOut?other:''),outT=left||(isOut?other:'');
+      /* Warehouse and forklift staff often write afternoon times without AM/PM (1:18 = 13:18). Keep what was written and ask. */
+      const early=t=>{const m=/^(\d{2}):(\d{2})/.exec(t||'');return !!m&&+m[1]>=1&&+m[1]<=5;};
+      const pmHint=t=>String(+t.slice(0,2)+12)+t.slice(2,5);
+      if(wh||fk)for(const [key,t] of [['inTime',inT],['outTime',outT]])if(early(t))doubt(key,'凌晨時間，若是下午應為 '+pmHint(t),'Early-morning time; if afternoon it is '+pmHint(t),'ម៉ោងព្រឹកព្រលឹម បើរសៀលគឺ '+pmHint(t));
+      /* Cross-midnight visit: out time earlier than in time with no out date written → out date is the next day (outlined for a check). */
+      if(inT&&outT&&inDate&&!explicitOut&&outDate===inDate&&outT<inT&&!((wh||fk)&&(early(inT)||early(outT)))){outDate=A.nextDay(inDate);doubt('outDate','跨日進出：離開日期為隔天','Overnight visit: out date set to the next day','ចេញនៅថ្ងៃបន្ទាប់');}
+      /* A small number counting 1, 2, 3 down the sheet is the row number, not an employee ID. */
+      const serialRows=(p.rows||[]).map(r=>A.text(r.emp)),serial=v=>{const s=A.text(v);if(!/^\d{1,3}$/.test(s))return false;const nums=serialRows.filter(x=>/^\d{1,3}$/.test(x)).map(Number);const sequence=nums.length>=3&&nums.every((n,i)=>i===0||n===nums[i-1]+1);return sequence||(employees.length>0&&!findEmployee(s,inDate));};
+      let emp=A.text(row.emp),name=A.text(row.name);
+      if(emp&&serial(emp)){emp='';if(!name)doubt('name','序號不是工號，請填工號或姓名','Row number is not an employee ID; enter ID or name','លេខរៀងមិនមែនជាលេខបុគ្គលិក');}
+      if(emp&&employees.length){const h=findEmployee(emp,inDate);
+        if(h){const hrNames=[h.name,h.en].map(A.token).filter(Boolean),t=A.token(name);
+          if(!name)name=h.name||h.en||'';
+          else if(!hrNames.some(x=>x.includes(t)||t.includes(x)))doubt('name','工號 '+emp+' 在人事資料是 '+(h.name||h.en),'Employee '+emp+' is '+(h.name||h.en)+' in HR','បុគ្គលិក '+emp+' គឺ '+(h.name||h.en));}
+        else doubt('emp','人事資料找不到這個工號','Employee ID not found in HR','រកលេខបុគ្គលិកមិនឃើញ');}
+      if(fk&&row.plate&&!['1','2'].includes(forkliftNumber(row.plate)))doubt('plate','叉車號不是 1 或 2','Forklift number is not 1 or 2','លេខរថយន្តលើកមិនមែន 1 ឬ 2');
+      const out=normalize({...row,kind:identify(row),emp,name,
         place:wh?targetWarehouse:fk?targetFactory:row.place,
-        inDate,outDate,inTime:inT||(!isOut?other:''),outTime:outT||(isOut?other:''),
+        inDate,outDate,inTime:inT,outTime:outT,
         reason:row.reason||(fk&&marks.length===1?marks[0]:'')
-      })];
+      });
+      /* normalize keeps only times it can read exactly; outDate must still show in the review row. */
+      if(out.outTime)out.outDate=out.outDate||outDate;
+      if(unsure.size){Object.defineProperty(out,'_uncertain',{value:[...unsure],enumerable:false,writable:true});Object.defineProperty(out,'_hints',{value:hints,enumerable:false,writable:true});}
+      return [out];
     },
     normalize:o=>normalize({...o,kind:identify(o),...(wh?{place:targetWarehouse}:fk?{place:targetFactory}:{})}),
     valid:r=>valid(r,{source:true}),
@@ -661,8 +679,14 @@ function scan(capture){
         for(const {row,page:paper} of batch){
           let item=resolved({...row,src:file,updatedAt:stamp});
           const id=makeId(item),candidates=next.filter(r=>A.match(r,item));
-          const old=candidates.find(r=>A.live(r)&&A.side(r,'in')===A.side(item,'in'))||
+          let old=candidates.find(r=>A.live(r)&&A.side(r,'in')===A.side(item,'in'))||
             (candidates.length===1&&A.live(candidates[0])?candidates[0]:null);
+          /* 12/15: an exit-only row (補出廠) completes the latest open visit of the same person/vehicle that started before it (same day or the day before) instead of adding a second row. */
+          if(!old&&item.outTime&&!item.inTime){
+            const exitAt=A.side(item,'out'),earliest=new Date(Date.parse(item.outDate+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+            old=next.filter(r=>A.live(r)&&A.scope(r)===A.scope(item)&&A.side(r,'in')&&!A.side(r,'out')&&A.side(r,'in')<=exitAt&&A.stamps(r).inDate>=earliest)
+              .sort((x,y)=>A.side(y,'in').localeCompare(A.side(x,'in')))[0]||null;
+          }
           if(next.some(r=>!A.live(r)&&r.id===id)||(!old&&next.some(r=>r.id===id))){skipped++;continue;}
           if(old){
             const prior=A.stamps(old),arrives=item.inTime&&!prior.inTime,exits=item.outTime&&!prior.outTime;
