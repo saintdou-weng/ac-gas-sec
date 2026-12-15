@@ -663,7 +663,7 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
  </style><button id="toggle" type="button" aria-controls="panel" aria-expanded="false"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Z"/><circle cx="12" cy="9" r="3"/><path d="M6.8 16.7q5.2-7 10.4 0"/></svg><span></span><small></small><i></i></button><div id="panel"></div>`;
  const toggle=root.querySelector('#toggle'),body=root.querySelector('#panel');
  const t=(zh,en,km)=>({zh,en,km}[window.SEC?.lang?.()]||zh);
- let active=false,app,loading,seq=0;
+ let active=false,app,loading,seq=0,layout;
  function refresh(){
   toggle.setAttribute('aria-expanded',String(active));
   toggle.querySelector('span').textContent=t('3D 保安選單','3D Security guide','ម៉ឺនុយសន្តិសុខ 3D');
@@ -673,7 +673,7 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
  function load(){
   if(!loading)loading=new Promise((resolve,reject)=>{
    const s=document.createElement('script');
-   s.src='./shared/sec-character.js?v=20261215.1';
+   s.src='./shared/sec-character.js?v=20261215.2';
    s.onload=()=>window.SECGuide?resolve():reject();s.onerror=reject;
    document.head.append(s)
   });
@@ -686,7 +686,7 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
   const info=document.createElement('div');info.id='notice';info.setAttribute('role','status');info.textContent=t('正在載入角色…','Loading guide…','កំពុងផ្ទុក…');body.append(info);
   try{
    await load();if(id!==seq)return;
-   app=window.SECGuide({body,t,grid});
+   app=window.SECGuide({body,t,grid,layout});layout=undefined;
    if(scroll)requestAnimationFrame(()=>{if(id===seq)host.scrollIntoView({block:'start'})})
   }catch(e){
    loading=null;if(id!==seq)return;
@@ -702,7 +702,7 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
  refresh();
  const url=new URL(location.href);
  if(url.searchParams.get('guide')==='1'){
-  url.searchParams.delete('guide');history.replaceState(history.state,'',url);
+  layout=url.searchParams.get('dock');url.searchParams.delete('dock');url.searchParams.delete('guide');history.replaceState(history.state,'',url);
   show(true,true)
  }
 })();
