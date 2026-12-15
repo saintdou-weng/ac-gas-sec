@@ -216,7 +216,7 @@ function wardrobe(gpu,male,look){
  ball([0,lipY-.019,.655],.109,.017,.01,0xeee0d6);
  model.lips=batch();
  const a=model.shoulder=male?1.444:1.15;
- const r=male?1.182:.958,waist=male?.981:.815,hip=model.pelvis=male?1.11:1.066;
+ const r=male?1.205:.978,waist=male?1.028:.855,hip=model.pelvis=male?1.16:1.09;
  skin([[1.31,.36,.43,0,-.018],[1.77,male?.429:.341,.405],[1.946,male?.42:.331,.392],[2.034,male?.426:.335,.394],[2.19,male?.473:.378,.417],[2.451,.716,.475],[2.76,.407,.398]],white,36,id,(y,x)=>male?[321+25*x,limit(214+(y-1.72)*40,214,245)]:[95+24*x,limit(213+(y-1.78)*40,212,243)]);
  const chest=[[2.03,.451,.404],[2.16,.66,.435],[2.26,.932,.464],[2.406,a,.499],[2.555,a+.03,.545],[2.854,a-.013,.591,0,.026],[3.25,r+.124,.661,0,.056],[3.56,r+.104,male?.657:.716,0,male?.04:.116],[3.944,r+.017,.624,0,.032],[4.255,r-.042,.557],[4.57,waist+.032,.522],[4.94,waist,.521],[5.17,waist+.066,.559],[5.41,hip-.04,.581],[5.59,hip,.591],[5.72,hip-.01,.57],[5.78,.71,.46]];
  const teeMap=[[2.03,219,29],[2.26,231,62],[2.55,242,87],[3.55,324,78],[4.6,411,70],[5.74,496,85]];
@@ -348,12 +348,12 @@ function wardrobe(gpu,male,look){
     [[0,831,23,369],[2.73,840,25,456],[3.6,845,23,529],[4.41,846,22,590],[6.89,854,18,803]],y);
   return [cx+b*x,v]
  };
- let thick=male?.572:.541;
+ let thick=male?.635:.575;
  const thigh=[[-.519,.055,.068],[-.401,thick*.736,.382],[-.12,thick,.56],[.151,thick,.603],[.649,thick,.641],[1.444,thick*.893,.502],[2.216,thick*.782,.447],[2.89,thick*.665,.38],[3.31,.343,.349],[3.636,.328,.338],[3.827,.155,.199],[3.867,.03,.04]];
  const shin=[[-.292,.066,.08],[-.204,.25,.264],[.047,.334,.34],[.562,.344,.346,0,-.048],[1.183,male?.396:.342,.389,0,-.088],[1.847,male?.341:.292,.329,0,-.064],[2.55,male?.316:.236,.274],[3.056,male?.309:.208,.286],[3.26,male?.311:.224,.29],[3.436,male?.31:.234,.271],[3.457,.136,.144]];
  const shade=tee||blazer?white:coat?0xeef3ff:pants;
  skin(thigh,shade,28,id,look>=2?legUV:-1);model.thigh=batch();
- skin(shin,shade,28,id,look>=2?(y,x,f)=>legUV(y+3.55,x,f):-1);
+ skin(shin.map(([y,w,d,...rest])=>[y,w*(male?1.17:1.10),d*1.08,...rest]),shade,28,id,look>=2?(y,x,f)=>legUV(y+3.55,x,f):-1);
  if(look<2){
   skin([[2.438,.324,.378],[2.66,.321,.346],[3.28,.277,.316],[3.551,.26,.32]],ink,16);
   for(let i=0;i<5;i++)line([-.12,2.574+i*.136,.326],[.12,2.602+i*.136,.328],.019,.019,0x576276)
@@ -572,6 +572,8 @@ function render(gpu,M,s,w,h,canvas){
  const glance=limit((sin(clock*.917)-.72)*4,0,1);
  let tilt=work?-.189+.226*glance:cuppa?-.128+.462*up:read?-.266:drink?.19*up:sing?.064+.056*beat:crouch?.316:sit?.064:0;
  let head=join(join(body,pose([0,1.96,0],.518*look[0]+(desk?.686*focus:0)+(walk?-sin(turn)*.443*focus:0)+.284*scan*(1-focus)+(dance?.152*sin(f):0),tilt*(1-.73*focus)-.304*look[1],-.085*look[0]+(dance?.134*cos(f):sing?.091*sin(f*.82):.016*sin(t*1.4)))),pose([0,-1.96,0]));
+ // Scale head about neck joint, keeping eyes and held props aligned.
+ head=join(head,[mul(X,male?.96:.97),mul(Y,.94),mul(Z,.96),[0,1.96*.06,0]]);
  const eye=pt(head,[0,1.139,.644]);
  s.eyeOrigin=[.5+eye[0]/(ratio*size),(eye[1]-top)/size];
  M.hip(join(hip,pose([0,-6.506,0])));M.body(body);M.head(head);
@@ -631,11 +633,11 @@ function render(gpu,M,s,w,h,canvas){
     raise=phase>.5?.677*sin(PI*q)*travel:0;
     heel=-raise*.37
    }
-   foot=pt(base,[k*(dance?1.168:walk?.412:.766),13.5-(dance?.317*max(0,beat*-k):raise),z]);
+   foot=pt(base,[k*(dance?1.168:walk?.412:.65),13.5-(dance?.317*max(0,beat*-k):raise),z]);
    knee=ik(thigh,foot,dir(base,[k*.201,0,1]),3.59,3.491)
   }
   M.thigh(segment(thigh,knee,3.558));M.shin(segment(knee,foot,3.416));
-  let shoe=join(base,pose(O,k*.108,heel));shoe[3]=foot;M.shoe(shoe);
+  let shoe=join(base,pose(O,k*.108,heel));shoe[3]=foot;shoe[0]=mul(shoe[0],1.09);shoe[2]=mul(shoe[2],1.06);M.shoe(shoe);
   let a=pt(body,[k*M.shoulder,2.656,0]),e,wrist,hand;
   const grab=grips[k];
   let swing=walk?-k*.333*cos(gait)*travel:0;
@@ -652,7 +654,7 @@ function render(gpu,M,s,w,h,canvas){
    hand=join(align(e,wrist),pose(O,-k*.758,0,.064*k));hand[3]=wrist
   }
   M['upper'+k](segment(a,e,2.047));M['lower'+k](segment(e,wrist,1.806));
-  hand[1]=mul(hand[1],1.37);hand[0]=mul(hand[0],1.138);
+  hand[1]=mul(hand[1],1.19);hand[0]=mul(hand[0],1.08);
   M['hand'+k+Number((!!grab&&!work&&!(cuppa&&(k<0||t%8.8<.46||t%8.8>7.98)))||dance)](hand)
  }
  canvas.parentElement.style.setProperty('--groundX',50+(desk?0:x)/(ratio*size)*100+'%');
@@ -678,20 +680,20 @@ window.SECGuide=optsIn=>{
  'use strict';
  const {body,t,grid}=optsIn;
  const key='vrt.sec.home.character.v2',clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
- const actions=['look','stand','walk','sit','squat','lie','dance','read','drink','eat','sing','depth','picnic','exercise','type','coffee','tea'];
- const signature=['picnic','type','coffee'];
- const defaults=[['walk','exercise','drink','depth','picnic','sit'],['type','coffee','type','walk','tea','read'],['coffee','type','tea','read','walk']];
- const pool=[['picnic','walk','exercise','drink','depth','sit','read'],['type','coffee','type','tea','walk','depth','read'],['coffee','type','tea','read','walk','sit','depth']];
+ const actions=['look','stand','walk','depth','sit','read','drink','type','coffee'];
+ const signature=['walk','type','coffee'];
+ const defaults=[['walk','sit','stand','depth'],['stand','walk','type','drink'],['coffee','sit','read','walk']];
+ const pool=[['stand','walk','sit','depth','look'],['stand','walk','type','drink','look'],['coffee','sit','read','walk','look']];
  const permitted=(a,i)=>actions.includes(a)&&(i? !['picnic','exercise'].includes(a):!['type','coffee','tea'].includes(a));
  let cfg={};try{cfg=JSON.parse(localStorage.getItem(key))||{}}catch{}
  const scene=[0,1,2].includes(cfg.scene)?cfg.scene:0;
  const queues=defaults.map((d,i)=>{
   let list=cfg.queues?.[i];
-  return Array.isArray(list)&&list.length&&list.every(a=>permitted(a,i))?list.slice(0,12):d.slice()
+  let clean=Array.isArray(list)?list.filter(a=>permitted(a,i)).slice(0,12):[];return clean.length?clean:d.slice()
  });
  const wardrobes=[0,1].map(i=>{
   const v=cfg.wardrobes?.[i]??(!!cfg.male===!!i?cfg.lookId:2);
-  return [0,1,2,3,4].includes(v)?v:2
+  return (i?[0,2,4]:[0,1,2]).includes(v)?v:2
  });
  let choice=optsIn.life==='random'?'random':cfg.choice||cfg.action||'random';
  if(!['random','combo'].includes(choice)&&!permitted(choice,scene))choice='random';
@@ -1054,10 +1056,11 @@ window.SECGuide=optsIn=>{
   opts('place',t('場景','Setting','ទីកន្លែង'),[t('戶外公園','Park','ក្រៅអគារ'),t('辦公室','Office','ការិយាល័យ'),t('咖啡廳','Café','ហាងកាហ្វេ')],s.scene);
   opts('layout',t('選單位置','Menu layout','ទីតាំងម៉ឺនុយ'),[t('選單下方','Below','ខាងក្រោម'),t('靠左','Left','ឆ្វេង'),t('靠右','Right','ស្ដាំ'),t('左右兩側','Both sides','សងខាង'),t('環繞旋轉','Orbit','វិលជុំ'),t('四周分散','Around','ជុំវិញ')],docks.indexOf(dock));
   terrain();
-  opts('outfit',t('造型','Outfit','សម្លៀកបំពាក់'),s.male?
-    [t('深藍保安','Navy guard','ឯកសណ្ឋានខៀវចាស់'),t('卡其巡勤','Khaki','កាគី'),t('藍西裝紅衫','Navy suit','ឈុតខៀវ'),t('炭灰西裝','Charcoal','ឈុតប្រផេះ'),t('綠色風衣','Green coat','អាវវែង')]:
-    [t('淺藍保安','Sky guard','ឯកសណ្ឋានខៀវខ្ចី'),t('松綠巡勤','Sage patrol','អាវបៃតង'),t('黃衫粉褲','Yellow top','អាវលឿង'),t('白衫領結','Ribbon blouse','អាវស'),t('莓紅運動服','Berry sport','អាវកីឡា')],s.lookId);
-  choices();
+  const outfit=q('outfit');outfit.setAttribute('aria-label',t('造型','Outfit','សម្លៀកបំពាក់'));
+   const looks=s.male?[[0,t('深藍保安','Navy guard','ឯកសណ្ឋានខៀវចាស់')],[2,t('藍西裝紅衫','Navy suit','ឈុតខៀវ')],[4,t('綠色風衣','Green coat','អាវវែង')]]:
+    [[0,t('淺藍保安','Sky guard','ឯកសណ្ឋានខៀវខ្ចី')],[1,t('松綠巡勤','Sage patrol','អាវបៃតង')],[2,t('黃衫粉褲','Yellow top','អាវលឿង')]];
+   outfit.replaceChildren(...looks.map(([id,label])=>new Option(label,id)));outfit.value=s.lookId;
+   choices();
   button('minus',t('縮小','Zoom out','បង្រួម'),'minus');button('plus',t('放大','Zoom in','ពង្រីក'),'plus');
   button('whole',t('全身','Full','ទាំងខ្លួន'));button('face',t('臉部特寫','Close-up','ផ្ទៃមុខ'),'face');
   button('center',t('回正','Reset view','កំណត់ឡើងវិញ'),'center');
