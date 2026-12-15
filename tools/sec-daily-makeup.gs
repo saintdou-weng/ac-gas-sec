@@ -118,9 +118,9 @@ function secMkRun_(now,dry){
   var d=secMkDay_(now);
   if(!dry&&d.hour!==11)return {status:'outside-window',day:d.day};
   // 12/13 Paul：節假日不發。今天是週日/假日就整天不補發；昨天是週日/假日也不補發。
-  var nwT=dispatchNonWorkingDay_(d.today);
+  var nwT=secOffDay_(d.today);
   if(nwT&&!dry)return {status:'today-non-working:'+nwT,today:d.today,day:d.day};
-  var nw=dispatchNonWorkingDay_(d.day);
+  var nw=secOffDay_(d.day);
   if(nw)return {status:'non-working:'+nw,day:d.day};
   return {day:d.day,results:SEC_MK_TOOLS.map(function(t){try{return secMkOne_(t,d.day,dry);}catch(e){return {tool:t,status:'blocked',error:String(e&&e.message||e)};}})};
 }
@@ -151,7 +151,7 @@ function secWkCctvText_(w,data){
   var real=0,autoN=0,none=[],off=0,faultCam={},lines=[];
   w.days.forEach(function(d){
     var logs=(data.extra.log||[]).filter(function(r){return r&&!r._deleted&&r.date===d;}).sort(function(a,b){return String(b.updatedAt||'').localeCompare(String(a.updatedAt||''));});
-    var rec=logs[0],nw=dispatchNonWorkingDay_(d),wd=['一','二','三','四','五','六','日'][w.days.indexOf(d)];
+    var rec=logs[0],nw=secOffDay_(d),wd=['一','二','三','四','五','六','日'][w.days.indexOf(d)];
     if(!rec){if(auto[d]){autoN++;lines.push(d.slice(5)+' ('+wd+') 🤖 系統自填 / auto');}else{lines.push(d.slice(5)+' ('+wd+') '+(nw?'⚪ 休 / off':'⚠️ 無紀錄 / none'));if(!nw)none.push(d.slice(5));}return;}
     var isAuto=!!rec.autoFilled;isAuto?autoN++:real++;
     var b=0;cams.forEach(function(c){var v=rec.st&&rec.st[c.id];if(v==='off'||v==='blur'||v==='fault'){b++;var k=String(c.code||c.no||c.name||c.id);faultCam[k]=(faultCam[k]||0)+1;}});
@@ -188,9 +188,9 @@ function secWkOne_(tool,w,dry){
 }
 /** 12/13 Paul：節假日不發。週摘要在本週第一個上班日 11:00 發（週一放假就延到週二，以此類推）；今天放假不發。 */
 function secWkFirstWorkday_(w){
-  if(dispatchNonWorkingDay_(w.today))return false;
+  if(secOffDay_(w.today))return false;
   var t=Date.parse(w.today+'T12:00:00Z'),dow=new Date(t).getUTCDay(),back=(dow+6)%7;
-  for(var i=back;i>=1;i--){if(!dispatchNonWorkingDay_(new Date(t-i*864e5).toISOString().slice(0,10)))return false;}
+  for(var i=back;i>=1;i--){if(!secOffDay_(new Date(t-i*864e5).toISOString().slice(0,10)))return false;}
   return true;
 }
 function secWeeklyRun_(now,dry){
@@ -227,7 +227,31 @@ function secHolidayGateCheck(){
   var out=[],now=new Date();
   for(var i=0;i<9;i++){
     var n=new Date(now.getTime()+i*864e5),d=secMkDay_(n),w=secWkRange_(n);
-    out.push(d.today+' today='+(dispatchNonWorkingDay_(d.today)||'work')+' makeup('+d.day+')='+(dispatchNonWorkingDay_(d.today)?'skip':dispatchNonWorkingDay_(d.day)?'skip':'run')+' weekly='+(secWkFirstWorkday_(w)?'run('+w.from+')':'-'));
+    out.push(d.today+' today='+(secOffDay_(d.today)||'work')+' makeup('+d.day+')='+(secOffDay_(d.today)?'skip':secOffDay_(d.day)?'skip':'run')+' weekly='+(secWkFirstWorkday_(w)?'run('+w.from+')':'-'));
   }
   Logger.log(out.join('\n'));return out;
+}
+
+/** 2026-12-15：假日判斷再對一次 HRA Portal「柬埔寨假日行事曆」（2027 年已在裡面）。
+ *  先用原本的 dispatchNonWorkingDay_；它說是上班日時，再查 HRA 行事曆，任一邊說放假就不發。只讀，不寫。 */
+var SEC_HRA_CAL_DEFAULT='https://script.google.com/macros/s/AKfycbya4jZG7YixRmumt9vKA-5Cv92jP8fi_o4toiU-8J2exQCYBhBsLOtN4kX9hoKqzp12/exec';
+var SEC_HRA_ROWS_=null;
+function secHraRows_(){
+  if(SEC_HRA_ROWS_)return SEC_HRA_ROWS_;
+  var url=PropertiesService.getScriptProperties().getProperty('SEC_HRA_CALENDAR_URL')||SEC_HRA_CAL_DEFAULT;
+  function read(q){var r=UrlFetchApp.fetch(url+(url.indexOf('?')>=0?'&':'?')+q,{muteHttpExceptions:true});if(r.getResponseCode()!==200)throw Error('calendar http '+r.getResponseCode());var j=JSON.parse(r.getContentText());if(j.ok===false)throw Error('calendar rejected');return j.data||j;}
+  var m=read('action=smartManifest&tool=calendar'),keys=Object.keys(m.hashes||{});if(!keys.length)throw Error('calendar manifest empty');
+  var b=read('action=smartBucket&tool=calendar&bucket='+encodeURIComponent(keys.indexOf('s:snapshot')>=0?'s:snapshot':keys[0]));
+  var first=(b.records||[])[0]||{},db=first.db||first.rows||b.records,rows=Array.isArray(db)?db:[];
+  if(!Array.isArray(db)&&db)Object.keys(db).forEach(function(y){if(Array.isArray(db[y]))rows=rows.concat(db[y]);});
+  SEC_HRA_ROWS_=rows;return rows;
+}
+function secOffDay_(day){
+  var a='';try{a=dispatchNonWorkingDay_(day)||''}catch(e){}
+  if(a)return a;
+  try{
+    var OFF={legal:1,regular:1,substitute:1,annual:1,makeup:1,halfpay:1,vrt:1,stopwork:1},WORK={workday:1,cancelled:1,postponed:1},off='',work=false;
+    secHraRows_().forEach(function(r){if(!r||!r.date||day<r.date||day>(r.enddate||r.date))return;if(WORK[r.type])work=true;if(r.countsAsHoliday!==false&&r.appliesTo!=='partial'&&OFF[r.type])off=r.type;});
+    return off&&!work?'holiday':'';
+  }catch(e){return '';}
 }
