@@ -70,8 +70,8 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
     <div class="card">
       <h3>🚐 <span data-zh="車輛派遣記錄" data-en="Vehicle Dispatch" data-km="ការចាត់ចែងរថយន្ត">車輛派遣記錄</span>
         <span class="sp">
-          <select id="fDriver" style="width:auto" onchange="renderCar()"><option value="" data-zh="全部司機" data-en="All drivers" data-km="អ្នកបើកបរទាំងអស់">全部司機</option></select>
-          <select id="fType" style="width:auto" onchange="renderCar()"><option value="" data-zh="全部用途" data-en="All purposes" data-km="គោលបំណងទាំងអស់">全部用途</option></select>
+          <select id="fDriver" multiple data-vrt-multi aria-label="Driver multi-select" style="width:auto" onchange="renderCar()"><option value="" data-zh="全部司機" data-en="All drivers" data-km="អ្នកបើកបរទាំងអស់">全部司機</option></select>
+          <select id="fType" multiple data-vrt-multi aria-label="Purpose multi-select" style="width:auto" onchange="renderCar()"><option value="" data-zh="全部用途" data-en="All purposes" data-km="គោលបំណងទាំងអស់">全部用途</option></select>
           <button class="btn sm gh" onclick="openDriverManager()">👤 <span data-zh="司機名單" data-en="Drivers" data-km="បញ្ជីអ្នកបើកបរ">司機名單</span></button>
           <button class="btn sm gh" id="btnCarStatus" onclick="checkCommuteStatus()">🔍 <span data-zh="查詢核可狀態" data-en="Check approval status" data-km="ពិនិត្យស្ថានភាពអនុម័ត">查詢核可狀態</span></button>
         </span></h3>
@@ -601,13 +601,13 @@ function approvalBadge(r) {
   return '<span class="tag ' + cls + '">' + icon + SEC.esc(approvalText(r)) + '</span>' + (cls === 'warn' ? '<br><small class="hint">' + SEC.esc(r.approvalBatch) + '</small>' : '');
 }
 function renderCar() {
-  var list = inP(CAR), fd = document.getElementById('fDriver').value, ft = document.getElementById('fType').value, ds = {}, ts = {};
+  var list = inP(CAR), fd = secMv('fDriver'), ft = secMv('fType'), ds = {}, ts = {};
   DRIVERS.forEach(function (n) { ds[n] = 1; });
   list.forEach(function (r) { if (r.driver) ds[r.driver] = 1; var ty = r.category || r.type; if (ty) ts[ty] = 1; });
   fillSel('fDriver', ds, L('全部司機', 'All drivers', 'អ្នកបើកបរទាំងអស់'));
   fillSel('fType', ts, L('全部用途', 'All purposes', 'គោលបំណងទាំងអស់'), commuteCategoryLabel);
-  if (fd) list = list.filter(function (r) { return r.driver === fd; });
-  if (ft) list = list.filter(function (r) { return (r.category || r.type) === ft; });
+  if (fd.length) list = list.filter(function (r) { return fd.indexOf(r.driver) >= 0; });
+  if (ft.length) list = list.filter(function (r) { return ft.indexOf(r.category || r.type) >= 0; });
   var km = list.reduce(function (s, r) { return s + (+r.km || 0); }, 0), dr = {};
   list.forEach(function (r) { if (r.driver) dr[r.driver] = 1; });
   document.getElementById('ck1').textContent = list.length;
@@ -625,12 +625,14 @@ function renderCar() {
     return '<tr>' + cells.map(function (c, i) { return '<td data-label="' + SEC.esc(labs[i]) + '">' + c + '</td>'; }).join('') + rowActions('car', r) + '</tr>';
   }).join('') : emptyRow(12, '本期間尚無車輛派遣。按「➕ 新增」登記，或用「📥 Excel」匯入。', 'No vehicle dispatch in this period. Tap “➕ Add” or import with “📥 Excel”.', 'មិនទាន់មានការចាត់ចែងរថយន្តក្នុងរយៈពេលនេះ។ ចុច “➕ បន្ថែម” ឬនាំចូល “📥 Excel”។');
 }
+function secMv(el){if(typeof el==='string')el=document.getElementById(el);if(!el)return[];if(!el.multiple)return el.value?[el.value]:[];return Array.from(el.selectedOptions||[]).map(function(o){return o.value;}).filter(function(v){return v!=='';});}
+function secSetMv(el,vals){if(!el)return;var set={};(vals||[]).forEach(function(v){set[v]=1;});Array.from(el.options).forEach(function(o){o.selected=o.value!==''&&!!set[o.value];});if(el._vrtMfRepaint)el._vrtMfRepaint();}
 function fillSel(id, obj, first, labelFn) {
-  var s = document.getElementById(id), cur = s.value;
+  var s = document.getElementById(id), cur = s.value, pv = secMv(s);
   s.innerHTML = '<option value="">' + SEC.esc(first) + '</option>' + Object.keys(obj).sort().map(function (k) {
     return '<option value="' + SEC.esc(k) + '">' + SEC.esc(labelFn ? labelFn(k) : k) + '</option>';
   }).join('');
-  s.value = cur;
+  if (s.multiple) secSetMv(s, pv); else s.value = cur;
 }
 
 /* ═══ 摩托車 ═══ */
@@ -2230,5 +2232,6 @@ if (SEC.Compact) {
 <!-- VRT swipe-tabs：左右滑動（手指／滑鼠拖曳）切換分頁，只聽手勢、不改資料 -->
 <script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js?v=20261210.1" defer></script>
 <script>(function(){var m=location.search.match(/[?&]tab=([a-z]+)/);if(!m)return;var t=document.querySelector('#tabs .tab[data-p="'+m[1]+'"]');if(t)setTimeout(function(){t.click()},300)})();</script>
+<script src="https://saintdou-weng.github.io/ac-ga-exp/shared/vrt-multi-filter.js?v=20261215.sec2"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>

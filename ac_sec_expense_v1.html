@@ -44,7 +44,7 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
     <div class="card">
       <h3>📋 <span data-zh="費用清單" data-en="Expense List" data-km="បញ្ជីចំណាយ">費用清單</span>
         <span class="sp">
-          <select id="fCat" style="width:auto" onchange="renderList()"><option value="" data-zh="全部分類" data-en="All categories" data-km="គ្រប់ប្រភេទ">全部分類</option></select>
+          <select id="fCat" multiple data-vrt-multi aria-label="Category multi-select" style="width:auto" onchange="renderList()"><option value="" data-zh="全部分類" data-en="All categories" data-km="គ្រប់ប្រភេទ">全部分類</option></select>
           <input id="q" data-zh="搜尋…" data-en="Search…" data-km="ស្វែងរក…" placeholder="搜尋…" style="width:150px">
           <button class="btn sm gh" onclick="expExcel()">📊 Excel</button>
         </span></h3>
@@ -343,21 +343,23 @@ function renderAll() {
   syncCats(); renderList(); renderAppr(); renderAna(); renderBatch();
 }
 
+function secMv(el){if(typeof el==='string')el=document.getElementById(el);if(!el)return[];if(!el.multiple)return el.value?[el.value]:[];return Array.from(el.selectedOptions||[]).map(function(o){return o.value;}).filter(function(v){return v!=='';});}
+function secSetMv(el,vals){if(!el)return;var set={};(vals||[]).forEach(function(v){set[v]=1;});Array.from(el.options).forEach(function(o){o.selected=o.value!==''&&!!set[o.value];});if(el._vrtMfRepaint)el._vrtMfRepaint();}
 function syncCats() {
   var s = {};
   live().forEach(function (r) { if (r.cat) s[r.cat] = 1; });
-  var sel = document.getElementById('fCat'), cur = sel.value;
+  var sel = document.getElementById('fCat'), cur = sel.value, pv = secMv(sel);
   sel.innerHTML = '<option value="">' + SEC.esc(L('全部分類', 'All categories', 'គ្រប់ប្រភេទ')) + '</option>' + Object.keys(s).map(function (k) {
     return '<option value="' + SEC.esc(k) + '">' + SEC.esc(catLabel(k)) + '</option>';
   }).join('');
-  sel.value = cur;
+  if (sel.multiple) secSetMv(sel, pv); else sel.value = cur;
 }
 
 function renderList() {
   var list = inPeriod();
   var q = (document.getElementById('q').value || '').toLowerCase();
-  var cat = document.getElementById('fCat').value;
-  if (cat) list = list.filter(function (r) { return r.cat === cat; });
+  var cat = secMv('fCat');
+  if (cat.length) list = list.filter(function (r) { return cat.indexOf(r.cat) >= 0; });
   if (q) list = list.filter(function (r) {
     return (r.name || '').toLowerCase().indexOf(q) >= 0 || (r.vendor || '').toLowerCase().indexOf(q) >= 0 || String(r.code || '').toLowerCase().indexOf(q) >= 0;
   });
@@ -1146,5 +1148,6 @@ if (false) {
  {zh:'金額 USD',en:'Amount USD',km:'ទឹកប្រាក់ USD',color:'#0f766e',v:function(a){return Math.round(a.reduce(function(s,r){return s+(Number(r.amount)||0);},0)*100)/100;},fmt:function(v){return '$'+Number(v).toLocaleString(undefined,{maximumFractionDigits:2});}}],bar:[1]});}}catch(e){console.warn('period table',e);}return r;};})();
 </script>
 <script src="https://saintdou-weng.github.io/ac-admin/shared/swipe-tabs.js?v=20261210.1" defer></script>
+<script src="https://saintdou-weng.github.io/ac-ga-exp/shared/vrt-multi-filter.js?v=20261215.sec2"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
