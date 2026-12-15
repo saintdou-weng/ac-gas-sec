@@ -640,5 +640,72 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
 })();
 </script>
 <script src="https://saintdou-weng.github.io/PSJERP/vrt-ac-look-v1.js?v=20261210.1"></script>
+<script id="sec-guide-entry">
+(()=>{
+ 'use strict';
+ const grid=document.querySelector('#grid'),bar=document.querySelector('#vhs-bar');
+ if(!grid||document.getElementById('sec-guide'))return;
+ const host=document.createElement('section');
+ host.id='sec-guide';host.dataset.noswipe='1';host.dataset.fx=host.dataset.vt='off';
+ if(bar)bar.after(host);else grid.before(host);
+ const root=host.attachShadow({mode:'open'});
+ root.innerHTML=`<style>
+ :host{display:block;min-width:0;scroll-margin-top:6px;isolation:isolate;font:14px/1.35 system-ui,sans-serif;color:#102e51;color-scheme:light}
+ *{box-sizing:border-box}
+ #toggle{width:100%;display:flex;align-items:center;gap:9px;cursor:pointer;color:#fff;background:linear-gradient(113deg,#0d2544,#214b7e);font:bold 14px/1.45 system-ui,sans-serif;padding:10px 12px;border:1px solid #42618a;border-radius:13px;box-shadow:inset 0 1px #ffffff1a,0 3px 7px #1225481f;text-align:left;touch-action:manipulation}
+ #toggle[aria-expanded=true]{border-radius:13px 13px 0 0}
+ #toggle svg{width:24px;flex:none;color:#97e9ff}
+ #toggle small{font-size:12px;color:#deeeff;margin-left:auto}
+ #toggle i{width:8px;height:8px;border:solid #bde6fa;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 0;flex:none}
+ #toggle[aria-expanded=true] i{transform:rotate(225deg);margin-top:4px}
+ #panel{background:#edf4fc;border-radius:0 0 14px 14px;box-shadow:0 5px 15px #17345324}
+ #panel:empty{display:none}#notice{padding:16px}
+ </style><button id="toggle" type="button" aria-controls="panel" aria-expanded="false"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Z"/><circle cx="12" cy="9" r="3"/><path d="M6.8 16.7q5.2-7 10.4 0"/></svg><span></span><small></small><i></i></button><div id="panel"></div>`;
+ const toggle=root.querySelector('#toggle'),body=root.querySelector('#panel');
+ const t=(zh,en,km)=>({zh,en,km}[window.SEC?.lang?.()]||zh);
+ let active=false,app,loading,seq=0;
+ function refresh(){
+  toggle.setAttribute('aria-expanded',String(active));
+  toggle.querySelector('span').textContent=t('3D 保安選單','3D Security guide','ម៉ឺនុយសន្តិសុខ 3D');
+  toggle.querySelector('small').textContent=active?t('收起','Collapse','បិទ'):t('展開','Open','បើក');
+  app?.refresh()
+ }
+ function load(){
+  if(!loading)loading=new Promise((resolve,reject)=>{
+   const s=document.createElement('script');
+   s.src='./shared/sec-character.js?v=20261215.1';
+   s.onload=()=>window.SECGuide?resolve():reject();s.onerror=reject;
+   document.head.append(s)
+  });
+  return loading
+ }
+ async function show(open,scroll=false){
+  if(active===open)return;
+  let id=++seq;active=open;app?.dispose();app=null;body.replaceChildren();refresh();
+  if(!open)return;
+  const info=document.createElement('div');info.id='notice';info.setAttribute('role','status');info.textContent=t('正在載入角色…','Loading guide…','កំពុងផ្ទុក…');body.append(info);
+  try{
+   await load();if(id!==seq)return;
+   app=window.SECGuide({body,t,grid});
+   if(scroll)requestAnimationFrame(()=>{if(id===seq)host.scrollIntoView({block:'start'})})
+  }catch(e){
+   loading=null;if(id!==seq)return;
+   info.textContent=t('角色載入失敗。請收起再試，或使用原選單。','Close and retry, or use the regular menu.','សូមបិទហើយបើកម្ដងទៀត ឬប្រើម៉ឺនុយដើម។');body.replaceChildren(info)
+  }
+ }
+ toggle.onclick=()=>show(!active,true);
+ const buttons=bar?.querySelectorAll('button');
+ buttons?.[0]?.addEventListener('click',()=>show(true));
+ buttons?.[1]?.addEventListener('click',()=>show(false));
+ new MutationObserver(refresh).observe(grid,{childList:true});
+ window.addEventListener('pagehide',()=>show(false));
+ refresh();
+ const url=new URL(location.href);
+ if(url.searchParams.get('guide')==='1'){
+  url.searchParams.delete('guide');history.replaceState(history.state,'',url);
+  show(true,true)
+ }
+})();
+</script>
 </body>
 </html>
