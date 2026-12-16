@@ -647,10 +647,17 @@ function scan(capture){
       if(wh||fk)for(const [key,t] of [['inTime',inT],['outTime',outT]])if(early(t))doubt(key,'凌晨時間，若是下午應為 '+pmHint(t),'Early-morning time; if afternoon it is '+pmHint(t),'ម៉ោងព្រឹកព្រលឹម បើរសៀលគឺ '+pmHint(t));
       /* Cross-midnight visit: out time earlier than in time with no out date written → out date is the next day (outlined for a check). */
       if(inT&&outT&&inDate&&!explicitOut&&outDate===inDate&&outT<inT&&!((wh||fk)&&(early(inT)||early(outT)))){outDate=A.nextDay(inDate);doubt('outDate','跨日進出：離開日期為隔天','Overnight visit: out date set to the next day','ចេញនៅថ្ងៃបន្ទាប់');}
-      /* A small number counting 1, 2, 3 down the sheet is the row number, not an employee ID. */
-      const serialRows=(p.rows||[]).map(r=>A.text(r.emp)),serial=v=>{const s=A.text(v);if(!/^\d{1,3}$/.test(s))return false;const nums=serialRows.filter(x=>/^\d{1,3}$/.test(x)).map(Number);const sequence=nums.length>=3&&nums.every((n,i)=>i===0||n===nums[i-1]+1);return sequence||(employees.length>0&&!findEmployee(s,inDate));};
+      /* A short number is not proof of a row number. Never silently discard an
+         employee ID. A known HR identity wins; ambiguous sequences require review. */
+      const serialRows=(p.rows||[]).map(r=>A.text(r.emp));
+      const serial=v=>{
+        const s=A.text(v);
+        if(!/^\d{1,3}$/.test(s)||findEmployee(s,inDate))return false;
+        const nums=serialRows.filter(x=>/^\d{1,3}$/.test(x)).map(Number);
+        return nums.length>=3&&nums.includes(Number(s))&&nums.every((n,i)=>i===0||n===nums[i-1]+1);
+      };
       let emp=A.text(row.emp),name=A.text(row.name);
-      if(emp&&serial(emp)){emp='';if(!name)doubt('name','序號不是工號，請填工號或姓名','Row number is not an employee ID; enter ID or name','លេខរៀងមិនមែនជាលេខបុគ្គលិក');}
+      if(emp&&serial(emp))doubt('emp','可能是流水號，請核對工號或清除該欄','Possible row number; verify employee ID or clear this field','អាចជាលេខរៀង សូមផ្ទៀងផ្ទាត់លេខបុគ្គលិក ឬលុបចេញ');
       if(emp&&employees.length){const h=findEmployee(emp,inDate);
         if(h){const hrNames=[h.name,h.en].map(A.token).filter(Boolean),t=A.token(name);
           if(!name)name=h.name||h.en||'';
