@@ -632,6 +632,8 @@ function scan(capture){
       const arrived=exact(row.inTime),left=exact(row.outTime),other=exact(row.time),isOut=/^(out|出|離|ចេញ)$/i.test(A.text(row.dir));
       /* 12/15 Paul: keep the date and time exactly as read; anything doubtful is outlined in red with a hint for a person to check, never changed silently. */
       const unsure=new Set(row._uncertain||[]),hints={},doubt=(key,zh,en,km)=>{unsure.add(key);hints[key]=[hints[key],L(zh,en,km)].filter(Boolean).join(' · ');};
+      /* 12/16 Paul：叉車進出（A／B 廠）司機柬文姓名不做 AI 辨識信心驗證，不加紅框；工號和人事資料對不上時照樣提醒（下面另外判）。 */
+      if(fk&&/[\u1780-\u17FF]/.test(A.text(row.name)))unsure.delete('name');
       const readIn=dateValid(row.inDate||row.date),explicitOut=dateValid(row.outDate);
       /* A date over 200 days old may be a two-digit year read wrongly (28.11.26 as 2023), or a real old log: keep it and ask. */
       if(readIn){const now=new Date(),age=x=>(now-new Date(x+'T12:00:00'))/864e5;if(age(readIn)>200)for(const y of [now.getFullYear(),now.getFullYear()-1]){const c=y+readIn.slice(4);if(dateValid(c)===c&&age(c)>=-1&&age(c)<=200){doubt('inDate','超過 200 天的舊日期，若是近期紀錄可能是 '+c,'Date is over 200 days old; if recent it may be '+c,'កាលបរិច្ឆេទចាស់ជាង 200 ថ្ងៃ ប្រហែលជា '+c);break;}}}
