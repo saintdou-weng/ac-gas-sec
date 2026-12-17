@@ -36,7 +36,8 @@ function renderer(canvas){
  varying vec2 face;
  void main(){
   vec3 p=(model*vec4(v,1.)).xyz;
-  normal=mat3(model)*n;
+  vec3 a=model[0].xyz,b=model[1].xyz,c=model[2].xyz;
+  normal=normalize(mat3(cross(b,c),cross(c,a),cross(a,b))*n)*sign(dot(a,cross(b,c)));
   p+=normal*edge;
   gl_Position=vec4(p.x*camera.x,(camera.z-p.y)*camera.y,-p.z*.054,1.);
   ink=color;face=uv;
@@ -50,7 +51,8 @@ function renderer(canvas){
  void main(){
   vec3 n=normalize(normal);
   float light=dot(n,vec3(-.44,-.66,.61));
-  float tone=.71+.37*light+.07*smoothstep(.1,.8,light);
+  float fill=max(0.,dot(n,vec3(.72,-.31,.62)));
+  float tone=.48+.48*max(0.,light)+.20*fill+.09*smoothstep(-.5,.8,light);
   vec3 c=ink;
   if(face.y>=0.){
         vec2 coord=face;
@@ -80,10 +82,12 @@ function renderer(canvas){
      vec3 suit=l*vec3(.74,.82,.91);
      c=mix(suit,vec3(.60,.75,.90)*(.46+1.30*l),cotton);
     }
-    tone=.87+.144*light;
+    tone=.66+.32*max(0.,light)+.15*fill;
   }
   float rim=pow(1.-min(1.,abs(n.z)),3.)*max(.0,.6-.4*n.x-.5*n.y);
-  vec3 outC=c*tone+vec3(.105,.108,.12)*rim;
+  vec3 outC=c*tone+vec3(.075,.080,.09)*rim;
+  float sheen=pow(max(0.,dot(n,normalize(vec3(-.29,-.46,.84)))),24.);
+  outC+=vec3(.065,.053,.047)*sheen;
   if(face.y< -1.5)outC+=vec3(.21,.162,.148)*pow(max(0.,dot(n,vec3(-.24,-.42,.875))),14.);
   gl_FragColor=vec4(outC,1.);
  }`);
@@ -112,12 +116,20 @@ function renderer(canvas){
  begin(w,h,mid,grey,eyes){gl.useProgram(program);gl.uniform4fv(gaze,eyes);gl.uniform1f(charcoal,grey?1:0);gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3f(camera,2/w,2/h,mid)},
  end(){clear();gl.deleteTexture(tex);gl.deleteProgram(program);gl.getExtension('WEBGL_lose_context')?.loseContext()}}
 }
+function smoothProfile(rows,steps=3){
+ const out=[];for(let j=0;j<rows.length-1;j++){
+ const a=rows[j],b=rows[j+1];if(b[0]<=a[0]){out.push(a);continue}
+ const p=rows[Math.max(0,j-1)],q=rows[Math.min(rows.length-1,j+2)],dy=b[0]-a[0];
+ for(let k=0;k<steps;k++){let t=k/steps,tt=t*t,ttt=tt*t;let r=[a[0]+dy*t];for(let i=1;i<5;i++){let v=a[i]||0,w=b[i]||0,d=w-v,m0=(w-(p[i]||0))*dy/Math.max(dy,b[0]-p[0]),m1=((q[i]||0)-v)*dy/Math.max(dy,q[0]-a[0]);if(!d){m0=m1=0}else{m0=Math.sign(m0)===Math.sign(d)?Math.sign(d)*Math.min(Math.abs(m0),1.5*Math.abs(d)):0;m1=Math.sign(m1)===Math.sign(d)?Math.sign(d)*Math.min(Math.abs(m1),1.5*Math.abs(d)):0}r.push((2*ttt-3*tt+1)*v+(ttt-2*tt+t)*m0+(-2*ttt+3*tt)*w+(ttt-tt)*m1)}out.push(r)}
+ }out.push(rows[rows.length-1]);return out
+}
 function wardrobe(gpu,male,look){
  gpu.clear();
  let data=[];
  const batch=()=>{let r=gpu.make(data);data=[];return r};
  const rgb=c=>[(c>>16)/255,((c>>8)&255)/255,(c&255)/255];
  function skin(rows,c,n=20,frame=id,type=-1){
+  if(n>=20&&rows.length>=5){rows=smoothProfile(rows,3);n=Math.min(64,Math.round(n*1.35))}
   let pts=rows.map(([y,w,d,x=0,z=0])=>Array.from({length:n},(_,i)=>{
    let a=(i/n-.5)*TAU;
    return pt(frame,[x+max(.001,w)*sin(a),y,z+max(.001,d)*cos(a)])
@@ -216,7 +228,7 @@ function wardrobe(gpu,male,look){
  ball([0,lipY-.019,.655],.109,.017,.01,0xeee0d6);
  model.lips=batch();
  const a=model.shoulder=male?1.39:1.20;
- const r=male?1.18:1.015,waist=male?1.025:.89,hip=model.pelvis=male?1.13:1.13;
+ const r=male?1.18:1.015,waist=male?1.025:.91,hip=model.pelvis=male?1.13:1.16;
  skin([[1.31,.36,.43,0,-.018],[1.77,male?.429:.341,.405],[1.946,male?.42:.331,.392],[2.034,male?.426:.335,.394],[2.19,male?.473:.378,.417],[2.451,.716,.475],[2.76,.407,.398]],white,36,id,(y,x)=>male?[321+25*x,limit(214+(y-1.72)*40,214,245)]:[95+24*x,limit(213+(y-1.78)*40,212,243)]);
  const chest=[[2.03,.451,.404],[2.16,.66,.435],[2.26,.932,.464],[2.406,a,.499],[2.555,a+.03,.545],[2.854,a-.013,.591,0,.026],[3.25,r+.124,.661,0,.056],[3.56,r+.104,male?.657:.716,0,male?.04:.116],[3.944,r+.017,.624,0,.032],[4.255,r-.042,.557],[4.57,waist+.032,.522],[4.94,waist,.521],[5.17,waist+.066,.559],[5.41,hip-.04,.581],[5.59,hip,.591],[5.72,hip-.01,.57],[5.78,.71,.46]];
  const teeMap=[[2.03,219,29],[2.26,231,62],[2.55,242,87],[3.55,324,78],[4.6,411,70],[5.74,496,85]];
@@ -239,8 +251,8 @@ function wardrobe(gpu,male,look){
  }
  if(tee||blazer||coat)tailored(chest,torsoUV,coat?0x37483f:male&&look===3?0x303945:0x29446f);
  else{
-  skin(chest,cloth,40);
-  const at=(x,y)=>{let [,b,d,,z]=sample(chest,y);return d*Math.sqrt(max(.01,1-(x/b)**2))+(z||0)};
+  skin(chest.map(([y,w,d,x=0,z=0])=>[y,w,d*(male?1.10:1.14),x,z]),cloth,40);
+  const at=(x,y)=>{let [,b,d,,z]=sample(chest,y);return d*(male?1.10:1.14)*Math.sqrt(max(.01,1-(x/b)**2))+(z||0)};
   for(let i=0;i<6;i++){
    let y=2.885+i*.485;
    ball([0,y,at(0,y)+.02],.04,.046,.026,police?gold:trim)
@@ -263,7 +275,7 @@ function wardrobe(gpu,male,look){
  }
  if(!male&&(police||look>2)){
   const navy=0x1d3551,ivory=0xeeeae0;
-  const at=(x,y)=>{let [,b,d,,z]=sample(chest,y);return d*Math.sqrt(max(.01,1-(x/b)**2))+(z||0)+.054};
+  const at=(x,y)=>{let [,b,d,,z]=sample(chest,y);return d*1.14*Math.sqrt(max(.01,1-(x/b)**2))+(z||0)+.054};
   const patch=(points,col)=>panel(points.map(([x,y])=>[x,y,at(x,y)]),col);
   if(look===4){
    skin([[5.432,1.05,.605],[5.554,1.09,.61],[5.684,1.078,.608]],0x642934,32);
@@ -348,11 +360,11 @@ function wardrobe(gpu,male,look){
     [[0,831,23,369],[2.73,840,25,456],[3.6,845,23,529],[4.41,846,22,590],[6.89,854,18,803]],y);
   return [cx+b*x,v]
  };
- let thick=male?.62:.59;
+ let thick=male?.64:.61;
  const thigh=[[-.519,.055,.068],[-.401,thick*.736,.382],[-.12,thick,.56],[.151,thick,.603],[.649,thick,.641],[1.444,thick*.893,.502],[2.216,thick*.782,.447],[2.89,thick*.665,.38],[3.31,.343,.349],[3.636,.328,.338],[3.827,.155,.199],[3.867,.03,.04]];
  const shin=[[-.292,.066,.08],[-.204,.25,.264],[.047,.334,.34],[.562,.344,.346,0,-.048],[1.183,male?.396:.342,.389,0,-.088],[1.847,male?.341:.292,.329,0,-.064],[2.55,male?.316:.236,.274],[3.056,male?.309:.208,.286],[3.26,male?.311:.224,.29],[3.436,male?.31:.234,.271],[3.457,.136,.144]];
  const shade=tee||blazer?white:coat?0xeef3ff:pants;
- skin(thigh,shade,28,id,look>=2?legUV:-1);model.thigh=batch();
+ skin(thigh.map(([y,w,d,...rest])=>[y,w,d*1.08,...rest]),shade,32,id,look>=2?legUV:-1);model.thigh=batch();
  skin(shin.map(([y,w,d,...rest])=>[y,w*(male?1.17:1.10),d*1.08,...rest]),shade,28,id,look>=2?(y,x,f)=>legUV(y+3.55,x,f):-1);
  if(look<2){
   skin([[2.438,.324,.378],[2.66,.321,.346],[3.28,.277,.316],[3.551,.26,.32]],ink,16);
