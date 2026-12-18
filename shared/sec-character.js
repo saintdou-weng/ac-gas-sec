@@ -29,14 +29,17 @@ function renderer(canvas){
  compile(gl.VERTEX_SHADER,`
  attribute vec3 v,n,color;
  attribute vec2 uv;
- uniform mat4 model;
+ uniform mat4 model, modelNext;
+ uniform vec2 joint;
  uniform vec3 camera;
  uniform mediump float edge;
  varying vec3 ink,normal;
  varying vec2 face;
  void main(){
-  vec3 p=(model*vec4(v,1.)).xyz;
-  normal=mat3(model)*n;
+  // Continuous two-bone linear skinning; both sides of the elbow/knee share vertices.
+  float weight=joint.y>0.?smoothstep(joint.x-joint.y,joint.x+joint.y,v.y):0.;
+  vec3 p=mix((model*vec4(v,1.)).xyz,(modelNext*vec4(v,1.)).xyz,weight);
+  normal=normalize(mix(mat3(model)*n,mat3(modelNext)*n,weight));
   p+=normal*edge;
   gl_Position=vec4(p.x*camera.x,(camera.z-p.y)*camera.y,-p.z*.054,1.);
   ink=color;face=uv;
@@ -50,7 +53,7 @@ function renderer(canvas){
  void main(){
   vec3 n=normalize(normal);
   float light=dot(n,vec3(-.44,-.66,.61));
-  float tone=.71+.37*light+.07*smoothstep(.1,.8,light);
+  float tone=.70+.29*light+.13*max(0.,dot(n,vec3(.78,-.12,.61)))+.065*smoothstep(.1,.8,light);
   vec3 c=ink;
   if(face.y>=0.){
         vec2 coord=face;
@@ -80,42 +83,63 @@ function renderer(canvas){
      vec3 suit=l*vec3(.74,.82,.91);
      c=mix(suit,vec3(.60,.75,.90)*(.46+1.30*l),cotton);
     }
-    tone=.87+.144*light;
+    tone=.80+.20*light+.10*max(0.,dot(n,vec3(.78,-.12,.61)));
   }
   float rim=pow(1.-min(1.,abs(n.z)),3.)*max(.0,.6-.4*n.x-.5*n.y);
-  vec3 outC=c*tone+vec3(.105,.108,.12)*rim;
+  vec3 outC=c*tone+vec3(.061,.064,.071)*rim;
   if(face.y< -1.5)outC+=vec3(.21,.162,.148)*pow(max(0.,dot(n,vec3(-.24,-.42,.875))),14.);
   gl_FragColor=vec4(outC,1.);
  }`);
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.frontFace(gl.CW);gl.enable(gl.CULL_FACE);
- const [model,camera,edge]=['model','camera','edge'].map(k=>gl.getUniformLocation(program,k));
+ const [model,camera,edge,modelNext,joint]=['model','camera','edge','modelNext','joint'].map(k=>gl.getUniformLocation(program,k));
  const attrs=['v','n','color','uv'].map(k=>gl.getAttribLocation(program,k));
  const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
  for(let p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
  const gaze=gl.getUniformLocation(program,"gaze");const charcoal=gl.getUniformLocation(program,"charcoal");const buffers=[];
- function clear(){while(buffers.length)gl.deleteBuffer(buffers.pop())}
- function make(a){
+ let serial=0,seen=new Map(),previous=new Map(),from=new Map(),lastAction='',transitionAt=0,blend=1,camPrev=null,camFrom=null;
+ function clear(){while(buffers.length)gl.deleteBuffer(buffers.pop());seen.clear();previous.clear();from.clear();camPrev=camFrom=null;lastAction='';}
+ function make(a,bendAt=0,bendWidth=0){
   const b=gl.createBuffer();buffers.push(b);gl.bindBuffer(gl.ARRAY_BUFFER,b);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);
-  const count=a.length/11;
-  return m=>{
+  const count=a.length/11,meshId=serial++;
+  return (m,next)=>{
+   const ordinal=seen.get(meshId)||0;seen.set(meshId,ordinal+1);
+   const key=meshId+':'+ordinal,old=from.get(key);
+   const interpolate=(a,b,t)=>{
+    if(!a||!b||t>=1)return b;
+    const mag=v=>hypot(...v),mix=(u,v)=>lerp(u,v,t);
+    // Normalize blended axes to keep the body volume instead of shrinking between poses.
+    let y=mix(unit(a[1]),unit(b[1])),x=mix(unit(a[0]),unit(b[0]));
+    if(mag(y)<.15||mag(x)<.15)return t<.5?a:b;
+    y=unit(y);let z=unit(cross(x,y));if(mag(z)<.5)return t<.5?a:b;x=unit(cross(y,z));
+    return [x,y,z].map((v,i)=>mul(v,mag(a[i])+(mag(b[i])-mag(a[i]))*t)).concat([mix(a[3],b[3])]);
+   };
+   if(old&&blend<1){m=interpolate(old[0],m,blend);if(next)next=interpolate(old[1],next,blend)}
+   previous.set(key,[m,next]);
    gl.bindBuffer(gl.ARRAY_BUFFER,b);
    attrs.forEach((k,i)=>{gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,i===3?2:3,gl.FLOAT,false,44,12*i)});
-   gl.uniformMatrix4fv(model,false,new Float32Array([...m[0],0,...m[1],0,...m[2],0,...m[3],1]));
+   const matrix=p=>new Float32Array([...p[0],0,...p[1],0,...p[2],0,...p[3],1]);
+   gl.uniformMatrix4fv(model,false,matrix(m));
+   gl.uniformMatrix4fv(modelNext,false,matrix(next?join(next,pose([0,-bendAt,0])):m));
+   gl.uniform2f(joint,bendAt,next?bendWidth:0);
  
    gl.cullFace(gl.BACK);gl.uniform1f(edge,0);gl.drawArrays(gl.TRIANGLES,0,count)
   }
  }
  return {make,clear,paint(c){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)},
- begin(w,h,mid,grey,eyes){gl.useProgram(program);gl.uniform4fv(gaze,eyes);gl.uniform1f(charcoal,grey?1:0);gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3f(camera,2/w,2/h,mid)},
+ begin(w,h,mid,grey,eyes,action,clock,paused){
+  if(action!==lastAction){from=new Map(previous);camFrom=camPrev;transitionAt=clock;lastAction=action}
+  seen.clear();blend=paused||!camFrom?1:limit((clock-transitionAt)/.64,0,1);blend=blend*blend*(3-2*blend);
+  let cam=[w,h,mid];if(camFrom&&blend<1)cam=lerp(camFrom,cam,blend);camPrev=cam;
+  [w,h,mid]=cam;gl.useProgram(program);gl.uniform4fv(gaze,eyes);gl.uniform1f(charcoal,grey?1:0);gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3f(camera,2/w,2/h,mid)},
  end(){clear();gl.deleteTexture(tex);gl.deleteProgram(program);gl.getExtension('WEBGL_lose_context')?.loseContext()}}
 }
 function wardrobe(gpu,male,look){
  gpu.clear();
  let data=[];
- const batch=()=>{let r=gpu.make(data);data=[];return r};
+ const batch=(joint=0,width=0)=>{let r=gpu.make(data,joint,width);data=[];return r};
  const rgb=c=>[(c>>16)/255,((c>>8)&255)/255,(c&255)/255];
  function skin(rows,c,n=20,frame=id,type=-1){
   let pts=rows.map(([y,w,d,x=0,z=0])=>Array.from({length:n},(_,i)=>{
@@ -314,23 +338,31 @@ function wardrobe(gpu,male,look){
   };
   let w=male?.35:.32;
   const sleeve=[[-.312,.029,.031],[-.255,w*.618,.244],[-.098,w*.922,.371],[.146,w*1.03,.41],[.716,w,.373],[1.151,w*.977,.342],[1.431,w*.881,.319],[1.714,w*.811,.289],[1.966,w*.87,.29],[2.077,w*.654,.215],[2.106,.061,.06]];
-  if(long)skin(sleeve,white,24,id,uv);
-  else {
-   skin(sleeve.slice(0,6),cloth,24);skin([[1.072,w,.366],[1.193,w,.352],[1.194,w*.48,.136]],trim);
-   ball([0,2.042,0],w*.666,.226,.228,face);
-   skin([[.786,w*.77,.258],[1.214,w*.77,.261],[1.858,w*.689,.247],[2.114,w*.59,.194]],face,22);
-   ball([sign*w*.97,.604,.056],.052,.22,.157,trim);ball([sign*w*1.046,.598,.066],.04,.133,.094,gold)
-  }
-  model['upper'+sign]=batch();
-  let fore=[[-.214,.093,.113],[-.082,w*.808,.264],[.154,w*.917,.296],[.438,w*.959,.314],[.943,w*.851,.282],[1.234,w*.771,.251],[1.609,w*.73,.23],[1.746,w*.764,.225],[1.816,w*.76,.227],[1.831,.084,.086]];
-  if(long&&!coat)skin(fore,white,22,id,(y,...rest)=>uv(y+2,...rest));
+  // One contiguous sleeve/arm mesh from shoulder to wrist, smooth skinning at elbow.
+  const elbow=2.047;
+  const proximal=[[-.26,w*.28,.19],[-.10,w*.91,.35],[.146,w*1.03,.40],[.716,w,.36],
+    [1.10,w*.91,.32],[1.43,w*.80,.30],[1.71,w*.72,.275],[1.89,w*.66,.252],
+    [elbow-.05,w*.69,.245],[elbow+.06,w*.74,.254]];
+  const distal=[[.17,w*.80,.27],[.44,w*.86,.29],[.95,w*.78,.26],[1.23,w*.70,.235],
+    [1.61,w*.62,.203],[1.806,w*.62,.194],[1.885,w*.51,.146],[1.93,.045,.045]].map(([y,x,z])=>[y+elbow,x,z]);
+  const full=proximal.concat(distal);
+  if(long&&!coat)skin(full,white,28,id,(y,...rest)=>uv(y,...rest));
   else{
-   skin(fore.map(([y,b,d])=>[y,b*.788,d*.804]),face,20);
-   if(coat)skin(fore.slice(0,6),white,22,id,(y,...rest)=>uv(y+2,...rest));
-   if(sign===1){line([0,1.424,0],[0,1.583,0],.214,.199,ink);ball([.103,1.502,.168],.126,.119,.068,alloy);ball([.103,1.502,.214],.1,.091,.035,0x212b34)}
+    const hem=coat?elbow+.96:1.10;
+    const radius=sample(full,hem);
+    const sleeveRows=[...full.filter(r=>r[0]<hem),[hem,radius[1]*1.12,radius[2]*1.11]];
+    skin(sleeveRows,coat?white:cloth,28,id,coat?uv:-1);
+    skin([[hem-.065,radius[1]*1.13,radius[2]*1.12],[hem,radius[1]*1.13,radius[2]*1.12],[hem,radius[1]*.97,radius[2]*.97]],coat?cloth:trim,28);
+    skin([[hem,radius[1]*.96,radius[2]*.97],...full.filter(r=>r[0]>hem)],face,28);
   }
-  model['lower'+sign]=batch();
+  if(sign===1){
+   line([0,elbow+1.424,0],[0,elbow+1.583,0],.214,.199,ink);
+   ball([.103,elbow+1.502,.168],.126,.119,.068,alloy);
+   ball([.103,elbow+1.502,.214],.1,.091,.035,0x212b34);
+  }
+  model['arm'+sign]=batch(elbow,.35);
   for(let grip of [0,1]){
+   skin([[-.105,.095,.088],[-.035,.154,.121],[.112,.174,.128],[.30,.181,.124],[.39,.115,.08]],face,24);
    ball([0,.213,0],.197,.297,.126,face);
    for(let j=0;j<4;j++){
     let x=(j-1.5)*.086,len=.346-.043*abs(j-1);
@@ -352,13 +384,17 @@ function wardrobe(gpu,male,look){
  const thigh=[[-.519,.055,.068],[-.401,thick*.736,.382],[-.12,thick,.56],[.151,thick,.603],[.649,thick,.641],[1.444,thick*.893,.502],[2.216,thick*.782,.447],[2.89,thick*.665,.38],[3.31,.343,.349],[3.636,.328,.338],[3.827,.155,.199],[3.867,.03,.04]];
  const shin=[[-.292,.066,.08],[-.204,.25,.264],[.047,.334,.34],[.562,.344,.346,0,-.048],[1.183,male?.396:.342,.389,0,-.088],[1.847,male?.341:.292,.329,0,-.064],[2.55,male?.316:.236,.274],[3.056,male?.309:.208,.286],[3.26,male?.311:.224,.29],[3.436,male?.31:.234,.271],[3.457,.136,.144]];
  const shade=tee||blazer?white:coat?0xeef3ff:pants;
- skin(thigh,shade,28,id,look>=2?legUV:-1);model.thigh=batch();
- skin(shin.map(([y,w,d,...rest])=>[y,w*(male?1.17:1.10),d*1.08,...rest]),shade,28,id,look>=2?(y,x,f)=>legUV(y+3.55,x,f):-1);
+ // Continuous trouser surface through knee: no overlapping thigh/shin caps.
+ const kneeAt=3.558;
+ const legRows=[...thigh.filter(r=>r[0]<3.31),[3.31,.345,.35],[kneeAt-.06,.331,.339],
+  [kneeAt+.09,.331,.34],[kneeAt+.31,.34,.347],
+  ...shin.filter(r=>r[0]>.4).map(([y,w,d,...rest])=>[y+kneeAt,w*(male?1.10:1.04),d*1.04,...rest])];
+ skin(legRows,shade,32,id,look>=2?legUV:-1);
  if(look<2){
-  skin([[2.438,.324,.378],[2.66,.321,.346],[3.28,.277,.316],[3.551,.26,.32]],ink,16);
-  for(let i=0;i<5;i++)line([-.12,2.574+i*.136,.326],[.12,2.602+i*.136,.328],.019,.019,0x576276)
+  skin([[kneeAt+2.438,.324,.378],[kneeAt+2.66,.321,.346],[kneeAt+3.28,.277,.316],[kneeAt+3.551,.26,.32]],ink,24);
+  for(let i=0;i<5;i++)line([-.12,kneeAt+2.574+i*.136,.326],[.12,kneeAt+2.602+i*.136,.328],.019,.019,0x576276)
  }
- model.shin=batch();
+ model.leg=batch(kneeAt,.46);
  let shoe=tee?(look===3?0x232937:look===4?0xf1eee4:0xd5baa8):coat?0x463127:0x202129;
  skin([[-.214,.156,.231],[.009,.248,.344],[.198,.262,.458,0,.136],[.284,.284,.631,0,.316],[.382,.287,.672,0,.339],[.465,.29,.667,0,.338],[.483,.001,.001]],shoe,28,id,-2);
  skin([[.413,.292,.668,0,.34],[.49,.298,.677,0,.34],[.501,.001,.001]],tee?(look===4?0xc3bbac:0x654639):0x15151d,28);
@@ -517,9 +553,9 @@ function render(gpu,M,s,w,h,canvas){
  const dock=canvas.closest('#rig')?.dataset.dock;
  const ring=dock==='orbit',pair=dock==='both';
  const relaxed=sit||crouch;
- const minWidth=desk?(s.scene===1?9.85:8.16):sit&&park?9.66:lift?6.37:relaxed?5.52+1.44*abs(sin(s.yaw+.48)):dance?7.7:5.22;
+ const minWidth=desk?(s.scene===1?8.20:7.82):sit&&park?9.66:lift?6.37:relaxed?5.52+1.44*abs(sin(s.yaw+.48)):dance?7.7:5.22;
  const nominal=sit?12.45+rise*2.86:crouch?10.29:15.31;
- const height=lie?max(7.85+abs(sin(s.yaw))*5.6,(ring?27.85:pair?23.5:16.65)/ratio):max(nominal,minWidth*(ring?1.12:pair?1.23:1)/ratio);
+ const height=lie?max(7.85+abs(sin(s.yaw))*5.6,(ring?27.85:pair?23.5:16.65)/ratio):max(nominal,minWidth*(ring?1.09:pair?1.08:1)/ratio);
  let size=height/zoom;
  let top=lie?13.19-size*(.535+(ring?.105:.21)*limit((size-9)/5,0,1)):(sit?2.64-rise*3.156:crouch?4.254:-.516)-max(0,size-nominal)*.665;
  const blink=limit(1-abs((clock+.284*sin(clock*.97))%4.36-3.213)/.118,0,1);
@@ -543,10 +579,11 @@ function render(gpu,M,s,w,h,canvas){
   gait=TAU*(min(part,run)*speed/4.05);
   bob=travel*.081*cos(2*gait);
  }
- gpu.begin(ratio*size,size,top+size/2,male&&s.lookId===3,eyes);
+ gpu.begin(ratio*size,size,top+size/2,male&&s.lookId===3,eyes,action,clock,s.paused);
  const yaw=(s.flat?0:s.yaw)+turn+(desk?-.72:sit||crouch?.28:0)+(sit?0:.143*look[0])+(dance?.25*beat:walk?.063*sin(gait):0);
- let sway=dance?.467*beat:sing?.144*sin(f*.65):walk?.069*sin(gait):.033*sin(f*.48);
- let dip=dance?.241*beat*beat:.024*sin(f*.62);
+ const idle=!sit&&!crouch&&!lie&&!walk&&!dance&&!lift&&!sing&&!read&&!drink&&!eat;
+ let sway=dance?.467*beat:sing?.144*sin(f*.65):walk?.128*sin(gait):idle?.19+.115*sin(clock*.55):.067*sin(f*.38);
+ let dip=dance?.241*beat*beat:.034*sin(f*.62);
  if(relaxed)x=-(desk?1.8:park&&sit?.53:1.37)*sin(yaw)/zoom;
  let base=pose([x,0,0],yaw),ground=pose([0,0,0],s.yaw);
  if(desk)base=join(pose([x,8.5,0],0,-.136),pose([0,-8.5,0],yaw));
@@ -567,7 +604,7 @@ function render(gpu,M,s,w,h,canvas){
  }
  const hipY=sit?9.721-3.215*rise:crouch?11.066:6.506+(lie?0:dip+bob);
  let hip=join(base,pose([sway,hipY,rise*2.014],0,0,dance?beat*.079:0));
- const spine=join(hip,pose(O,look[0]*.144+(walk?-.136*sin(gait)*travel:0),crouch?-.486:desk?-.136+.023*sin(t*1.42)+.1*up*(cuppa?1:0):sit?-.093*easing-.374*bend:read?-.056:.013+.01*sin(t*1.74),dance?beat*.11:sing?.065*sin(f*.65):-.033*look[0]));
+ const spine=join(hip,pose(O,look[0]*.144+(walk?-.136*sin(gait)*travel:0),crouch?-.486:desk?-.136+.023*sin(t*1.42)+.1*up*(cuppa?1:0):sit?-.093*easing-.374*bend:read?-.056:.013+.01*sin(t*1.74),dance?beat*.11:sing?.065*sin(f*.65):idle?-.035-.019*sin(clock*.55)-.033*look[0]:-.033*look[0]));
  let body=join(spine,pose([0,-6.506,0]));
  const glance=limit((sin(clock*.917)-.72)*4,0,1);
  let tilt=work?-.189+.226*glance:cuppa?-.128+.462*up:read?-.266:drink?.19*up:sing?.064+.056*beat:crouch?.316:sit?.064:0;
@@ -626,7 +663,7 @@ function render(gpu,M,s,w,h,canvas){
   }else if(crouch){
    foot=pt(base,[k*1.38,13.5,1.368]);knee=pt(base,[k*1.487,10.473,3.114]);heel=.111
   }else{
-   let z=k*.122,raise=0;
+   let z=idle?(k===1?.33:-.18):k*.122,raise=0;
    if(walk){
     let phase=(gait/TAU+(k===1?.5:0))%1;
     let q=(phase-.5)*2;
@@ -634,14 +671,14 @@ function render(gpu,M,s,w,h,canvas){
     raise=phase>.5?.677*sin(PI*q)*travel:0;
     heel=-raise*.37
    }
-   foot=pt(base,[k*(dance?1.168:walk?.412:.65),13.5-(dance?.317*max(0,beat*-k):raise),z]);
+   foot=pt(base,[k*(dance?1.168:walk?.412:idle?(k===1?.69:.52):.65),13.5-(dance?.317*max(0,beat*-k):raise),z]);
    knee=ik(thigh,foot,dir(base,[k*.201,0,1]),3.59,3.491)
   }
-  M.thigh(segment(thigh,knee,3.558));M.shin(segment(knee,foot,3.416));
+  M.leg(segment(thigh,knee,3.558),segment(knee,foot,3.416));
   let shoe=join(base,pose(O,k*.108,heel));shoe[3]=foot;shoe[0]=mul(shoe[0],1.09);shoe[2]=mul(shoe[2],1.06);M.shoe(shoe);
   let a=pt(body,[k*M.shoulder,2.656,0]),e,wrist,hand;
   const grab=grips[k];
-  let swing=walk?-k*.333*cos(gait)*travel:0;
+  let swing=walk?-k*.40*cos(gait)*travel:idle?(k===1?.13:-.07)+.045*sin(clock*.9+k):.04*sin(clock*.9+k);
   if(grab||dance||sit||crouch){
    let dest=grab||(sit?pt(base,[k*(.886+rise*.716),9.453-rise*2.195,2.616+.32*bend]):crouch?pt(base,[k*.865,10.36,3.526]):pt(body,[k*(2.16+.782*cos(f)),2.371+k*1.594*beat,1.034+.543*cos(f*2)]));
    const typing=work||cuppa&&(k<0||t%8.8<.46||t%8.8>7.98);
@@ -649,12 +686,12 @@ function render(gpu,M,s,w,h,canvas){
    e=ik(a,wrist,dir(body,grab&&!typing&&!lift?[k*.38,1.5,.311]:[k*.821,1.01,-.493]),2.034,1.811);
    hand=align(wrist,dest);
   }else{
-   let wave=.045*sin(t*1.69+k);
-   e=add(a,dir(body,[k*(.171+wave),2.022*cos(swing-.13),2.022*sin(swing-.13)]));
-   wrist=add(e,dir(body,[k*(.114+wave),1.819*cos(swing+.173),1.819*sin(swing+.173)]));
+   let wave=.055*sin(t*1.69+k);
+   e=add(a,dir(body,[k*(.171+wave),2.022*cos(swing-.09),2.022*sin(swing-.09)]));
+   wrist=add(e,dir(body,[k*(.114+wave),1.819*cos(swing+.24),1.819*sin(swing+.24)]));
    hand=join(align(e,wrist),pose(O,-k*.758,0,.064*k));hand[3]=wrist
   }
-  M['upper'+k](segment(a,e,2.047));M['lower'+k](segment(e,wrist,1.806));
+  M['arm'+k](segment(a,e,2.047),segment(e,wrist,1.806));
   hand[1]=mul(hand[1],1.19);hand[0]=mul(hand[0],1.08);
   M['hand'+k+Number((!!grab&&!work&&!(cuppa&&(k<0||t%8.8<.46||t%8.8>7.98)))||dance)](hand)
  }
@@ -681,11 +718,11 @@ window.SECGuide=optsIn=>{
  'use strict';
  const {body,t,grid}=optsIn;
  const key='vrt.sec.home.character.v2',clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
- const actions=['look','stand','walk','depth','sit','read','drink','type','coffee'];
+ const actions=['look','stand','walk','depth','sit','squat','lie','read','drink','type','coffee','tea','dance','picnic','exercise'];
  const signature=['walk','type','coffee'];
  const defaults=[['walk','sit','stand','depth'],['stand','walk','type','drink'],['coffee','sit','read','walk']];
- const pool=[['stand','walk','sit','depth','look'],['stand','walk','type','drink','look'],['coffee','sit','read','walk','look']];
- const permitted=(a,i)=>actions.includes(a)&&(i? !['picnic','exercise'].includes(a):!['type','coffee','tea'].includes(a));
+ const pool=[['stand','walk','sit','depth','look','picnic','exercise','squat'],['stand','walk','type','drink','look','read'],['coffee','sit','read','walk','look','tea']];
+ const permitted=(a,i)=>actions.includes(a)&&(i? !['picnic','exercise','lie'].includes(a):!['type','coffee','tea'].includes(a));
  let cfg={};try{cfg=JSON.parse(localStorage.getItem(key))||{}}catch{}
  const scene=[0,1,2].includes(cfg.scene)?cfg.scene:0;
  let randomScene=cfg.randomScene===true,sceneAt=35+Math.random()*20;
@@ -728,7 +765,7 @@ window.SECGuide=optsIn=>{
   if(manual){s.yaw=0;s.zoom=1;s.look=aim=[0,0]}else if(s.zoom>1&&['depth','walk','lie'].includes(a))s.zoom=1;
   if(old!==a&&!pause&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
    const seated=['type','coffee','tea'];
-   if(!(seated.includes(old)&&seated.includes(a)))q('world').animate?.([{opacity:.15},{opacity:1}],{duration:390,easing:'ease-out'})
+   // The rig transitions pose in the render loop; never flash the entire scene.
   }
   showActivity();status();invalidate()
  }
@@ -1030,7 +1067,7 @@ window.SECGuide=optsIn=>{
   const r=Math.min(2.5,devicePixelRatio||1,1400/Math.max(w,h));
   const cw=Math.round(w*r),ch=Math.round(h*r);
   if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
-  try{model.draw(s,w,h)}catch(e){unavailable();return}
+  s.paused=pause;try{model.draw(s,w,h)}catch(e){console.warn('SEC guide rendering failed',e);unavailable();return}
   dirty=false;if(!pause||s.look.some((v,i)=>Math.abs(v-aim[i])>.012))schedule()
  }
  function unavailable(){
