@@ -188,7 +188,7 @@ function wardrobe(gpu,male,look){
  const mix=(a,b,t)=>a+(b-a)*t;
  const sample=(rows,y)=>{let j=1;while(j<rows.length-1&&rows[j][0]<y)j++;let a=rows[j-1],b=rows[j];return a.map((v,i)=>mix(v,b[i]??0,limit((y-a[0])/(b[0]-a[0]),0,1)))};
  const tone=(c,f)=>{let a=rgb(c).map(v=>Math.round(limit(v*f,0,1)*255));return a[0]*65536+a[1]*256+a[2]};
- const hair=male?0x2e211b:0x3b2822;
+ const hair=male?0x251e1b:0x3a2722;
  const fleshy=male?0xb17b62:0xc18b72;
  // Full 3D cranial sculpture: distinct jaw, brows, cheekbones, bridge, nose and mouth anatomy.
  const skull=male?[[0,.025,.025,0,-.04],[.09,.30,.30,0,-.055],[.24,.52,.53,0,-.055],[.47,.65,.61,0,-.065],[.72,.679,.655,0,-.035],[.91,.665,.657,0,-.025],[1.06,.64,.655,0,-.02],[1.23,.62,.63,0,-.01],[1.4,.58,.59,0,.0],[1.57,.525,.52,0,.055],[1.72,.428,.45,0,.10],[1.83,.27,.30,0,.15],[1.91,.035,.08,0,.20]]:
@@ -223,13 +223,15 @@ function wardrobe(gpu,male,look){
    ball([k*.082,1.303,.767],.026,.014,.022,0x704535,12);
  }
  ball([0,1.23,.763],.106,.086,.092,face,24);
+ // Closed crown underlayer: covers the scalp at every viewing angle.
+ skin([[-.16,.004,.004,0,-.045],[-.12,.22,.24,0,-.042],[-.04,.43,.44,0,-.043],[.10,.58,.57,0,-.04],[.27,.66,.65,0,-.04],[.44,.70,.69,0,-.035],[.59,.69,.67,0,-.035],[.67,.56,.52,0,-.09],[.69,.003,.003,0,-.09]],hair,64);
  // Solid swept hair surface, cut to different hairlines for the two adults.
  function hairline(a){let f=cos(a),side=abs(sin(a));return male?.58+.49*side+.39*max(0,-f)+.065*sin(a*2):.54+.62*side+.67*max(0,-f)+.09*sin(a*2)}
  sculptSurface(30,64,(t,a)=>{
    const y=.018+(hairline(a)-.018)*t;
    if(t===0)return [0,-.078,-.04];
    const p=facePoint(y,a-.22*(1-t));let v=unit([p[0],(p[1]-.85)*.4,p[2]+.04]);
-   const thick=(male?.05:.082)+.038*sin(PI*t)+.013*cos(a*15+t*4);
+   const thick=(male?.085:.105)+.050*sin(PI*t)+.018*cos(a*15+t*4);
    return add(p,v,thick)
  },(p,t,a)=>tone(hair,.94+.11*cos(a*12+t*5)+.05*sin(a*23)));
  // Swept raised locks: taper at the hairline, not disconnected spikes.
@@ -240,7 +242,7 @@ function wardrobe(gpu,male,look){
   skin(rows,tone(hair,1.05+.075*sin(i)),14);
  }
  if(!male){
-   ball([0,1.36,-.61],.46,.52,.34,hair,32);
+   ball([0,1.36,-.61],.43,.51,.34,hair,32);
    ball([0,1.56,-.77],.36,.36,.29,0x30221e,26);
    skin([[1.49,.33,.245,0,-.79],[1.58,.342,.25,0,-.79],[1.64,.30,.22,0,-.79]],0x253849,24);
  }
@@ -273,8 +275,8 @@ function wardrobe(gpu,male,look){
    model['mouth'+mode]=batch();
  }
  model.lips=model.mouth2;
- const a=model.shoulder=male?1.45:1.19;
- const r=male?1.27:1.025,waist=male?1.065:.91,hip=model.pelvis=male?1.17:1.19;
+ const a=model.shoulder=male?1.58:1.22;
+ const r=male?1.34:1.075,waist=male?1.02:.87,hip=model.pelvis=male?1.16:1.24;
  // Tailored, gender-specific silhouette with continuous torso and pelvis skin.
  skin([[1.47,.35,.34,0,-.025],[1.78,male?.41:.33,.35],[2.05,male?.425:.34,.357],[2.29,.52,.41],[2.54,.60,.43]],face,32);
  const chest=[[2.00,.45,.40],[2.14,.66,.44],[2.30,1.04,.49],[2.44,a,.54],[2.65,a+.025,.58],[2.94,a-.025,.64,0,.02],[3.27,r+.12,.675,0,.035],[3.57,r+.08,male?.662:.71,0,male?.025:.09],[3.96,r,.62],[4.32,r-.06,.565],[4.72,waist,.53],[5.12,waist+.025,.54],[5.43,hip-.05,.6],[5.70,hip,.63],[5.90,hip-.025,.62]];
@@ -335,7 +337,7 @@ function wardrobe(gpu,male,look){
    let [,cx,b,v]=sample(tee?[[0,932,12,236],[.5,942,17,280],[1.83,952,19,377],[2.36,963,19,418],[3.9,974,16,533]]:blazer?[[0,939,6,584],[.7,942,18,630],[1.93,940,23,732],[2.29,943,22,780],[3.9,953,19,899]]:[[0,23,10,563],[1.54,39,23,638],[2.3,47,23,706],[3.2,58,21,778]],y);
    return [cx+b*x*(blazer?.66:.877),v]
   };
-  let w=male?.375:.325;
+  let w=male?.39:.315;
   const sleeve=[[-.312,.029,.031],[-.255,w*.618,.244],[-.098,w*.922,.371],[.146,w*1.03,.41],[.716,w,.373],[1.151,w*.977,.342],[1.431,w*.881,.319],[1.714,w*.811,.289],[1.966,w*.87,.29],[2.077,w*.654,.215],[2.106,.061,.06]];
   // One contiguous sleeve/arm mesh from shoulder to wrist, smooth skinning at elbow.
   const elbow=2.047;
@@ -379,7 +381,7 @@ function wardrobe(gpu,male,look){
     [[0,831,23,369],[2.73,840,25,456],[3.6,845,23,529],[4.41,846,22,590],[6.89,854,18,803]],y);
   return [cx+b*x,v]
  };
- let thick=male?.665:.62;
+ let thick=male?.69:.665;
  const thigh=[[-.519,.055,.068],[-.401,thick*.736,.382],[-.12,thick,.56],[.151,thick,.603],[.649,thick,.641],[1.444,thick*.893,.502],[2.216,thick*.782,.447],[2.89,thick*.665,.38],[3.31,.343,.349],[3.636,.328,.338],[3.827,.155,.199],[3.867,.03,.04]];
  const shin=[[-.292,.066,.08],[-.204,.25,.264],[.047,.334,.34],[.562,.344,.346,0,-.048],[1.183,male?.396:.342,.389,0,-.088],[1.847,male?.341:.292,.329,0,-.064],[2.55,male?.316:.236,.274],[3.056,male?.309:.208,.286],[3.26,male?.311:.224,.29],[3.436,male?.31:.234,.271],[3.457,.136,.144]];
  const shade=pants;
@@ -581,7 +583,7 @@ function render(gpu,M,s,w,h,canvas){
  gpu.begin(ratio*size,size,top+size/2,male&&s.lookId===3,eyes,action,clock,s.paused);
  const yaw=(s.flat?0:s.yaw)+turn+(desk?-.72:sit||crouch?.28:0)+(sit?0:.143*look[0])+(dance?.25*beat:walk?.063*sin(gait):0);
  const idle=!sit&&!crouch&&!lie&&!walk&&!dance&&!lift&&!sing&&!read&&!drink&&!eat;
- let sway=dance?.467*beat:sing?.144*sin(f*.65):walk?.128*sin(gait):idle?.19+.115*sin(clock*.55):.067*sin(f*.38);
+ let sway=dance?.467*beat:sing?.144*sin(f*.65):walk?.128*sin(gait):idle?.07+.055*sin(clock*.55):.067*sin(f*.38);
  let dip=dance?.241*beat*beat:.034*sin(f*.62);
  if(relaxed)x=-(desk?1.8:park&&sit?.53:1.37)*sin(yaw)/zoom;
  let base=pose([x,0,0],yaw),ground=pose([0,0,0],s.yaw);
@@ -610,7 +612,7 @@ function render(gpu,M,s,w,h,canvas){
  const heading=look[0]*.86,delta=Math.atan2(sin(heading-yaw),cos(heading-yaw));
  let head=join(join(body,pose([0,1.96,0],limit(delta,-1.16,1.16)*focus+.284*scan*(1-focus),tilt*(1-focus)-.39*look[1],-.065*look[0])),pose([0,-1.96,0]));
  // Scale head about neck joint, keeping eyes and held props aligned.
- head=join(head,[mul(X,male?.96:.97),mul(Y,.94),mul(Z,.96),[0,1.96*.06,0]]);
+ head=join(head,[mul(X,male?.91:.90),mul(Y,.91),mul(Z,.94),[0,1.96*.09,0]]);
  const eye=pt(head,[0,1.139,.644]);
  s.eyeOrigin=[.5+eye[0]/(ratio*size),(eye[1]-top)/size];
  M.body(body,hip);M.head(head);
@@ -694,7 +696,7 @@ function render(gpu,M,s,w,h,canvas){
    e=ik(a,wrist,dir(body,grab&&!typing&&!lift?[k*.38,1.5,.311]:[k*.821,1.01,-.493]),2.034,1.811);
    hand=align(wrist,dest);
   }else{
-   let wave=.055*sin(t*1.69+k);
+   let wave=.075*sin(t*1.69+k);
    e=add(a,dir(body,[k*(.171+wave),2.022*cos(swing-.09),2.022*sin(swing-.09)]));
    wrist=add(e,dir(body,[k*(.114+wave),1.819*cos(swing+.24),1.819*sin(swing+.24)]));
    hand=join(align(e,wrist),pose(O,-k*.758,0,.064*k));hand[3]=wrist
