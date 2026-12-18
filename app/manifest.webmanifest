@@ -1,0 +1,39 @@
+{
+  "id": "/ac-gas-sec/app/",
+  "name": "AC Security 保全",
+  "short_name": "SEC",
+  "description": "保全：出勤、巡邏、CCTV、消防、貨櫃、通勤",
+  "lang": "zh-Hant",
+  "start_url": "/ac-gas-sec/index.html",
+  "scope": "/ac-gas-sec/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eaf2fb",
+  "theme_color": "#eaf2fb",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
