@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-sv-fire-pilot>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -304,16 +304,16 @@
   <div class="page" id="p-ana" style="display:none">
     <div class="grid g2">
       <div class="card"><h3>🧯 <span data-zh="設備類型分佈" data-en="By Type" data-km="តាមប្រភេទ">設備類型分佈</span></h3>
-        <div style="height:250px"><canvas id="ch1"></canvas></div></div>
+        <div style="height:250px"><canvas id="ch1" data-sv-managed></canvas></div></div>
       <div class="card"><h3>🚦 <span data-zh="狀態分佈" data-en="By Status" data-km="តាមស្ថានភាព">狀態分佈</span></h3>
-        <div style="height:250px"><canvas id="ch2"></canvas></div></div>
+        <div style="height:250px"><canvas id="ch2" data-sv-managed></canvas></div></div>
     </div>
     <div class="card"><h3>🏭 <span data-zh="各區域設備與異常" data-en="By Zone" data-km="តាមតំបន់">各區域設備與異常</span></h3>
       <div class="tw"><table><thead><tr><th data-zh="區域" data-en="Zone" data-km="តំបន់">區域</th><th class="num" data-zh="設備數" data-en="Equipment" data-km="ឧបករណ៍">設備數</th><th class="num" data-zh="正常" data-en="Normal" data-km="ធម្មតា">正常</th>
       <th class="num" data-zh="即將到期" data-en="Due soon" data-km="ជិតផុតកំណត់">即將到期</th><th class="num" data-zh="逾期/故障" data-en="Overdue / Fault" data-km="ហួសកំណត់ / ខូច">逾期/故障</th><th data-zh="健康度" data-en="Health" data-km="សុខភាព">健康度</th><th></th></tr></thead>
       <tbody id="tbZone"></tbody></table></div></div>
     <div class="card"><h3>📈 <span data-zh="巡檢執行趨勢" data-en="Inspection Trend" data-km="និន្នាការត្រួតពិនិត្យ">巡檢執行趨勢</span></h3>
-      <div style="height:230px"><canvas id="ch3"></canvas></div></div>
+      <div style="height:230px"><canvas id="ch3" data-sv-managed></canvas></div></div>
   </div>
 
   <!-- ═══ 資料 ═══ -->
@@ -379,7 +379,7 @@
 
 <div id="toastwrap"></div>
 <script src="./shared/sec-core.js?v=20261213.date1"></script>
-<script src="./shared/sec-visual-v1.js?v=20261209.3" defer></script>
+<script src="./shared/sec-visual-v1.js?v=20261219.fire2" defer></script>
 <script src="./shared/sec-period-table.js?v=20261207.0432"></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
 <script src="./shared/ac-tg-chart.js?v=20261106d"></script>
@@ -731,6 +731,7 @@ document.getElementById('tabs').addEventListener('click', function (e) {
   document.getElementById('p-' + b.dataset.p).style.display = '';
   document.getElementById('pnavHost').style.display = (b.dataset.p === 'insp' || b.dataset.p === 'ana' || b.dataset.p === 'list') ? '' : 'none';
   renderAll();
+  if (window.SECVisual) window.SECVisual.pageEntry?.();
 });
 document.getElementById('cDate').value = FIRE_SELECTED_DATE;
 if (document.getElementById('e_type')) document.getElementById('e_type').addEventListener('change', syncFireServiceLabel);
@@ -1456,7 +1457,7 @@ function chart(id, type, labels, ds) {
   if (typeof Chart === 'undefined') { el.parentNode.innerHTML = '<div class="empty" style="padding:30px">📊 ' + SEC.esc(L('圖表元件未載入，表格功能仍可使用；請重新整理後再試。', 'Chart library not loaded; tables still work. Refresh to try again.', 'មិនអាចផ្ទុកក្រាហ្វ; តារាងនៅតែប្រើបាន។')) + '</div>'; return; }
   if (CH[id]) CH[id].destroy();
   CH[id] = new Chart(el, { type: type, data: { labels: labels, datasets: ds },
-    options: { responsive: true, maintainAspectRatio: false,
+    options: { responsive: true, maintainAspectRatio: false, animation: { duration: 0 },
       plugins: { legend: { display: type === 'doughnut', position: 'bottom', labels: { font: { size: 10 } } } },
       scales: type === 'doughnut' ? {} : { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
 }
