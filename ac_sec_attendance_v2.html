@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-sec-fold-layout>
+<html lang="zh-Hant" data-sec-fold-layout data-vrt-local-menu-order>
 <head>
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
@@ -51,16 +51,17 @@
 .att-more .menu .btn{justify-content:flex-start;width:100%}
 .btn.busy{opacity:.6;pointer-events:none}
 @media(max-width:600px){#gridT .nm{white-space:normal;overflow-wrap:anywhere;min-width:112px;max-width:112px}#gridT .cell{min-width:30px;height:36px}#gridT .dh{min-width:30px}#gridT .sum{position:static}#gridWrap{touch-action:pan-x pan-y}}#gridT .dh button{width:100%;min-height:34px;border:0;background:transparent;color:inherit;font:inherit;font-weight:800;cursor:pointer}#gridT .att-sel{outline:2px solid #16835a;outline-offset:-2px}#gridT .att-shift{display:inline-block;border-radius:8px;padding:1px 5px;color:#79510c;background:#ffedb0}#gridT .att-shift.night{color:#294c91;background:#dce7ff}#gridT .cell{touch-action:pan-x pan-y}#gridT .att-proposal{background:#ecf4dc;color:#728348;font-style:italic}#gridT .dh button{box-shadow:none!important;min-height:32px} </style>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
 </head>
 <body>
 <div id="hdr"></div>
 
-<div class="tabs" id="tabs">
-  <button class="tab on" data-p="grid" data-zh="🗓 出勤登記表" data-en="🗓 Attendance" data-km="🗓 វត្តមាន">🗓 出勤登記表</button>
-  <button class="tab"    data-p="sum"  data-zh="📋 工時彙總"  data-en="📋 Summary"    data-km="📋 សង្ខេប">📋 工時彙總</button>
-  <button class="tab"    data-p="fee"  data-zh="💵 服務費對帳" data-en="💵 Fee Recon"  data-km="💵 ថ្លៃសេវា">💵 服務費對帳</button>
-  <button class="tab"    data-p="ana"  data-zh="📊 統計分析"  data-en="📊 Analytics"  data-km="📊 វិភាគ">📊 統計分析</button>
-  <button class="tab"    data-p="data" data-zh="💾 資料管理"  data-en="💾 Data"       data-km="💾 ទិន្នន័យ">💾 資料管理</button>
+<div class="tabs" id="tabs" data-vrt-menu-order="sec-attendance-tabs">
+  <button class="tab on" data-p="grid" data-vrt-menu-key="grid" data-zh="🗓 出勤登記表" data-en="🗓 Attendance" data-km="🗓 វត្តមាន">🗓 出勤登記表</button>
+  <button class="tab"    data-p="sum" data-vrt-menu-key="sum"  data-zh="📋 工時彙總"  data-en="📋 Summary"    data-km="📋 សង្ខេប">📋 工時彙總</button>
+  <button class="tab"    data-p="fee" data-vrt-menu-key="fee"  data-zh="💵 服務費對帳" data-en="💵 Fee Recon"  data-km="💵 ថ្លៃសេវា">💵 服務費對帳</button>
+  <button class="tab"    data-p="ana" data-vrt-menu-key="ana"  data-zh="📊 統計分析"  data-en="📊 Analytics"  data-km="📊 វិភាគ">📊 統計分析</button>
+  <button class="tab"    data-p="data" data-vrt-menu-key="data" data-vrt-menu-fixed data-zh="💾 資料管理"  data-en="💾 Data"       data-km="💾 ទិន្នន័យ">💾 資料管理</button>
 </div>
 
 <div class="wrap">

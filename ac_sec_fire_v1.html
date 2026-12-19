@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-sec-fold-layout>
+<html lang="zh-Hant" data-sec-fold-layout data-vrt-local-menu-order>
 <head>
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
@@ -145,15 +145,16 @@
 .fire-list-facet-foot{grid-column:1/-1;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:.9rem}
 @media(max-width:620px){.fire-list-facets{grid-template-columns:repeat(2,minmax(0,1fr));padding:9px}}
 </style>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
 </head>
 <body>
 <div id="hdr"></div>
 
-<div class="tabs" id="tabs">
+<div class="tabs" id="tabs" data-vrt-menu-order="sec-fire-tabs">
   <button class="tab"     data-p="map"  data-zh="🗺 廠區地圖" data-en="🗺 Site Map"   data-km="🗺 ផែនទី">🗺 廠區地圖</button>
-  <button class="tab on" data-p="list" data-zh="🧯 設備清單" data-en="🧯 Equipment"  data-km="🧯 ឧបករណ៍">🧯 設備清單</button>
-  <button class="tab"    data-p="insp" data-zh="✅ 巡檢登錄" data-en="✅ Inspection" data-km="✅ ត្រួតពិនិត្យ">✅ 巡檢登錄</button>
-  <button class="tab"    data-p="ana"  data-zh="📊 統計分析" data-en="📊 Analytics"  data-km="📊 វិភាគ">📊 統計分析</button>
+  <button class="tab on" data-p="list" data-vrt-menu-key="list" data-zh="🧯 設備清單" data-en="🧯 Equipment"  data-km="🧯 ឧបករណ៍">🧯 設備清單</button>
+  <button class="tab"    data-p="insp" data-vrt-menu-key="insp" data-zh="✅ 巡檢登錄" data-en="✅ Inspection" data-km="✅ ត្រួតពិនិត្យ">✅ 巡檢登錄</button>
+  <button class="tab"    data-p="ana" data-vrt-menu-key="ana"  data-zh="📊 統計分析" data-en="📊 Analytics"  data-km="📊 វិភាគ">📊 統計分析</button>
   <button class="tab"    data-p="data" data-zh="💾 資料管理" data-en="💾 Data"       data-km="💾 ទិន្នន័យ">💾 資料管理</button>
 </div>
 

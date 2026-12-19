@@ -91,9 +91,9 @@ function paintNav(){
   if(!nav.children.length){
     for(const [id,icon] of toolbar){
       const b=document.createElement('button');
-      b.type='button';b.className='btn access-tab';b.id='access-tab-'+id;b.dataset.tab=id;
+      b.type='button';b.className='btn access-tab';b.id='access-tab-'+id;b.dataset.tab=id;b.dataset.vrtMenuKey=id;
       b.setAttribute('role','tab');b.setAttribute('aria-controls',id==='generator'?'generatorPanel':'accessRoot');
-      b.innerHTML='<span class="access-tab-icon" aria-hidden="true">'+icon+'</span><span class="access-tab-label"></span>';
+      b.innerHTML='<span class="access-tab-icon" aria-hidden="true">'+icon+'</span><span class="access-tab-label" data-vrt-menu-label></span>';
       nav.append(b);
     }
   }
@@ -189,10 +189,12 @@ nav.addEventListener('click',e=>{
 });
 nav.addEventListener('keydown',e=>{
   const keys={ArrowRight:1,ArrowLeft:-1};
-  const i=toolbar.findIndex(t=>t[0]===page);
-  const j=e.key==='Home'?0:e.key==='End'?toolbar.length-1:e.key in keys?(i+keys[e.key]+toolbar.length)%toolbar.length:-1;
+  const order=[...nav.querySelectorAll(':scope > button[data-tab]')].map(b=>b.dataset.tab);
+  const i=order.indexOf(page);
+  if(i<0)return;
+  const j=e.key==='Home'?0:e.key==='End'?order.length-1:e.key in keys?(i+keys[e.key]+order.length)%order.length:-1;
   if(j<0)return;
-  e.preventDefault();showTab(toolbar[j][0]);$('access-tab-'+page).focus();
+  e.preventDefault();showTab(order[j]);$('access-tab-'+page).focus();
 });
 root.addEventListener('click',e=>{
   const place=e.target.closest('[data-access-scope]');

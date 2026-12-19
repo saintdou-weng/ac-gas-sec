@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-sec-fold-layout>
+<html lang="zh-Hant" data-sec-fold-layout data-vrt-local-menu-order>
 <head>
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
@@ -70,21 +70,22 @@
 .patrol-route-list .row{justify-content:space-between;gap:5px;min-height:33px}
 .patrol-round-entry[data-has-guard=false] .patrol-route-list{max-height:180px;overflow:auto}
 </style>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
 </head>
 <body>
 <div id="hdr"></div>
 
 <div class="tabs-wrap" id="tabsWrap">
-<div class="tabs" id="tabs">
-  <button class="tab on" data-p="check" data-zh="✅ 巡邏確認" data-en="✅ Check" data-km="✅ បញ្ជាក់">✅ 巡邏確認</button>
-  <button class="tab"    data-p="new"   data-zh="➕ 線上登錄" data-en="➕ Log patrol" data-km="➕ កត់ត្រា">➕ 線上登錄</button>
-  <button class="tab"    data-p="iss"   data-zh="🚨 異常通報" data-en="🚨 Issue" data-km="🚨 បញ្ហា">🚨 異常通報</button>
+<div class="tabs" id="tabs" data-vrt-menu-order="sec-patrol-tabs">
+  <button class="tab on" data-p="check" data-vrt-menu-key="check" data-zh="✅ 巡邏確認" data-en="✅ Check" data-km="✅ បញ្ជាក់">✅ 巡邏確認</button>
+  <button class="tab"    data-p="new" data-vrt-menu-key="new"   data-zh="➕ 線上登錄" data-en="➕ Log patrol" data-km="➕ កត់ត្រា">➕ 線上登錄</button>
+  <button class="tab"    data-p="iss" data-vrt-menu-key="iss"   data-zh="🚨 異常通報" data-en="🚨 Issue" data-km="🚨 បញ្ហា">🚨 異常通報</button>
   <span class="tab-sep" aria-hidden="true"></span>
-  <button class="tab"    data-p="round" data-zh="🔄 巡邏圈" data-en="🔄 Rounds" data-km="🔄 ជុំល្បាត">🔄 巡邏圈</button>
-  <button class="tab"    data-p="night" data-zh="🌙 夜巡檢查" data-en="🌙 Night check" data-km="🌙 ល្បាតយប់">🌙 夜巡檢查</button>
-  <button class="tab"    data-p="cp"    data-zh="📍 巡邏點" data-en="📍 Checkpoints" data-km="📍 ចំណុចល្បាត">📍 巡邏點</button>
-  <button class="tab"    data-p="ana"   data-zh="📊 統計分析" data-en="📊 Analytics" data-km="📊 វិភាគ">📊 統計分析</button>
-  <button class="tab"    data-p="data"  data-zh="💾 資料管理" data-en="💾 Data" data-km="💾 ទិន្នន័យ">💾 資料管理</button>
+  <button class="tab"    data-p="round" data-vrt-menu-key="round" data-zh="🔄 巡邏圈" data-en="🔄 Rounds" data-km="🔄 ជុំល្បាត">🔄 巡邏圈</button>
+  <button class="tab"    data-p="night" data-vrt-menu-key="night" data-zh="🌙 夜巡檢查" data-en="🌙 Night check" data-km="🌙 ល្បាតយប់">🌙 夜巡檢查</button>
+  <button class="tab"    data-p="cp" data-vrt-menu-key="cp"    data-zh="📍 巡邏點" data-en="📍 Checkpoints" data-km="📍 ចំណុចល្បាត">📍 巡邏點</button>
+  <button class="tab"    data-p="ana" data-vrt-menu-key="ana"   data-zh="📊 統計分析" data-en="📊 Analytics" data-km="📊 វិភាគ">📊 統計分析</button>
+  <button class="tab"    data-p="data" data-vrt-menu-key="data" data-vrt-menu-fixed  data-zh="💾 資料管理" data-en="💾 Data" data-km="💾 ទិន្នន័យ">💾 資料管理</button>
 </div>
 </div>
 

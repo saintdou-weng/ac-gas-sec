@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-sec-fold-layout>
+<html lang="zh-Hant" data-sec-fold-layout data-vrt-local-menu-order>
 <head>
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
@@ -26,16 +26,17 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 .bad{border-color:#dc2626!important;background:#fff1f2!important}
 .edit-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:10px;padding:9px 11px;margin-bottom:10px;font-weight:700}
 </style>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
 </head>
 <body>
 <div id="hdr"></div>
 
-<div class="tabs" id="tabs">
-  <button class="tab on" data-p="ros" data-zh="👮 人員名冊" data-en="👮 Roster"     data-km="👮 បញ្ជីឈ្មោះ">👮 人員名冊</button>
-  <button class="tab"    data-p="chg" data-zh="🔄 人員異動" data-en="🔄 Changes"    data-km="🔄 ការផ្លាស់ប្តូរ">🔄 人員異動</button>
-  <button class="tab"    data-p="shf" data-zh="🕐 班別崗位" data-en="🕐 Shift/Post" data-km="🕐 វេន/ប៉ុស្តិ៍">🕐 班別崗位</button>
-  <button class="tab"    data-p="ana" data-zh="📊 統計分析" data-en="📊 Analytics"  data-km="📊 វិភាគ">📊 統計分析</button>
-  <button class="tab"    data-p="data" data-zh="💾 資料管理" data-en="💾 Data"       data-km="💾 ទិន្នន័យ">💾 資料管理</button>
+<div class="tabs" id="tabs" data-vrt-menu-order="sec-personnel-tabs">
+  <button class="tab on" data-p="ros" data-vrt-menu-key="ros" data-zh="👮 人員名冊" data-en="👮 Roster"     data-km="👮 បញ្ជីឈ្មោះ">👮 人員名冊</button>
+  <button class="tab"    data-p="chg" data-vrt-menu-key="chg" data-zh="🔄 人員異動" data-en="🔄 Changes"    data-km="🔄 ការផ្លាស់ប្តូរ">🔄 人員異動</button>
+  <button class="tab"    data-p="shf" data-vrt-menu-key="shf" data-zh="🕐 班別崗位" data-en="🕐 Shift/Post" data-km="🕐 វេន/ប៉ុស្តិ៍">🕐 班別崗位</button>
+  <button class="tab"    data-p="ana" data-vrt-menu-key="ana" data-zh="📊 統計分析" data-en="📊 Analytics"  data-km="📊 វិភាគ">📊 統計分析</button>
+  <button class="tab"    data-p="data" data-vrt-menu-key="data" data-vrt-menu-fixed data-zh="💾 資料管理" data-en="💾 Data"       data-km="💾 ទិន្នន័យ">💾 資料管理</button>
 </div>
 
 <div class="wrap">

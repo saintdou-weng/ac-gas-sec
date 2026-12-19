@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-sec-fold-layout>
+<html lang="zh-Hant" data-sec-fold-layout data-vrt-local-menu-order>
 <head>
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
@@ -34,21 +34,22 @@ label.req::after{content:' *';color:#dc2626;font-weight:800}
 .commute-list-filter input{max-width:100%}
 .cm-emb{width:100%;height:calc(100vh - 150px);min-height:520px;border:0;border-radius:12px;background:#fff}
 </style>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
 </head>
 <body>
 <div id="hdr"></div>
 
-<div class="tabs" id="tabs">
-  <button class="tab on" data-p="car"  data-zh="🚐 車輛派遣" data-en="🚐 Vehicle"   data-km="🚐 រថយន្ត">🚐 車輛派遣</button>
-  <button class="tab"    data-p="bike" data-zh="🏍 摩托車"   data-en="🏍 Motorbike" data-km="🏍 ម៉ូតូ">🏍 摩托車</button>
-  <button class="tab"    data-p="shuttle" data-zh="🚌 交通車人數" data-en="🚌 Shuttle riders" data-km="🚌 អ្នកជិះឡានបុគ្គលិក">🚌 交通車人數</button>
-  <button class="tab"    data-p="gate" data-zh="🚛 車輛出入閘" data-en="🚛 Gate Log"   data-km="🚛 ច្រកចេញចូល">🚛 車輛出入閘</button>
-  <button class="tab"    data-p="late" data-zh="⏰ 遲到登記" data-en="⏰ Come Late" data-km="⏰ មកយឺត">⏰ 遲到登記</button>
-  <button class="tab"    data-p="trip" data-zh="🛣 行車紀錄" data-en="🛣 Trip log" data-km="🛣 កំណត់ត្រាដំណើរ">🛣 行車紀錄</button>
-  <button class="tab"    data-p="etc" data-zh="💳 ETC 通行費" data-en="💳 ETC tolls" data-km="💳 ថ្លៃផ្លូវ ETC">💳 ETC 通行費</button>
-  <button class="tab"    data-p="photo" data-zh="📷 照片" data-en="📷 Photos" data-km="📷 រូបថត">📷 照片</button>
-  <button class="tab"    data-p="ana"  data-zh="📊 統計分析" data-en="📊 Analytics" data-km="📊 វិភាគ">📊 統計分析</button>
-  <button class="tab"    data-p="data" data-zh="💾 資料管理" data-en="💾 Data"      data-km="💾 ទិន្នន័យ">💾 資料管理</button>
+<div class="tabs" id="tabs" data-vrt-menu-order="sec-commute-tabs">
+  <button class="tab on" data-p="car" data-vrt-menu-key="car"  data-zh="🚐 車輛派遣" data-en="🚐 Vehicle"   data-km="🚐 រថយន្ត">🚐 車輛派遣</button>
+  <button class="tab"    data-p="bike" data-vrt-menu-key="bike" data-zh="🏍 摩托車"   data-en="🏍 Motorbike" data-km="🏍 ម៉ូតូ">🏍 摩托車</button>
+  <button class="tab"    data-p="shuttle" data-vrt-menu-key="shuttle" data-zh="🚌 交通車人數" data-en="🚌 Shuttle riders" data-km="🚌 អ្នកជិះឡានបុគ្គលិក">🚌 交通車人數</button>
+  <button class="tab"    data-p="gate" data-vrt-menu-key="gate" data-zh="🚛 車輛出入閘" data-en="🚛 Gate Log"   data-km="🚛 ច្រកចេញចូល">🚛 車輛出入閘</button>
+  <button class="tab"    data-p="late" data-vrt-menu-key="late" data-zh="⏰ 遲到登記" data-en="⏰ Come Late" data-km="⏰ មកយឺត">⏰ 遲到登記</button>
+  <button class="tab"    data-p="trip" data-vrt-menu-key="trip" data-zh="🛣 行車紀錄" data-en="🛣 Trip log" data-km="🛣 កំណត់ត្រាដំណើរ">🛣 行車紀錄</button>
+  <button class="tab"    data-p="etc" data-vrt-menu-key="etc" data-zh="💳 ETC 通行費" data-en="💳 ETC tolls" data-km="💳 ថ្លៃផ្លូវ ETC">💳 ETC 通行費</button>
+  <button class="tab"    data-p="photo" data-vrt-menu-key="photo" data-zh="📷 照片" data-en="📷 Photos" data-km="📷 រូបថត">📷 照片</button>
+  <button class="tab"    data-p="ana" data-vrt-menu-key="ana"  data-zh="📊 統計分析" data-en="📊 Analytics" data-km="📊 វិភាគ">📊 統計分析</button>
+  <button class="tab"    data-p="data" data-vrt-menu-key="data" data-vrt-menu-fixed data-zh="💾 資料管理" data-en="💾 Data"      data-km="💾 ទិន្នន័យ">💾 資料管理</button>
 </div>
 
 <div class="wrap">

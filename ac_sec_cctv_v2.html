@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-sec-fold-layout>
+<html lang="zh-Hant" data-sec-fold-layout data-vrt-local-menu-order>
 <head>
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
@@ -59,16 +59,17 @@
   #cctvKpis .kpi .l{margin:0;font-size:10.5px;white-space:nowrap}
 }
 </style>
-<style>#p-list .sp{flex-wrap:wrap;max-width:100%;min-width:0;gap:5px}#p-list .sp .vrt-mf{flex:1 1 110px;min-width:100px}#p-list .tw{max-width:100%;overflow-x:auto}#p-list .tw th:first-child,#p-list .tw td:first-child{position:sticky;left:0;z-index:2;background:var(--card,#fff);color:var(--ink,#334155)}#p-list .tw td[colspan]{position:static}</style></head>
+<style>#p-list .sp{flex-wrap:wrap;max-width:100%;min-width:0;gap:5px}#p-list .sp .vrt-mf{flex:1 1 110px;min-width:100px}#p-list .tw{max-width:100%;overflow-x:auto}#p-list .tw th:first-child,#p-list .tw td:first-child{position:sticky;left:0;z-index:2;background:var(--card,#fff);color:var(--ink,#334155)}#p-list .tw td[colspan]{position:static}</style><script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
+</head>
 <body>
 <div id="hdr"></div>
 
-<div class="tabs" id="tabs">
-  <button class="tab on" data-p="board" data-zh="🎛 狀態盤"   data-en="🎛 Status Board" data-km="🎛 ស្ថានភាព">🎛 狀態盤</button>
-  <button class="tab"    data-p="list"  data-zh="📷 攝影機清單" data-en="📷 Cameras"    data-km="📷 កាមេរ៉ា">📷 攝影機清單</button>
-  <button class="tab"    data-p="log"   data-zh="📜 巡檢紀錄"  data-en="📜 Check Log"   data-km="📜 កំណត់ត្រា">📜 巡檢紀錄</button>
-  <button class="tab"    data-p="ana"   data-zh="📊 統計分析"  data-en="📊 Analytics"   data-km="📊 វិភាគ">📊 統計分析</button>
-  <button class="tab"    data-p="data"  data-zh="💾 資料管理"  data-en="💾 Data"        data-km="💾 ទិន្នន័យ">💾 資料管理</button>
+<div class="tabs" id="tabs" data-vrt-menu-order="sec-cctv-tabs">
+  <button class="tab on" data-p="board" data-vrt-menu-key="board" data-zh="🎛 狀態盤"   data-en="🎛 Status Board" data-km="🎛 ស្ថានភាព">🎛 狀態盤</button>
+  <button class="tab"    data-p="list" data-vrt-menu-key="list"  data-zh="📷 攝影機清單" data-en="📷 Cameras"    data-km="📷 កាមេរ៉ា">📷 攝影機清單</button>
+  <button class="tab"    data-p="log" data-vrt-menu-key="log"   data-zh="📜 巡檢紀錄"  data-en="📜 Check Log"   data-km="📜 កំណត់ត្រា">📜 巡檢紀錄</button>
+  <button class="tab"    data-p="ana" data-vrt-menu-key="ana"   data-zh="📊 統計分析"  data-en="📊 Analytics"   data-km="📊 វិភាគ">📊 統計分析</button>
+  <button class="tab"    data-p="data" data-vrt-menu-key="data" data-vrt-menu-fixed  data-zh="💾 資料管理"  data-en="💾 Data"        data-km="💾 ទិន្នន័យ">💾 資料管理</button>
 </div>
 
 <div class="wrap">

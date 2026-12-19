@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-sec-fold-layout>
+<html lang="zh-Hant" data-sec-fold-layout data-vrt-local-menu-order>
 <head>
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="utf-8">
@@ -15,12 +15,13 @@
 <script src="./shared/sec-period-table.js?v=20261207.1" defer></script>
 <script src="./shared/sec-access-model.js?v=20261208.6" defer></script>
 <script src="./shared/sec-entry-time.js?v=20261208.8" defer></script>
-<script src="./shared/sec-access-log.js?v=20261216.k1" defer></script>
+<script src="./shared/sec-access-log.js?v=20261219.menu1" defer></script>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
 </head>
 <body>
 <div id="hdr"></div>
 <main class="access">
-  <nav class="access-nav" id="accessNav" role="tablist" aria-label="進出登記"></nav>
+  <nav class="access-nav" id="accessNav" data-vrt-menu-order="sec-gate-tabs" role="tablist" aria-label="進出登記"></nav>
   <section id="accessRoot" role="tabpanel"><p role="status">⏳</p></section>
   <section id="generatorPanel" role="tabpanel" aria-labelledby="access-tab-generator" hidden><div id="useRoot"></div><div class="card" id="accessGenPeriods" hidden></div></section>
 </main>
