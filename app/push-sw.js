@@ -1,3 +1,4 @@
+// v20261219.2 silent notifications (no sound / vibration)
 /* VRT app notifications v1 — push only. No fetch handler and no page caching:
    the platform pages load exactly as before. Scope is this app/ folder only. */
 'use strict';
@@ -19,11 +20,11 @@ async function onPush() {
     } catch (_) {}
   }
   if (!items.length) {
-    return self.registration.showNotification((c && c.name) || 'VRT', { body: '有新的通知，點開查看', icon: 'icons/icon-192.png', badge: 'icons/favicon-64.png', tag: 'vrt-push', data: { url: (c && c.home) || '../' } });
+    return self.registration.showNotification((c && c.name) || 'VRT', { body: '有新的通知，點開查看', icon: 'icons/icon-192.png', badge: 'icons/favicon-64.png', tag: 'vrt-push', silent: true, data: { url: (c && c.home) || '../' } });
   }
   if (c) { c.since = Math.max(c.since || 0, ...items.map(x => x.t || 0)); await saveCfg(c); }
   await Promise.all(items.reverse().map(x => self.registration.showNotification(x.title || 'VRT', {
-    body: x.body || '', icon: 'icons/icon-192.png', badge: 'icons/favicon-64.png', tag: 'vrt-' + x.id, data: { url: x.url || (c && c.home) || '../' }
+    body: x.body || '', icon: 'icons/icon-192.png', badge: 'icons/favicon-64.png', tag: 'vrt-' + x.id, silent: true, data: { url: x.url || (c && c.home) || '../' }
   })));
 }
 self.addEventListener('push', e => e.waitUntil(onPush()));
