@@ -226,19 +226,19 @@ function wardrobe(gpu,male,look){
  // Closed crown underlayer: covers the scalp at every viewing angle.
  skin([[-.16,.004,.004,0,-.045],[-.12,.22,.24,0,-.042],[-.04,.43,.44,0,-.043],[.10,.58,.57,0,-.04],[.27,.66,.65,0,-.04],[.44,.70,.69,0,-.035],[.59,.69,.67,0,-.035],[.67,.56,.52,0,-.09],[.69,.003,.003,0,-.09]],hair,64);
  // Solid swept hair surface, cut to different hairlines for the two adults.
- function hairline(a){let f=cos(a),side=abs(sin(a));return male?.58+.49*side+.39*max(0,-f)+.065*sin(a*2):.54+.62*side+.67*max(0,-f)+.09*sin(a*2)}
+ function hairline(a){let f=cos(a),side=abs(sin(a));return male?.60+.50*side**1.4+.52*max(0,-f)+.07*sin(a*2)+.035*max(0,f)*cos(a*9):.53+.92*side**2+1.0*max(0,-f)+.08*sin(a*2)}
  sculptSurface(30,64,(t,a)=>{
    const y=.018+(hairline(a)-.018)*t;
    if(t===0)return [0,-.078,-.04];
    const p=facePoint(y,a-.22*(1-t));let v=unit([p[0],(p[1]-.85)*.4,p[2]+.04]);
-   const thick=(male?.085:.105)+.050*sin(PI*t)+.018*cos(a*15+t*4);
+   const thick=(male?.13:.15)+(male?.11:.09)*sin(PI*t)*(1-.35*t)+.026*cos(a*15+t*4);
    return add(p,v,thick)
  },(p,t,a)=>tone(hair,.94+.11*cos(a*12+t*5)+.05*sin(a*23)));
  // Swept raised locks: taper at the hairline, not disconnected spikes.
- for(let i=0;i<9;i++){
-  let x=(i-4)*.12,y=.15+.03*cos(i),z=.43+.08*sin(i*.5);
-  let ex=x+(male?.14:-.18),ey=.61+.07*sin(i*.7),ez=.57-.20*abs(ex);
-  const rows=[[y,.065,.05,x,z],[y+.10,.10,.07,x+.04,z+.07],[ey-.16,.10,.065,ex-.05,ez+.025],[ey,.024,.024,ex,ez],[ey+.03,.003,.005,ex,ez-.02]];
+ for(let i=0;i<(male?13:11);i++){
+  let n=male?13:11,x=(i-(n-1)/2)*(male?.095:.105),y=.15+.03*cos(i),z=.47+.08*sin(i*.5);
+  let ex=x*(male?1:.8)+(male?.14:-.04),ey=.61+.07*sin(i*.7),ez=.57-.20*abs(ex);
+  const rows=[[y,.085,.065,x,z],[y+.10,.14,.10,x+.04,z+.10],[ey-.16,.13,.09,ex-.05,ez+.05],[ey,.04,.035,ex,ez+.02],[ey+.04,.004,.006,ex,ez-.01]];
   skin(rows,tone(hair,1.05+.075*sin(i)),14);
  }
  if(!male){
@@ -275,11 +275,11 @@ function wardrobe(gpu,male,look){
    model['mouth'+mode]=batch();
  }
  model.lips=model.mouth2;
- const a=model.shoulder=male?1.58:1.22;
- const r=male?1.34:1.075,waist=male?1.02:.87,hip=model.pelvis=male?1.16:1.24;
+ const a=model.shoulder=male?1.74:1.24;
+ const r=male?1.46:1.09,waist=male?1.04:.80,hip=model.pelvis=male?1.18:1.36;
  // Tailored, gender-specific silhouette with continuous torso and pelvis skin.
- skin([[1.47,.35,.34,0,-.025],[1.78,male?.41:.33,.35],[2.05,male?.425:.34,.357],[2.29,.52,.41],[2.54,.60,.43]],face,32);
- const chest=[[2.00,.45,.40],[2.14,.66,.44],[2.30,1.04,.49],[2.44,a,.54],[2.65,a+.025,.58],[2.94,a-.025,.64,0,.02],[3.27,r+.12,.675,0,.035],[3.57,r+.08,male?.662:.71,0,male?.025:.09],[3.96,r,.62],[4.32,r-.06,.565],[4.72,waist,.53],[5.12,waist+.025,.54],[5.43,hip-.05,.6],[5.70,hip,.63],[5.90,hip-.025,.62]];
+ skin([[1.47,.35,.34,0,-.025],[1.78,male?.45:.33,male?.39:.35],[2.05,male?.47:.34,male?.40:.357],[2.29,.52,.41],[2.54,.60,.43]],face,32);
+ const chest=[[2.00,.45,.40],[2.14,.66,.44],[2.30,1.04,.49],[2.44,a,.54],[2.65,a+.025,.58],[2.94,a-.025,male?.71:.64,0,.02],[3.27,r+.12,male?.76:.70,0,male?.05:.06],[3.57,r+.08,male?.74:.80,0,male?.04:.15],[3.96,r,.62],[4.32,r-.06,.565],[4.72,waist,.53],[5.12,waist+.025,.54],[5.43,hip-.05,.6],[5.70,hip,.63],[5.90,hip-.025,.62]];
  skin(chest,cloth,44);
  const at=(x,y)=>{let [,b,d,,z]=sample(chest,y);return d*Math.sqrt(max(.025,1-(x/b)**2))+(z||0)};
  const patch=(pts,col)=>panel(pts.map(([x,y])=>[x,y,at(x,y)+.031]),col);
@@ -337,7 +337,7 @@ function wardrobe(gpu,male,look){
    let [,cx,b,v]=sample(tee?[[0,932,12,236],[.5,942,17,280],[1.83,952,19,377],[2.36,963,19,418],[3.9,974,16,533]]:blazer?[[0,939,6,584],[.7,942,18,630],[1.93,940,23,732],[2.29,943,22,780],[3.9,953,19,899]]:[[0,23,10,563],[1.54,39,23,638],[2.3,47,23,706],[3.2,58,21,778]],y);
    return [cx+b*x*(blazer?.66:.877),v]
   };
-  let w=male?.39:.315;
+  let w=male?.47:.32;
   const sleeve=[[-.312,.029,.031],[-.255,w*.618,.244],[-.098,w*.922,.371],[.146,w*1.03,.41],[.716,w,.373],[1.151,w*.977,.342],[1.431,w*.881,.319],[1.714,w*.811,.289],[1.966,w*.87,.29],[2.077,w*.654,.215],[2.106,.061,.06]];
   // One contiguous sleeve/arm mesh from shoulder to wrist, smooth skinning at elbow.
   const elbow=2.047;
@@ -381,7 +381,7 @@ function wardrobe(gpu,male,look){
     [[0,831,23,369],[2.73,840,25,456],[3.6,845,23,529],[4.41,846,22,590],[6.89,854,18,803]],y);
   return [cx+b*x,v]
  };
- let thick=male?.69:.665;
+ let thick=male?.75:.72;
  const thigh=[[-.519,.055,.068],[-.401,thick*.736,.382],[-.12,thick,.56],[.151,thick,.603],[.649,thick,.641],[1.444,thick*.893,.502],[2.216,thick*.782,.447],[2.89,thick*.665,.38],[3.31,.343,.349],[3.636,.328,.338],[3.827,.155,.199],[3.867,.03,.04]];
  const shin=[[-.292,.066,.08],[-.204,.25,.264],[.047,.334,.34],[.562,.344,.346,0,-.048],[1.183,male?.396:.342,.389,0,-.088],[1.847,male?.341:.292,.329,0,-.064],[2.55,male?.316:.236,.274],[3.056,male?.309:.208,.286],[3.26,male?.311:.224,.29],[3.436,male?.31:.234,.271],[3.457,.136,.144]];
  const shade=pants;
