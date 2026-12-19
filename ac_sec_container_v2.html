@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-sec-fold-layout>
+<html lang="zh-Hant" data-sec-fold-layout data-sec-layout-order>
 <head>
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
+<script src="./shared/sec-local-layout-order-v1.js?v=20261219.1" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>貨櫃出入 | AC Security</title>
@@ -73,7 +74,7 @@
 <div class="wrap">
 
   <!-- 三合一子模組切換 -->
-  <div class="subnav" id="subnav">
+  <div class="subnav" id="subnav" data-sec-order-nav="modules">
     <button class="sb on" data-m="truck"><span class="i">🚛</span><span class="t" data-zh="貨櫃車出入" data-en="Truck Log" data-km="ចេញចូលរថយន្ត">貨櫃車出入</span><span class="s">TRUCK REGISTER</span></button>
     <button class="sb"    data-m="insp"><span class="i">🔍</span><span class="t" data-zh="貨櫃檢查" data-en="Inspection" data-km="ត្រួតពិនិត្យ">貨櫃檢查</span><span class="s">CONTAINER INSPECT</span></button>
     <button class="sb"    data-m="gate"><span class="i">📤</span><span class="t" data-zh="出廠/出貨單" data-en="Gate Pass" data-km="លិខិតចេញ">出廠/出貨單</span><span class="s">GATE PASS · DELIVERY</span></button>
@@ -82,26 +83,27 @@
 
   <!-- ══════════════════ 模組 A：貨櫃車出入 ══════════════════ -->
   <div id="mod-truck">
-    <div class="tabs" data-tabs="truck">
+    <div class="tabs" data-tabs="truck" data-sec-order-nav="truck">
       <button class="tab on" data-p="tk-board" data-zh="📋 進出清單" data-en="📋 Records" data-km="📋 កំណត់ត្រា">📋 進出清單</button>
       <button class="tab" data-p="tk-photo" data-zh="📷 照片" data-en="📷 Photos" data-km="📷 រូបថត">📷 照片</button>
       <button class="tab" data-p="tk-ana" data-zh="📊 統計分析" data-en="📊 Analytics" data-km="📊 វិភាគ">📊 統計分析</button>
       <button class="tab" data-p="tk-co" data-zh="🏢 貨櫃車公司" data-en="🏢 Companies" data-km="🏢 ក្រុមហ៊ុន">🏢 貨櫃車公司</button>
-      <button class="tab" data-p="tk-data" data-zh="💾 資料管理" data-en="💾 Data" data-km="💾 ទិន្នន័យ">💾 資料管理</button>
+      <button class="tab" data-p="tk-data" data-sec-layout-fixed data-zh="💾 資料管理" data-en="💾 Data" data-km="💾 ទិន្នន័យ">💾 資料管理</button>
     </div>
 
     <div class="row" id="tkQuick" style="margin:10px 0">
       <button class="btn" onclick="tkAdd()">➕ <span data-zh="登記貨櫃進出" data-en="Log container entry / exit" data-km="កត់ត្រាកុងតឺន័រ ចូល / ចេញ">登記貨櫃進出</span></button>
       <button class="btn gh" onclick="tkImp()">📥 <span data-zh="匯入登記表" data-en="Import register" data-km="នាំចូលបញ្ជី">匯入登記表</span></button>
     </div>
-    <div class="page" id="p-tk-board">
-      <div class="grid g4" style="margin-bottom:12px">
+    <div class="page" id="p-tk-board" data-sec-order-sections>
+      <div class="grid g4" data-sec-layout-part="cards" data-sec-fold-kind="cards" style="margin-bottom:12px">
         <div class="kpi"><div class="v" id="tk1">0</div><div class="l" data-zh="期間涉及車次" data-en="Visits in period" data-km="ចំនួនរថយន្តក្នុងរយៈពេល">期間涉及車次</div></div>
         <div class="kpi ok"><div class="v" id="tk2">0</div><div class="l" data-zh="🟢 進口" data-en="🟢 Import" data-km="🟢 នាំចូល">🟢 進口</div></div>
         <div class="kpi err"><div class="v" id="tk3">0</div><div class="l" data-zh="🔴 出口" data-en="🔴 Export" data-km="🔴 នាំចេញ">🔴 出口</div></div>
         <div class="kpi"><div class="v" id="tk4">0</div><div class="l" data-zh="貨櫃車公司" data-en="Companies" data-km="ក្រុមហ៊ុន">貨櫃車公司</div></div>
       </div>
-      <p class="hint" data-zh="本期清單含入廠或出廠日期落在所選期間的車次；同期每筆只計一次。進出口是貨物方向。" data-en="Includes visits entering or exiting in the selected period, once per period. Import/export is cargo direction." data-km="រាប់រថយន្តចូល ឬចេញក្នុងរយៈពេលដែលបានជ្រើស ម្តងក្នុងមួយរយៈពេល។">本期清單含入廠或出廠日期落在所選期間的車次；同期每筆只計一次。進出口是貨物方向。</p><div class="card">
+      <div class="card" data-sec-layout-part="list" data-sec-fold-kind="list">
+        <p class="hint" data-zh="本期清單含入廠或出廠日期落在所選期間的車次；同期每筆只計一次。進出口是貨物方向。" data-en="Includes visits entering or exiting in the selected period, once per period. Import/export is cargo direction." data-km="រាប់រថយន្តចូល ឬចេញក្នុងរយៈពេលដែលបានជ្រើស ម្តងក្នុងមួយរយៈពេល។">本期清單含入廠或出廠日期落在所選期間的車次；同期每筆只計一次。進出口是貨物方向。</p>
         <h3>🚛 <span data-zh="貨櫃車進出登記" data-en="Container Truck Register" data-km="បញ្ជីចេញចូលរថយន្តកុងតឺន័រ">貨櫃車進出登記</span>
           <span class="sp">
             <select id="tkFie" style="width:auto" onchange="renderTk()"><option value="" data-zh="全部" data-en="All" data-km="ទាំងអស់">全部</option><option value="imp" data-zh="🟢 進口" data-en="🟢 Import" data-km="🟢 នាំចូល">🟢 進口</option><option value="exp" data-zh="🔴 出口" data-en="🔴 Export" data-km="🔴 នាំចេញ">🔴 出口</option></select>
@@ -174,7 +176,7 @@
 
   <!-- ══════════════════ 模組 B：貨櫃檢查 ══════════════════ -->
   <div id="mod-insp" style="display:none">
-    <div class="tabs" data-tabs="insp">
+    <div class="tabs" data-tabs="insp" data-sec-order-nav="insp">
       <button class="tab on" data-p="ci-form" data-zh="📝 檢查登錄" data-en="📝 New" data-km="📝 បញ្ចូល">📝 檢查登錄</button>
       <button class="tab" data-p="ci-rec" data-zh="📋 檢查紀錄" data-en="📋 Records" data-km="📋 កំណត់ត្រា">📋 檢查紀錄</button>
       <button class="tab" data-p="ci-photo" data-zh="📷 照片" data-en="📷 Photos" data-km="📷 រូបថត">📷 照片</button>
@@ -230,14 +232,14 @@
     </div>
 
     <div class="page" id="p-ci-photo" style="display:none"><div class="card"><div id="gal-ci-photo"></div></div></div>
-    <div class="page" id="p-ci-ana" style="display:none">
-      <div class="grid g2">
+    <div class="page" id="p-ci-ana" style="display:none" data-sec-order-sections>
+      <div class="grid g2" data-sec-layout-part="charts" data-sec-fold-kind="charts">
         <div class="card"><h3>📈 <span data-zh="每日檢查數" data-en="Daily Count" data-km="ចំនួនប្រចាំថ្ងៃ">每日檢查數</span></h3>
           <div style="height:230px"><canvas id="cic1"></canvas></div></div>
         <div class="card"><h3>✅❌ <span data-zh="合格率" data-en="Pass Rate" data-km="អត្រាជាប់">合格率</span></h3>
           <div style="height:230px"><canvas id="cic2"></canvas></div></div>
       </div>
-      <div class="card"><h3>⚠️ <span data-zh="最常不合格項目" data-en="Most Failed Items" data-km="ចំណុចធ្លាក់ញឹកញាប់">最常不合格項目</span></h3>
+      <div class="card" data-sec-layout-part="list" data-sec-fold-kind="list"><h3>⚠️ <span data-zh="最常不合格項目" data-en="Most Failed Items" data-km="ចំណុចធ្លាក់ញឹកញាប់">最常不合格項目</span></h3>
         <div class="tw"><table><thead><tr><th>#</th><th data-zh="檢查項目" data-en="Item" data-km="ចំណុច">檢查項目</th>
         <th class="num" data-zh="不合格次數" data-en="Fail" data-km="ចំនួនធ្លាក់">不合格次數</th></tr></thead>
         <tbody id="tbCiFail"></tbody></table></div></div>
@@ -246,7 +248,7 @@
 
   <!-- ══════════════════ 模組 C：出廠/出貨單 ══════════════════ -->
   <div id="mod-gate" style="display:none">
-    <div class="tabs" data-tabs="gate">
+    <div class="tabs" data-tabs="gate" data-sec-order-nav="gate">
       <button class="tab on" data-p="gd-new" data-zh="🚪 開單" data-en="🚪 New Pass" data-km="🚪 បង្កើត">🚪 開單</button>
       <button class="tab" data-p="gd-rec" data-zh="📋 單據紀錄" data-en="📋 Records" data-km="📋 កំណត់ត្រា">📋 單據紀錄</button>
       <button class="tab" data-p="gd-photo" data-zh="📷 照片" data-en="📷 Photos" data-km="📷 រូបថត">📷 照片</button>
