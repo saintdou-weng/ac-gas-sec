@@ -174,9 +174,17 @@ body::before{
 #sec-home-card-order select{width:min(100%,15em)}
 #sec-home-card-order .shco-note,#sec-home-card-order .shco-live{font:11px system-ui}
 #grid[data-sec-home-card-grid] .shco-selected{outline:3px solid #ffd76a!important;outline-offset:-4px}
+.shco-drag-rail{position:fixed;inset:0;pointer-events:none;z-index:18}
+.shco-drag-rail[hidden],.shco-drag-grip[hidden]{display:none!important}
+.shco-drag-rail .shco-drag-grip{position:absolute;pointer-events:auto;touch-action:none!important;cursor:grab;display:grid;place-items:center;box-sizing:border-box;width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important;padding:0!important;border:1px solid #8eabc0!important;border-radius:7px!important;background:#17394b!important;color:#fff!important;font:700 17px/1 system-ui!important;user-select:none}
+.shco-drag-rail .shco-drag-grip:focus-visible{outline:2px solid #ffd76a!important;outline-offset:2px}
+.shco-dragging .shco-drag-grip{cursor:grabbing}
+#grid[data-sec-home-card-grid] .shco-drag-source{opacity:.72}
+#grid[data-sec-home-card-grid] .shco-drag-target{outline:4px solid #5ee2c1!important;outline-offset:-5px}
+@media print{.shco-drag-rail{display:none!important}}
 @media print{#sec-home-card-order{display:none!important}}
 </style>
-<script src="./shared/sec-home-card-order-v1.js?v=20261219.1" defer></script>
+<script src="./shared/sec-home-card-order-v1.js?v=20261219.2" defer></script>
 </head>
 <body>
 <div class="wrap">

@@ -14,7 +14,8 @@ const labels={
  left:['向左交換','Swap left','ប្ដូរទៅឆ្វេង'],
  right:['向右交換','Swap right','ប្ដូរទៅស្ដាំ'],
  moved:['已交換','Swapped','បានប្ដូរ'],
- mem:['只記在這個瀏覽器。','Saved in this browser only.','រក្សាទុកក្នុងកម្មវិធីរុករកនេះ។']
+ mem:['拖曳卡片右下角的把手，或用方向鍵。順序只記在這個瀏覽器。','Drag a card handle or use the arrow buttons. Order is saved in this browser.','អូសដៃកាន់កាត ឬប្រើព្រួញ។ លំដាប់រក្សាទុកក្នុងកម្មវិធីរុករកនេះ។'],
+ handle:['拖曳交換','Drag to swap','អូសដើម្បីប្ដូរ']
 };
 const word=k=>labels[k][/^en/i.test(D.documentElement.lang)?1:/^(km|kh)/i.test(D.documentElement.lang)?2:0];
 const elem=(tag,cl)=>{const e=D.createElement(tag);if(cl)e.className=cl;return e;};
@@ -46,6 +47,8 @@ function geometry(){
  return cards().map(e=>{const r=e.getBoundingClientRect();return{key:id(e),x:r.left,y:r.top,w:r.width,h:r.height};}).filter(r=>r.w>0&&r.h>0);
 }
 const root=elem('div','sec-home-card-order'),toggle=elem('button'),panel=elem('div','shco-panel'),pick=elem('select'),note=elem('span','shco-note'),live=elem('span','shco-live'),reset=elem('button');
+const rail=elem('div','shco-drag-rail');rail.hidden=true;rail.dataset.fx='off';rail.dataset.vt='off';D.body.append(rail);
+const handles=new Map();let drag=null;
 root.id='sec-home-card-order';root.dataset.fx='off';root.dataset.vt='off';toggle.type=reset.type='button';
 panel.id='sec-home-card-order-panel';panel.hidden=true;toggle.setAttribute('aria-controls',panel.id);
 live.setAttribute('aria-live','polite');panel.append(pick);
@@ -54,17 +57,85 @@ for(const [k,a] of Object.entries({up:'↑',down:'↓',left:'←',right:'→'}))
  const b=elem('button');b.type='button';b.textContent=a;b.onclick=()=>swap(k);directions[k]=b;panel.append(b);
 }
 panel.append(reset,note,live);root.append(toggle,panel);grid.before(root);
-toggle.onclick=()=>{editing=!editing;notice='';paint();if(editing)pick.focus();};
+toggle.onclick=()=>{editing=!editing;notice='';if(!editing)finishDrag();paint();if(editing)pick.focus();};
 reset.onclick=()=>{if(!editing)return;save([]);notice='';refresh();};
 pick.onchange=()=>{selected=pick.value;notice='';paint();};
 function swap(dir){
  if(!editing)return;
  const other=neighbor(geometry(),selected,dir);if(!other)return;
- const current=cards(),keys=current.map(id),i=keys.indexOf(selected),j=keys.indexOf(other);
+ swapKeys(selected,other);
+}
+function swapKeys(source,target){
+ if(!editing)return;
+ const current=cards(),keys=current.map(id),i=keys.indexOf(source),j=keys.indexOf(target);
  if(i<0||j<0||i===j)return;
- [keys[i],keys[j]]=[keys[j],keys[i]];save(keys);
+ [keys[i],keys[j]]=[keys[j],keys[i]];selected=source;save(keys);
  notice=word('moved')+': '+caption(current[i])+' ⇄ '+caption(current[j]);refresh();
 }
+function hit(x,y,source){
+ return geometry().find(r=>r.key!==source&&x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)?.key||'';
+}
+function showTarget(){
+ for(const e of cards()){
+  e.classList.toggle('shco-drag-source',!!drag?.active&&id(e)===drag.key);
+  e.classList.toggle('shco-drag-target',!!drag?.active&&id(e)===drag.target);
+ }
+ rail.classList.toggle('shco-dragging',!!drag?.active);
+}
+function finishDrag(){
+ const prev=drag;drag=null;
+ if(prev&&prev.handle.hasPointerCapture?.(prev.pointer))prev.handle.releasePointerCapture(prev.pointer);
+ showTarget();
+}
+function beginDrag(e,key,b){
+ if(!editing||drag||e.button!==0)return;
+ e.preventDefault();
+ selected=key;notice='';paint();
+ drag={key,handle:b,pointer:e.pointerId,x:e.clientX,y:e.clientY,active:false,target:''};
+ try{b.setPointerCapture?.(e.pointerId);}catch(_){}
+}
+function moveDrag(e){
+ if(!drag||e.pointerId!==drag.pointer)return;
+ if(!drag.active&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=8)drag.active=true;
+ if(!drag.active)return;
+ if(e.cancelable)e.preventDefault();
+ drag.target=hit(e.clientX,e.clientY,drag.key);showTarget();
+}
+function endDrag(e){
+ if(!drag||e.pointerId!==drag.pointer)return;
+ const {key,active}=drag,target=(active||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=8)?hit(e.clientX,e.clientY,key):'';
+ finishDrag();if(target)swapKeys(key,target);
+}
+function placeHandles(visible){
+ const active=editing&&visible;
+ if(rail.hidden===active)rail.hidden=!active;
+ if(!active){if(drag)finishDrag();return;}
+ const rects=geometry();
+ const available=new Set(rects.map(r=>r.key));
+ for(const [key,b] of handles)if(!available.has(key)){
+  if(drag?.key===key)finishDrag();
+  b.remove();handles.delete(key);
+ }
+ for(const r of rects){
+   let b=handles.get(r.key);
+   if(!b){
+     b=elem('button','shco-drag-grip');b.type='button';b.textContent='⠿';b.dataset.fx='off';b.dataset.vt='off';
+     b.addEventListener('pointerdown',e=>beginDrag(e,r.key,b));
+     b.addEventListener('lostpointercapture',e=>{if(drag?.pointer===e.pointerId)finishDrag();});
+     b.onclick=()=>{if(!editing)return;selected=r.key;notice='';paint();};
+     rail.append(b);handles.set(r.key,b);
+   }
+   const x=Math.round(r.x+r.w-34),y=Math.round(r.y+r.h-34),target=cards().find(e=>id(e)===r.key);
+   b.style.left=x+'px';b.style.top=y+'px';
+   b.hidden=x<0||y<0||x+30>innerWidth||y+30>innerHeight;
+   b.setAttribute('aria-label',word('handle')+' '+caption(target));
+   b.title=word('handle')+' '+caption(target);
+ }
+}
+D.addEventListener('pointermove',moveDrag,{capture:true,passive:false});
+D.addEventListener('pointerup',endDrag,true);
+D.addEventListener('pointercancel',e=>{if(drag?.pointer===e.pointerId)finishDrag();},true);
+D.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag)finishDrag();},true);
 function put(e,s){if(e.textContent!==s)e.textContent=s;}
 function paint(){
  const current=cards(),visible=current.length>1&&grid.getClientRects().length>0;
@@ -78,6 +149,7 @@ function paint(){
  }
  pick.value=selected;
  for(const e of current)e.classList.toggle('shco-selected',editing&&id(e)===selected);
+ placeHandles(visible);
  if(!editing||!visible)return;
  const g=geometry();
  for(const [k,b] of Object.entries(directions)){
@@ -89,5 +161,6 @@ function later(){if(!painting)painting=requestAnimationFrame(()=>{painting=0;ref
 new MutationObserver(later).observe(grid,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','hidden','inert']});
 new MutationObserver(later).observe(D.documentElement,{attributes:true,attributeFilter:['lang']});
 if(typeof ResizeObserver==='function')new ResizeObserver(later).observe(grid);
-window.addEventListener('resize',later,{passive:true});refresh();
+window.addEventListener('resize',later,{passive:true});D.addEventListener('scroll',later,{capture:true,passive:true});
+window.visualViewport?.addEventListener('resize',later,{passive:true});window.visualViewport?.addEventListener('scroll',later,{passive:true});refresh();
 })();
