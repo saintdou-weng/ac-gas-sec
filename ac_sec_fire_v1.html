@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-sv-fire-pilot data-sec-fold-layout>
+<html lang="zh-Hant" data-sec-fold-layout>
 <head>
-<script src="./shared/sec-section-fold-v2.js?v=20261219.1" defer></script>
+<script src="./shared/sec-section-fold-v2.js?v=20261219.2" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>消防設備 | AC Security</title>
@@ -305,16 +305,16 @@
   <div class="page" id="p-ana" style="display:none">
     <div class="grid g2">
       <div class="card"><h3>🧯 <span data-zh="設備類型分佈" data-en="By Type" data-km="តាមប្រភេទ">設備類型分佈</span></h3>
-        <div style="height:250px"><canvas id="ch1" data-sv-managed></canvas></div></div>
+        <div style="height:250px"><canvas id="ch1"></canvas></div></div>
       <div class="card"><h3>🚦 <span data-zh="狀態分佈" data-en="By Status" data-km="តាមស្ថានភាព">狀態分佈</span></h3>
-        <div style="height:250px"><canvas id="ch2" data-sv-managed></canvas></div></div>
+        <div style="height:250px"><canvas id="ch2"></canvas></div></div>
     </div>
     <div class="card"><h3>🏭 <span data-zh="各區域設備與異常" data-en="By Zone" data-km="តាមតំបន់">各區域設備與異常</span></h3>
       <div class="tw"><table><thead><tr><th data-zh="區域" data-en="Zone" data-km="តំបន់">區域</th><th class="num" data-zh="設備數" data-en="Equipment" data-km="ឧបករណ៍">設備數</th><th class="num" data-zh="正常" data-en="Normal" data-km="ធម្មតា">正常</th>
       <th class="num" data-zh="即將到期" data-en="Due soon" data-km="ជិតផុតកំណត់">即將到期</th><th class="num" data-zh="逾期/故障" data-en="Overdue / Fault" data-km="ហួសកំណត់ / ខូច">逾期/故障</th><th data-zh="健康度" data-en="Health" data-km="សុខភាព">健康度</th><th></th></tr></thead>
       <tbody id="tbZone"></tbody></table></div></div>
     <div class="card"><h3>📈 <span data-zh="巡檢執行趨勢" data-en="Inspection Trend" data-km="និន្នាការត្រួតពិនិត្យ">巡檢執行趨勢</span></h3>
-      <div style="height:230px"><canvas id="ch3" data-sv-managed></canvas></div></div>
+      <div style="height:230px"><canvas id="ch3"></canvas></div></div>
   </div>
 
   <!-- ═══ 資料 ═══ -->
@@ -732,7 +732,6 @@ document.getElementById('tabs').addEventListener('click', function (e) {
   document.getElementById('p-' + b.dataset.p).style.display = '';
   document.getElementById('pnavHost').style.display = (b.dataset.p === 'insp' || b.dataset.p === 'ana' || b.dataset.p === 'list') ? '' : 'none';
   renderAll();
-  if (window.SECVisual) window.SECVisual.pageEntry?.();
 });
 document.getElementById('cDate').value = FIRE_SELECTED_DATE;
 if (document.getElementById('e_type')) document.getElementById('e_type').addEventListener('change', syncFireServiceLabel);
