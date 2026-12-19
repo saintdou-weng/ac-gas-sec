@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant" data-sec-fold-layout>
 <head>
-<script src="./shared/sec-section-fold-v2.js?v=20261219.3" defer></script>
+<script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>消防設備 | AC Security</title>
@@ -849,7 +849,33 @@ function fillZoneSelects() {
 
 function renderAll() { fillZoneSelects(); draw(); renderKpi(); renderDue(); renderList(); renderInsp(); renderHist(); renderAna(); syncFireServiceLabel(); paintFireEditBanner(); }
 /* 2026-12-10 Paul：像 PSJHR 員工照片，直接看有幾個有照片、幾個沒有，點開補照片 */
-function firePhotoPanel(list){try{if(!window.VRTPhotoPanel){firePhotoPanel.n=(firePhotoPanel.n||0)+1;if(firePhotoPanel.n<20)setTimeout(firePhotoPanel,800);return;}VRTPhotoPanel.render(document.getElementById('firePhotoPanel'),{title:'🧯 '+L('消防設備照片','Fire equipment photos','រូបថតឧបករណ៍'),items:(list||fireVisibleList()).map(function(e){return {id:e.id,label:e.code||e.id,name:fireTypeLabel(e.type)+' '+(e.loc||''),photos:e.photos||[],at:e.updatedAt};}),open:function(code){var e=DB.find(function(x){return String(x.id)===String(code);});if(e)openEdit(e.id);},L:L});}catch(err){console.warn('fire photo panel',err);}}
+function firePhotoSources(value){
+  var rows=Array.isArray(value)?value:(value?[value]:[]), seen=Object.create(null);
+  return rows.map(function(x){return typeof x==='string'?x:x&&[x.thumb,x.data,x.url,x.src].find(function(s){return typeof s==='string'&&s.trim();});}).filter(function(url){
+    if(typeof url!=='string')return false;url=url.trim();
+    if(!/^(data:image\/|https?:\/\/|blob:|\.{0,2}\/)/i.test(url)||seen[url])return false;seen[url]=true;return true;
+  }).map(function(s){return s.trim();});
+}
+function firePhotoPanel(list){
+  var box=document.getElementById('firePhotoPanel');if(!box)return;
+  var devices=list||fireVisibleList(),items=devices.filter(function(e){return e&&!e._deleted;}).map(function(e){
+    return {id:e.id||e.code,label:e.code||e.id,name:fireTypeLabel(e.type)+' '+(e.loc||''),photos:firePhotoSources(e.photos),at:e.updatedAt};
+  });
+  function open(code){var e=devices.find(function(x){return String(x.id||x.code)===String(code);});if(e&&e.id)openEdit(e.id);}
+  var title='🧯 '+L('消防設備照片','Fire equipment photos','រូបថតឧបករណ៍');
+  if(window.VRTPhotoPanel&&typeof window.VRTPhotoPanel.render==='function'){
+    try{window.VRTPhotoPanel.render(box,{title:title,items:items,open:open,L:L});return;}catch(err){console.warn('Fire photo viewer fallback',err);}
+  }else if(!firePhotoPanel._wait&&(firePhotoPanel._attempts||0)<8){
+    firePhotoPanel._attempts=(firePhotoPanel._attempts||0)+1;
+    firePhotoPanel._wait=setTimeout(function(){firePhotoPanel._wait=0;firePhotoPanel();},400);
+  }
+  var pictured=items.filter(function(e){return e.photos.length;});
+  box.innerHTML='<div class="card"><h3>'+SEC.esc(title)+'</h3><p>'+SEC.esc(L('有照片','With photo','មានរូបថត'))+' '+pictured.length+' / '+items.length+'</p>'+
+    (pictured.length?'<div class="grid g3">'+pictured.slice(0,30).map(function(e){
+      return '<button type="button" class="btn gh" data-fire-preview="'+SEC.esc(e.id)+'"><img loading="lazy" src="'+SEC.esc(e.photos[0])+'" style="width:100%;max-height:120px;object-fit:contain" alt=""><span>'+SEC.esc(e.label)+'</span></button>';
+    }).join('')+'</div>':'<p class="hint">'+SEC.esc(L('目前載入的設備中沒有可顯示的照片。','No viewable photos in the loaded equipment.','មិនមានរូបថតអាចបង្ហាញ។'))+'</p>')+'</div>';
+  box.onclick=function(ev){var b=ev.target.closest('[data-fire-preview]');if(b)open(b.getAttribute('data-fire-preview'));};
+}
 
 /* ═══════════ 地圖繪製（目前隱藏，保留功能） ═══════════ */
 function setMode(m) {
@@ -1402,15 +1428,6 @@ function fireBatchView(h,nav){
   return {title:'📋 '+h.date+' · '+(h.by||'—'),html:html,bind:function(box){box.querySelectorAll('tr.go').forEach(function(tr){tr.onclick=function(){var i=+tr.dataset.ri;if(nav.seq)nav.seq(items,i,function(x){return fireDeviceView(x.id,x.code,nav);});else fireDrillDevice(items[i].id,items[i].code,nav);};});}};
 }
 function fireDrillBatch(h,nav,ctx){var list=ctx&&ctx.rows||window.FIRE_MERGED||[h],idx=Math.max(0,list.indexOf(h));if(nav.seq)return nav.seq(list,idx,function(x){return fireBatchView(x,nav);});var v=fireBatchView(h,nav);nav.push(v.title,v.html,v.bind);}
-var FIRE_FORM_OPEN=false;
-function fireMonthMode(){return PER&&(PER.mode==='month'||PER.mode==='year');}
-function firePaintFormToggle(){
-  var bar=document.getElementById('fireMonthBar'),list=document.getElementById('tbInsp'),save=document.querySelector('#p-insp .fire-sticky-save'),mm=fireMonthMode(),show=!mm||FIRE_FORM_OPEN;
-  if(list)list.style.display=show?'':'none';if(save)save.style.display=show?'':'none';
-  var hb=document.getElementById('fireFormToggle');
-  if(!hb&&list){hb=document.createElement('div');hb.id='fireFormToggle';hb.style.cssText='margin:8px 0';list.parentNode.insertBefore(hb,list);}
-  if(hb)hb.innerHTML=mm?'<button type="button" class="btn sm '+(FIRE_FORM_OPEN?'gh':'')+'" onclick="FIRE_FORM_OPEN=!FIRE_FORM_OPEN;firePaintFormToggle()">'+(FIRE_FORM_OPEN?'▲ '+SEC.esc(L('收起設備清單','Hide equipment list','បិទ')):'✏️ '+SEC.esc(L('登錄巡檢（展開設備清單）','Record an inspection (show equipment)','កត់ត្រា')))+'</button> <small class="hint">'+SEC.esc(L('月／年只看統計；要登錄再展開。下面月份點一下看那個月的明細。','Month/year shows totals; expand to record. Tap a month below for its detail.',''))+'</small>':'';
-}
 function fireHistoryPeriodRows() { return live(HIST).filter(function(h){return h && h.date && PER.has(h.date);}); }
 function fireHistoryPeriodStats(rows) {
   var s={records:rows.length,checked:0,ok:0,bad:0},latest={},legacy=[];
@@ -1438,7 +1455,6 @@ function renderHist() {
     list:{ cols:[{zh:'日期',en:'Date',km:'កាលបរិច្ឆេទ',v:function(h){return h.date;}},{zh:'巡檢人',en:'Inspector',km:'អ្នកត្រួតពិនិត្យ',v:function(h){return h.by;}},{zh:'受檢',en:'Checked',km:'ពិនិត្យ',v:function(h){return h.n;}},{zh:'正常',en:'Normal',km:'ធម្មតា',v:function(h){return h.ok;}},{zh:'異常',en:'Faults',km:'ខូច',v:function(h){return h.bad;}},{zh:'異常項目',en:'Faulty items',km:'',v:function(h){return (h.badList||[]).slice(0,6).join('; ');}}],
       open:function(h,nav,ctx){ fireDrillBatch(h,nav,ctx); } } });
   tb.onclick=function(ev){if(ev.target.closest('button'))return;var tr=ev.target.closest('tr[data-fmh]');if(!tr||!SEC.drillPush)return;var h=(window.FIRE_MERGED||[])[+tr.dataset.fmh];if(h)fireDrillBatch(h,{push:SEC.drillPush,seq:SEC.drillSeq,close:SEC.drillClose},{rows:window.FIRE_MERGED,idx:+tr.dataset.fmh});};
-  firePaintFormToggle();
   tb.innerHTML=out.length?out.join(''):'<tr><td colspan="7" class="empty">'+SEC.esc(L('所選期間尚無巡檢記錄','No inspection records in the selected period','រយៈពេលនេះមិនទាន់មានកំណត់ត្រាត្រួតពិនិត្យទេ'))+'</td></tr>';
 }
 

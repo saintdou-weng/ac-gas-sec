@@ -8,22 +8,23 @@ const SKIP='dialog,[role="dialog"],form,.modal,.mask,.drawer,nav,[data-sec-no-fo
 const S={
  settings:'[data-sec-fold-kind="settings"],.settings-panel,.settings-card,.config-panel,.config-card',
  filter:'[data-sec-fold-kind="filter"],.fire-list-facets,.fire-filters,.commute-list-filter,.access-filters,.access-filter,.access-controls,.filters,.filter-bar,.filter-row,.filter-panel,.vrt-ff-wrap,.vrt-ff-details',
- cards:'[data-sec-fold-kind="cards"],#firePhotoPanel,[id^="gal-"],.grid:has(>.kpi),.kpis,.stats-grid,.summary-row,.emp-cards,.driver-card-grid,.driver-cards,.card-grid:has(>.kpi),.kpi',
+ photos:'#firePhotoPanel,[id^="gal-"],[data-sec-fold-kind="photos"]',
+ cards:'[data-sec-fold-kind="cards"],.grid:has(>.kpi),.kpis,.stats-grid,.summary-row,.emp-cards,.driver-card-grid,.driver-cards,.card-grid:has(>.kpi),.kpi',
  charts:'[data-sec-fold-kind="charts"],.grid:has(> .card canvas),.chart-grid,.charts,.charts-row,.chart-wrap:has(canvas),.card:has(canvas),[id$="MonthBar"],canvas',
  list:'[data-sec-fold-kind="list"],.tw:has(table),.table-wrap:has(table),.tbl-wrap:has(table),.inv-table-wrap:has(table),.access-ledger,#accessList,#tbInsp,#firePeriodTable,.cmp-table,.vrt-period-table,table'
 };
-const ORDER=['filter','cards','charts','list','settings'];
+const ORDER=['filter','cards','photos','charts','list','settings'];
 const LABEL={
- filter:['篩選','Filters','តម្រង'],cards:['卡片','Cards','កាត'],charts:['圖表','Charts','ក្រាប'],list:['列表','Lists','បញ្ជី'],settings:['設定','Settings','ការកំណត់'],
+ filter:['篩選','Filters','តម្រង'],cards:['統計卡片','Summary cards','កាត'],photos:['照片','Photos','រូបថត'],charts:['圖表','Charts','ក្រាប'],list:['列表','Lists','បញ្ជី'],settings:['設定','Settings','ការកំណត់'],
  allOpen:['全部展開','Expand all','បើកទាំងអស់'],allClose:['全部收起','Collapse all','បិទទាំងអស់'],bar:['顯示區塊','Visible sections','ផ្នែកបង្ហាញ']
 };
-const STYLE='.sec-local-fold-hidden{display:none!important}.sec-local-foldbar,.sec-local-section-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0 8px;padding:5px 8px;border:1px solid #648197;border-radius:9px;background:#1d3649;color:#edf8ff;box-sizing:border-box;grid-column:1/-1;min-width:0}.sec-local-section-head{justify-content:space-between}.sec-local-section-head>span{font:700 13px system-ui;overflow-wrap:anywhere;flex:1;min-width:0}.sec-local-foldbar button,.sec-local-section-head button,.sec-local-field-fold{border:1px solid #a2b4c4;border-radius:7px;background:#eaf0f7;color:#173044;font:700 12px system-ui;min-height:34px;padding:4px 9px;cursor:pointer;white-space:nowrap;max-width:100%}.sec-local-field-fold{min-height:29px;padding:3px 6px;margin:0 0 4px}.sec-local-foldbar button:focus-visible,.sec-local-section-head button:focus-visible,.sec-local-field-fold:focus-visible{outline:2px solid #58b2f1;outline-offset:1px}.sec-local-foldbar button:disabled{opacity:.55;cursor:default}.sec-fold-field-hidden>:not(label):not(.sec-local-field-fold){display:none!important}.sec-fold-field-hidden{align-self:start}@media print{.sec-local-foldbar,.sec-local-section-head,.sec-local-field-fold{display:none!important}}';
+const STYLE='.sec-local-fold-hidden{display:none!important}.sec-fold-single-filter .vrt-ff-bar{display:none!important}.sec-local-foldbar,.sec-local-section-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0 8px;padding:5px 8px;border:1px solid #648197;border-radius:9px;background:#1d3649;color:#edf8ff;box-sizing:border-box;grid-column:1/-1;min-width:0}.sec-local-section-head{justify-content:space-between}.sec-local-section-head>span{font:700 13px system-ui;overflow-wrap:anywhere;flex:1;min-width:0}.sec-local-foldbar button,.sec-local-section-head button,.sec-local-field-fold{border:1px solid #a2b4c4;border-radius:7px;background:#eaf0f7;color:#173044;font:700 12px system-ui;min-height:34px;padding:4px 9px;cursor:pointer;white-space:nowrap;max-width:100%}.sec-local-field-fold{min-height:29px;padding:3px 6px;margin:0 0 4px}.sec-local-foldbar button:focus-visible,.sec-local-section-head button:focus-visible,.sec-local-field-fold:focus-visible{outline:2px solid #58b2f1;outline-offset:1px}.sec-local-foldbar button:disabled{opacity:.55;cursor:default}.sec-fold-field-hidden>:not(label):not(.sec-local-field-fold){display:none!important}.sec-fold-field-hidden{align-self:start}@media print{.sec-local-foldbar,.sec-local-section-head,.sec-local-field-fold{display:none!important}}';
 const dictionary=k=>LABEL[k][/^en/i.test(H.lang)?1:/^(km|kh)/i.test(H.lang)?2:0];
 const mem=new Map(), cache=new WeakMap(), inheritedOld=new WeakSet();
 let seq=0, pending=false,tabRestored=false;
 function key(root){
  const sub=root.id==='accessRoot'||root.id==='generatorPanel'?(D.querySelector('#accessNav [aria-selected="true"]')?.id||''):'';
- return 'ac_sec_local_fold_v2:'+location.pathname+'|'+root.id+'|'+sub;
+ return 'ac_sec_local_fold_groups_v3:'+location.pathname+'|'+root.id+'|'+sub;
 }
 function read(k){
  if(mem.has(k))return mem.get(k);
@@ -46,6 +47,7 @@ function choose(root){
  }
  add('settings',S.settings+(/(?:^p-data$|-(?:data|settings|config)$)/.test(root.id)?',.card':''));
  add('filter',S.filter);
+ add('photos',S.photos);
  add('charts',S.charts);
  add('list',S.list);
  add('cards',S.cards);
@@ -53,95 +55,62 @@ function choose(root){
 }
 function words(zh,en,km){return /^en/i.test(H.lang)?en:/^(km|kh)/i.test(H.lang)?km:zh;}
 function make(tag,cls,text){const e=D.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e;}
-function directTitle(el){
- const t=el.querySelector(':scope > h3,:scope > h4,:scope > h2,:scope > legend');if(!t)return '';
- const h=t.querySelector(':scope > span[data-zh],:scope > span[data-en]');if(h)return h.textContent.trim();
- return [...t.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ').trim();
-}
-function unitsFor(root,picked){
- const map=new Map(), counts={};
- function add(el,n,field,scope){
-   const base=el.id&&!el.id.startsWith('sec-fold-part-')?el.id:'';
-   const src=base||el.querySelector('input[id],select[id],canvas[id],tbody[id],table[id]')?.id||'';
-   const stable=src||'part-'+(counts[n]=(counts[n]||0)+1);
-   const id=n+'|'+(n==='filter'&&!field?'section-':'')+stable;
-   let key=id,i=1;while(map.has(key))key=id+'-'+(++i);
-   let text=field?el.querySelector(':scope>label')?.textContent.trim():directTitle(el)||directTitle(el.closest('.card')||el);
-   if(el.id==='firePhotoPanel')text=words('消防設備照片','Fire equipment photos','រូបថតឧបករណ៍');
-   if(el.matches('.fire-list-facets,.fire-filters'))text=words('設備篩選','Equipment filters','តម្រងឧបករណ៍');
-   if(!el.id)el.id='sec-fold-part-'+(++seq);
-   const inherited=field&&scope?scope:'';
-   map.set(key,{el,n,field,label:text&&text.length<=42?text:dictionary(n),inherited,control:null,head:null});
-   return key;
- }
- for(const [el,n] of picked){
-   const k=add(el,n,false,'');
-   if(n==='filter'&&el.matches('.fire-list-facets,.fire-filters'))for(const f of el.querySelectorAll(':scope>div:has(>label)'))add(f,n,true,k);
- }
- return map;
-}
-function closed(s,k,u){return typeof s.units?.[k]==='boolean'?s.units[k]:u.field?false:!!s[u.n];}
-function setToggle(b,u,shut){
- const label=shut?words('▼ 展開','▼ Expand','▼ បើក'):words('▲ 收起','▲ Collapse','▲ បិទ');
- if(b.textContent!==label)b.textContent=label;
- b.setAttribute('aria-label',label+' '+u.label);
- b.setAttribute('aria-expanded',String(!shut));b.setAttribute('aria-controls',u.el.id);
-}
-function change(root,which){
- const o=cache.get(root);if(!o)return;
- const next={...read(o.key)};next.units={...next.units};
- const u=o.units.get(which);
- if(which==='allOpen'||which==='allClose'){
-   for(const n of ORDER)next[n]=which==='allClose';
-   next.units={};
- }else if(u)next.units[which]=!closed(next,which,u);else return;
- save(o.key,next);
- paint(root);
- if(which==='allOpen'||u?.n==='charts')requestAnimationFrame(()=>{for(const v of root.querySelectorAll('canvas'))if(v.getClientRects().length){try{window.Chart?.getChart?.(v)?.resize()}catch(_){}}});
+function title(root,n){
+ if(n==='photos'&&root.querySelector('#firePhotoPanel'))return words('消防設備照片','Fire equipment photos','រូបថតឧបករណ៍');
+ if(n==='list'&&root.querySelector('#tbInsp,table.fire-equipment-table'))return words('設備清單','Equipment list','បញ្ជីឧបករណ៍');
+ return dictionary(n);
 }
 function toolbar(root){
- let row=root.querySelector(':scope > .sec-local-foldbar');
- if(row)return row;
- row=make('div','sec-local-foldbar');row.setAttribute('role','group');
- root.prepend(row);
- for(const k of ['allOpen','allClose']){
-   const b=make('button',null,dictionary(k));b.type='button';b.dataset.secFoldButton=k;
-   b.onclick=()=>change(root,k);row.append(b);
- }
+ let row=root.querySelector(':scope > .sec-local-foldbar');if(row)return row;
+ row=make('div','sec-local-foldbar');row.setAttribute('role','group');root.prepend(row);
+ for(const k of ['allOpen','allClose']){const b=make('button',null,dictionary(k));b.type='button';b.dataset.secFoldButton=k;b.onclick=()=>change(root,k);row.append(b);}
  return row;
 }
-function install(root,unit,k,prev){
- let h=prev?.head,b=prev?.control;
- if(unit.field){
-   if(!b||b.parentElement!==unit.el){b=make('button','sec-local-field-fold');b.type='button';unit.el.querySelector(':scope > label').after(b);}
- }else{
-   const old=unit.el.previousElementSibling;
-   if(old?.matches('[data-vrt-fold-toggle]')&&!inheritedOld.has(unit.el)){inheritedOld.add(unit.el);old.remove();unit.el.classList.remove('vrt-fold-hidden');}
-   if(!h||h.nextElementSibling!==unit.el){
-     h?.remove();h=make('div','sec-local-section-head');h.append(make('span'));
-     b=make('button');b.type='button';h.append(b);unit.el.before(h);
-   }
-   if(h.firstChild.textContent!==unit.label)h.firstChild.textContent=unit.label;
- }
- unit.control=b;unit.head=h;b.dataset.secFoldButton=k;b.onclick=()=>change(root,k);
+function change(root,n){
+ const o=cache.get(root);if(!o)return;
+ const next={...read(o.key)};
+ if(n==='allOpen'||n==='allClose'){for(const k of ORDER)next[k]=n==='allClose';}
+ else if(ORDER.includes(n))next[n]=!next[n];else return;
+ save(o.key,next);paint(root);
+ if(n==='allOpen'||n==='charts')requestAnimationFrame(()=>{for(const v of root.querySelectorAll('canvas'))if(v.getClientRects().length){try{window.Chart?.getChart?.(v)?.resize()}catch(_){}}});
 }
 function paint(root){
- const picked=choose(root),prev=cache.get(root),key0=key(root),s=read(key0),units=unitsFor(root,picked);
- if(prev)for(const [k,u] of prev.units)if(units.get(k)?.el!==u.el){u.el.classList.remove('sec-local-fold-hidden','sec-fold-field-hidden');u.head?.remove();if(u.field)u.control?.remove();}
- if(!units.size){root.querySelector(':scope > .sec-local-foldbar')?.remove();cache.set(root,{key:key0,units});return;}
+ const picked=choose(root), prev=cache.get(root), k=key(root), s=read(k), groups=new Map();
+ for(const [el,n] of picked){
+   if(!groups.has(n))groups.set(n,[]);
+   groups.get(n).push(el);
+ }
+ if(prev)for(const [el,n] of prev.picked)if(picked.get(el)!==n)el.classList.remove('sec-local-fold-hidden','sec-fold-single-filter');
+ for(const el of root.querySelectorAll('.sec-local-section-head[data-sec-fold-group]'))if(!groups.has(el.dataset.secFoldGroup))el.remove();
+ if(!groups.size){root.querySelector(':scope > .sec-local-foldbar')?.remove();cache.set(root,{key:k,picked});return;}
  const row=toolbar(root);row.setAttribute('aria-label',dictionary('bar'));
- for(const [k,u] of units){
-   install(root,u,k,prev?.units.get(k)?.el===u.el?prev.units.get(k):null);
-   const shut=closed(s,k,u);
-   u.el.classList.toggle(u.field?'sec-fold-field-hidden':'sec-local-fold-hidden',shut);
-   setToggle(u.control,u,shut,[u.el.id]);
+ for(const [n,els] of groups){
+   const first=els[0];let h=[...root.querySelectorAll('.sec-local-section-head[data-sec-fold-group]')].find(x=>x.dataset.secFoldGroup===n);
+   if(!h){h=make('div','sec-local-section-head');h.dataset.secFoldGroup=n;h.append(make('span'));const x=make('button');x.type='button';h.append(x);}
+   if(h.nextElementSibling!==first)first.before(h);
+   const label=title(root,n);if(h.firstChild.textContent!==label)h.firstChild.textContent=label;
+   const b=h.lastChild, hidden=!!s[n], action=hidden?words('▼ 展開','▼ Expand','▼ បើក'):words('▲ 收起','▲ Collapse','▲ បិទ');
+   if(b.textContent!==action)b.textContent=action;
+   b.setAttribute('aria-label',action+' '+label);b.setAttribute('aria-expanded',String(!hidden));b.dataset.secFoldButton=n;b.onclick=()=>change(root,n);
+   const ids=[];
+   for(const el of els){
+     const prevButton=el.previousElementSibling;
+     if(prevButton?.matches('[data-vrt-fold-toggle]')&&!inheritedOld.has(el)){inheritedOld.add(el);prevButton.remove();el.classList.remove('vrt-fold-hidden');}
+     el.classList.toggle('sec-local-fold-hidden',hidden);
+     if(n==='filter'){
+       el.classList.add('sec-fold-single-filter');el.classList.remove('vrt-ff-closed');
+       el.querySelectorAll('.vrt-ff-closed').forEach(x=>x.classList.remove('vrt-ff-closed'));
+     }
+     if(!el.id)el.id='sec-fold-part-'+(++seq);ids.push(el.id);
+   }
+   b.setAttribute('aria-controls',ids.join(' '));
  }
- for(const k of ['allOpen','allClose']){
-   const b=row.querySelector('[data-sec-fold-button="'+k+'"]');
-   if(b.textContent!==dictionary(k))b.textContent=dictionary(k);
-   b.disabled=![...units].some(([id,u])=>k==='allOpen'?closed(s,id,u):!u.field&&!closed(s,id,u));
+ for(const n of ['allOpen','allClose']){
+   const b=row.querySelector('[data-sec-fold-button="'+n+'"]');
+   if(b.textContent!==dictionary(n))b.textContent=dictionary(n);
+   b.disabled=![...groups.keys()].some(g=>n==='allOpen'?s[g]:!s[g]);
  }
- cache.set(root,{key:key0,units});
+ cache.set(root,{key:k,picked});
 }
 const TABKEY='ac_sec_last_tab_v1:'+location.pathname;
 function tabButtons(){return [...D.querySelectorAll('#tabs .tab[data-p],#accessNav [role="tab"][id]')];}
