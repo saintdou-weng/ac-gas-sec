@@ -94,6 +94,8 @@ function secMkText_(tool,day,data){
   return t2+'ℹ️ 依雲端已存紀錄；日夜班與趟數目標以巡邏頁為準 / From saved records; see Patrol page for shift targets'+foot;
 }
 function secMkOne_(tool,day,dry){
+  // Temporarily pause only this automatic report; manual dispatch and previews stay available.
+  if(!dry&&tool==='cctv'&&PropertiesService.getScriptProperties().getProperty('SEC_CCTV_AUTOSEND_RESUMED')!=='yes')return {tool:tool,status:'paused-by-operator'};
   var lock=LockService.getScriptLock();if(!lock.tryLock(20000))return {tool:tool,status:'busy'};
   try{
     if(secMkSentDay_(tool,day))return {tool:tool,status:'already-sent'};
@@ -167,6 +169,8 @@ function secWkCctvText_(w,data){
   return t+'\n⏰ 週摘要自動發送 / Weekly auto summary';
 }
 function secWkOne_(tool,w,dry){
+  // Temporarily pause only this automatic report; manual dispatch and previews stay available.
+  if(!dry&&tool==='cctv'&&PropertiesService.getScriptProperties().getProperty('SEC_CCTV_AUTOSEND_RESUMED')!=='yes')return {tool:tool,status:'paused-by-operator'};
   var lock=LockService.getScriptLock();if(!lock.tryLock(20000))return {tool:tool,status:'busy'};
   try{
     if(secWkSent_(tool,w))return {tool:tool,status:'already-sent'};
