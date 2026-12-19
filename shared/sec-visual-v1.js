@@ -6,8 +6,8 @@
 const w=window,d=document,H=d.documentElement;
 if(w.SECVisual||!location.pathname.includes('/ac-gas-sec/')||new URLSearchParams(location.search).get('sv')==='off'||new URLSearchParams(location.search).has('qr'))return;
 const pilot=H.hasAttribute('data-sv-fire-pilot');
-const KEY='ac_sec_visual_v1',D={on:false,speed:.25,depth:0,mode:'loop',seconds:10,entry:false,chartMotion:true},rm=matchMedia('(prefers-reduced-motion: reduce)');
-function load(){try{let a=JSON.parse(localStorage.getItem(KEY)||'{}');return {on:a.on===true,entry:a.entry===true,chartMotion:a.chartMotion!==false,speed:[.15,.25,.35,.5,.75,1,1.5,2].includes(a.speed)?a.speed:D.speed,depth:[0,1,2,3].includes(a.depth)?a.depth:D.depth,mode:['loop','ambient','static'].includes(a.mode)?a.mode:D.mode,seconds:[5,10,15,20,30,45,60,120].includes(a.seconds)?a.seconds:D.seconds}}catch(e){return {...D}}}
+const KEY='ac_sec_visual_v1',D={on:false,speed:.25,depth:0,mode:'loop',seconds:10,entry:true,chartMotion:true},rm=matchMedia('(prefers-reduced-motion: reduce)');
+function load(){try{let a=JSON.parse(localStorage.getItem(KEY)||'{}');return {on:a.on===true,entry:a.entry!==false,chartMotion:a.chartMotion!==false,speed:[.15,.25,.35,.5,.75,1,1.5,2].includes(a.speed)?a.speed:D.speed,depth:[0,1,2,3].includes(a.depth)?a.depth:D.depth,mode:['loop','ambient','static'].includes(a.mode)?a.mode:D.mode,seconds:[5,10,15,20,30,45,60,120].includes(a.seconds)?a.seconds:D.seconds}}catch(e){return {...D}}}
 let p=load(),timer=0,settle=0,queued=0;const lang=()=>w.SEC?.lang?.()||'zh',T=(z,e,k)=>lang()==='en'?e:lang()==='km'?k:z,B=(z,e,k)=>lang()==='en'?e+' / '+z:lang()==='km'?k+' / '+e:z+' / '+e,active=()=>p.on&&!rm.matches&&!d.hidden;
 const CSS=`
 .sv-net{margin:12px 0;padding:12px;border:2px solid #7392b0;border-radius:14px;background:radial-gradient(ellipse at 50% 48%,#29496a,#0d1c30 76%)!important;color:#e8f4ff!important;overflow:hidden}
@@ -75,8 +75,8 @@ function pageEntry(){
    const c=chartFor(x);if(c)restoreChart(c);
  });
  items.forEach((x,i)=>run.animations.push(x.animate([
-   {opacity:0,translate:'0 14px'},{opacity:1,translate:'0 0px'}
- ],{delay:Math.min(i*55,385),duration:270,easing:'cubic-bezier(.20,.72,.30,1)',fill:'backwards'})));
+   {opacity:.04,transform:'translateY(46px)'},{opacity:1,transform:'translateY(0px)'}
+ ],{delay:Math.min(i*94,658),duration:410,easing:'cubic-bezier(.28,.68,.36,1)',fill:'backwards'})));
  Promise.allSettled(run.animations.map(a=>a.finished)).then(()=>endEntry(run,true));
 }
 function chart(x){
@@ -113,7 +113,7 @@ function scan(){if(!active()){place();return;}for(const x of seen)if(!x.isConnec
 function cycle(){if(!active())return;H.dataset.svSettled='0';const xs=[...vis].filter(x=>x.isConnected&&!x.matches('.sv-net')&&!x.matches(NUM));xs.forEach(x=>{x.classList.remove('sv-play');if(nums.has(x))restoreNum(x)});void H.offsetWidth;xs.forEach(play);for(const x of vis)if(x.matches('.sv-net'))play(x);clearTimeout(settle);if(p.mode==='static')settle=setTimeout(()=>{H.dataset.svSettled='1';for(const c of [...charts.keys()])restoreChart(c)},Math.max(4000,2700/p.speed))}
 function apply(){if(pilot){if(!active()||!p.entry){endEntry(entryRun,false);entryKey=null;}if(!p.chartMotion&&entryRun){entryRun.canvases.forEach(x=>x.removeAttribute('data-sv-entry-wait'));entryRun.canvases=[];}if(!p.chartMotion)for(const c of [...charts.keys()])if(c.canvas?.hasAttribute('data-sv-managed'))restoreChart(c);}H.dataset.svOn=active()?'1':'0';H.dataset.svDepth=String(p.depth);H.dataset.svSettled='0';H.style.setProperty('--sv-time',1/p.speed);clearInterval(timer);clearTimeout(settle);if(!active()){for(const x of seen){x.classList.remove('sv-play');if(nums.has(x))restoreNum(x)}for(const c of [...charts.keys()])restoreChart(c)}else{for(const x of vis)if(x.matches('.sv-net'))play(x);if(p.mode==='loop')timer=setInterval(cycle,p.seconds*1000)}place()}
 function queue(){if(queued)return;queued=setTimeout(()=>{queued=0;scan()},200)}
-w.SECVisual={settings,replay:cycle,pageEntry,version:'20261219.fire' };
+w.SECVisual={settings,replay:cycle,pageEntry,version:'20261219.fire3' };
 function boot(){apply();pageEntry();scan();cycle();new MutationObserver(rs=>{if(rs.some(r=>r.type==='characterData'||r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1||n.nodeType===3)))queue()}).observe(d.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden']});w.addEventListener('storage',e=>{if(e.key===KEY){p=load();apply();pageEntry();cycle()}});d.addEventListener('visibilitychange',()=>{apply();if(!d.hidden){pageEntry();scan();cycle()}});rm.addEventListener?.('change',()=>{apply();pageEntry();cycle()});d.addEventListener('click',queue,{passive:true});d.addEventListener('change',queue,{passive:true});w.addEventListener('load',queue);setTimeout(queue,1200)}
 if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
