@@ -137,6 +137,12 @@
 .qr-warn .row{margin-top:8px}
 .qr-big{min-height:50px;font-size:15px;width:100%}
 .qr-submit-bar{position:sticky;bottom:0;background:rgba(255,255,255,.97);padding:10px 0;margin-top:10px;z-index:20}
+.fire-list-facets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;padding:12px;margin-bottom:12px;border:1px solid rgba(100,116,139,.42);border-radius:14px;background:var(--card,#eff5fc)}
+.fire-list-facets>div{min-width:0}
+.fire-list-facets>div>label{display:block;font-size:.88rem;font-weight:700;margin-bottom:4px}
+.fire-list-facets>div>input,.fire-list-facets>div>select,.fire-list-facets>div>.vrt-mf{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.fire-list-facet-foot{grid-column:1/-1;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:.9rem}
+@media(max-width:620px){.fire-list-facets{grid-template-columns:repeat(2,minmax(0,1fr));padding:9px}}
 </style>
 </head>
 <body>
@@ -208,6 +214,14 @@
 
   <!-- ═══ 設備清單 ═══ -->
   <div class="page" id="p-list">
+    <section class="fire-list-facets" aria-label="Equipment filters">
+      <div><label id="fTypeListLabel" data-zh="設備類別" data-en="Equipment type" data-km="ប្រភេទឧបករណ៍">設備類別</label><select id="fTypeList" aria-labelledby="fTypeListLabel" multiple data-vrt-multi onchange="renderList()"><option value="">全部設備類別</option></select></div>
+      <div><label id="fFactoryLabel" data-zh="廠別" data-en="Factory" data-km="រោងចក្រ">廠別</label><select id="fFactory" aria-labelledby="fFactoryLabel" multiple data-vrt-multi onchange="renderList()"><option value="">全部廠別</option></select></div>
+      <div><label id="fZoneLabel" data-zh="區域" data-en="Zone" data-km="តំបន់">區域</label><select id="fZone" aria-labelledby="fZoneLabel" multiple data-vrt-multi onchange="renderList()"><option value="">全部區域</option></select></div>
+
+      <div><label for="q" data-zh="關鍵字" data-en="Keyword" data-km="ពាក្យគន្លឹះ">關鍵字</label><input id="q" placeholder="搜尋編號／名稱／位置" data-zh="搜尋編號／名稱／位置" data-en="Search code, name or location" data-km="ស្វែងរកលេខ ឈ្មោះ ឬទីតាំង" oninput="renderList()"></div>
+      <div class="fire-list-facet-foot"><span id="fireListMatch" aria-live="polite"></span><button class="btn sm gh" type="button" onclick="fireResetListFilters()" data-zh="清除篩選" data-en="Clear filters" data-km="សម្អាតតម្រង">清除篩選</button></div>
+    </section>
     <div class="grid g4 fire-list-kpis">
       <div class="kpi"><div class="v" id="fireListTotal">0</div><div class="l" data-zh="設備總數" data-en="Equipment" data-km="ឧបករណ៍">設備總數</div></div>
       <div class="kpi ok"><div class="v" id="fireListNormal">0</div><div class="l" data-zh="目前正常" data-en="Normal" data-km="ធម្មតា">目前正常</div></div>
@@ -218,10 +232,6 @@
     <div class="card">
       <h3>🧯 <span data-zh="消防設備清單" data-en="Equipment List" data-km="បញ្ជីឧបករណ៍">消防設備清單</span>
         <span class="sp">
-          <select id="fFactory" multiple data-vrt-multi aria-label="Factory multi-select" style="width:auto" onchange="renderList()"></select>
-          <select id="fZone" multiple data-vrt-multi aria-label="Zone multi-select" style="width:auto" onchange="renderList()"></select>
-          <select id="fTypeList" multiple data-vrt-multi aria-label="Type multi-select" style="width:auto" onchange="renderList()"></select>
-          <input id="q" placeholder="搜尋編號/位置…" data-zh="搜尋編號/位置…" data-en="Search code/location…" data-km="ស្វែងរកលេខ/ទីតាំង…" style="width:150px" oninput="renderList()">
           <button class="btn sm" onclick="openEdit()">➕ <span data-zh="新增" data-en="Add" data-km="បន្ថែម">新增</span></button>
           <button class="btn sm" onclick="impExcel()">📥 <span data-zh="智慧匯入 Excel" data-en="Smart import Excel" data-km="នាំចូល Excel ឆ្លាតវៃ">智慧匯入 Excel</span></button>
           <button class="btn sm gh" onclick="applyFireSeed(true)">🔄 <span data-zh="以附件重建總表" data-en="Rebuild master from Excel" data-km="កសាងបញ្ជីមេពី Excel ឡើងវិញ">以附件重建總表</span></button>
@@ -796,7 +806,7 @@ function fireOpenDeviceCard(id, tab) {
   if (!window.FIRE_COMPACT) return;
   function find() { return FIRE_COMPACT.openWhere(function (tr) { var cb = tr.querySelector('.fire-select'); return cb && cb.value === id; }, tab || 'hist'); }
   if (find()) return;
-  ['fFactory', 'fZone', 'fTypeList', 'q'].forEach(function (k) { var el = document.getElementById(k); if (el) { if (el.multiple) fireSetMv(el, []); else el.value = ''; } }); renderList(); find();
+  fireResetListFilters(); find();
 }
 /* 2026-11-11 手機精簡清單（仿 VRT HR 員工頁）：篩選一小條、按鈕收進「⋯」、一筆一行、點開看詳細可左右滑 */
 if (SEC.Compact) window.FIRE_COMPACT = SEC.Compact.attach({ card:'#p-list .card', table:'#p-list table.fire-equipment-table', kpis:'#p-list .fire-list-kpis', tools:'#p-list .fire-master-tools',
@@ -831,14 +841,14 @@ function fillZoneSelects() {
   var opts=ZONES.map(function(z){return '<option value="'+z.id+'">'+SEC.esc(fireUiLabel(z))+'</option>';}).join('');
   function set(id, html) { var el=document.getElementById(id); if(!el)return; if(el.multiple){var pv=fireMv(el); el.innerHTML=html; fireSetMv(el,pv); return;} var cur=el.value; el.innerHTML=html; if(cur)el.value=cur; }
   var allZones='<option value="">'+SEC.esc(L('全部區域','All zones','គ្រប់តំបន់'))+'</option>'+opts;
-  set('e_factory',factoryOptions(false)); set('e_zone',opts); set('fFactory',factoryOptions(true)); set('cFactory',factoryOptions(true));
-  set('fTypeList',typeOptions(true)); set('cType',typeOptions(true)); set('fZone',allZones); set('cZone',allZones);
+  set('e_factory',factoryOptions(false)); set('e_zone',opts); set('cFactory',factoryOptions(true));
+  set('cType',typeOptions(true)); set('cZone',allZones);
   set('fType',typeOptions(true)); set('e_type',typeOptions(false)); set('cResult',fireInspectionResultOptions());
 }
 
-function renderAll() { fillZoneSelects(); draw(); renderKpi(); renderDue(); renderList(); renderInsp(); renderHist(); renderAna(); renderFireListKpi(); syncFireServiceLabel(); paintFireEditBanner(); firePhotoPanel(); }
+function renderAll() { fillZoneSelects(); draw(); renderKpi(); renderDue(); renderList(); renderInsp(); renderHist(); renderAna(); syncFireServiceLabel(); paintFireEditBanner(); }
 /* 2026-12-10 Paul：像 PSJHR 員工照片，直接看有幾個有照片、幾個沒有，點開補照片 */
-function firePhotoPanel(){try{if(!window.VRTPhotoPanel){firePhotoPanel.n=(firePhotoPanel.n||0)+1;if(firePhotoPanel.n<20)setTimeout(firePhotoPanel,800);return;}VRTPhotoPanel.render(document.getElementById('firePhotoPanel'),{title:'🧯 '+L('消防設備照片','Fire equipment photos','រូបថតឧបករណ៍'),items:DB.map(function(e){return {id:e.code||e.id,name:fireTypeLabel(e.type)+' '+(e.loc||''),photos:e.photos||[],at:e.updatedAt};}),open:function(code){var e=DB.find(function(x){return String(x.code||x.id)===String(code);});if(e)openEdit(e.id);},L:L});}catch(err){console.warn('fire photo panel',err);}}
+function firePhotoPanel(list){try{if(!window.VRTPhotoPanel){firePhotoPanel.n=(firePhotoPanel.n||0)+1;if(firePhotoPanel.n<20)setTimeout(firePhotoPanel,800);return;}VRTPhotoPanel.render(document.getElementById('firePhotoPanel'),{title:'🧯 '+L('消防設備照片','Fire equipment photos','រូបថតឧបករណ៍'),items:(list||fireVisibleList()).map(function(e){return {id:e.id,label:e.code||e.id,name:fireTypeLabel(e.type)+' '+(e.loc||''),photos:e.photos||[],at:e.updatedAt};}),open:function(code){var e=DB.find(function(x){return String(x.id)===String(code);});if(e)openEdit(e.id);},L:L});}catch(err){console.warn('fire photo panel',err);}}
 
 /* ═══════════ 地圖繪製（目前隱藏，保留功能） ═══════════ */
 function setMode(m) {
@@ -984,18 +994,42 @@ function renderDue() {
   var list=DB.filter(function(e){var s=statusOf(e);return s==='soon'||s==='over';}).sort(function(a,b){return(daysLeft(a)||0)-(daysLeft(b)||0);});
   document.getElementById('tbDue').innerHTML=list.length?list.map(function(e){var t=TYPES[e.type]||TYPES.other,dl=daysLeft(e);return '<tr class="due-row"'+(dl<0?' style="background:#fff5f5"':'')+'><td><code>'+SEC.esc(e.code||'')+'</code></td><td>'+t.icon+' '+SEC.esc(fireTypeLabel(e.type))+'</td><td>'+SEC.esc(zoneName(e.zone))+(e.loc?' · '+SEC.esc(locT(e)):'')+'</td><td>'+SEC.esc(e.last||'—')+'</td><td>'+(dueDate(e)||'—')+'</td><td>'+(dl===null?'—':'<span class="tag '+(dl<0?'err':'warn')+'">'+SEC.esc(daysText(dl))+'</span>')+'</td><td><button class="btn sm ok" onclick="quickCheck(\''+SEC.esc(e.id)+'\')">✅ '+SEC.esc(L('已檢','Checked','បានពិនិត្យ'))+'</button></td></tr>';}).join(''):'<tr><td colspan="7" class="empty">✅ '+SEC.esc(L('目前沒有即將到期或逾期的設備','No due or overdue equipment','គ្មានឧបករណ៍ជិតផុត ឬហួសកំណត់'))+'</td></tr>';
 }
-function renderFireListKpi() {
-  var total=DB.length, normal=0, due=0, fault=0;
-  DB.forEach(function(e){var s=statusOf(e);if(s==='ok')normal++;else if(s==='soon')due++;else if(s==='over')fault++;});
+function renderFireListKpi(list) {
+  list=list||fireVisibleList();
+  var total=list.length, normal=0, due=0, fault=0;
+  list.forEach(function(e){var s=statusOf(e);if(s==='ok')normal++;else if(s==='soon')due++;else if(s==='over')fault++;});
   [['fireListTotal',total],['fireListNormal',normal],['fireListDue',due],['fireListFault',fault]].forEach(function(x){var el=document.getElementById(x[0]);if(el)el.textContent=x[1];});
 }
-function fireVisibleList() {
-  var list=DB.slice(), f=fireMv('fFactory'),z=fireMv('fZone'),t=fireMv('fTypeList'),q=(document.getElementById('q').value||'').toLowerCase();
-  if(f.length)list=list.filter(function(e){return f.indexOf(factoryOf(e))>=0;});
-  if(z.length)list=list.filter(function(e){return z.indexOf(e.zone)>=0;});
-  if(t.length)list=list.filter(function(e){return t.indexOf(e.type)>=0;});
-  if(q)list=list.filter(function(e){return String(e.code||'').toLowerCase().indexOf(q)>=0||String(e.loc||'').toLowerCase().indexOf(q)>=0;});
-  return list;
+function fireListFacets(){
+  return [
+    {id:'fTypeList', all:L('全部類別','All types','គ្រប់ប្រភេទ'), key:function(e){return Object.prototype.hasOwnProperty.call(TYPES,e.type)?e.type:'other';}, label:function(k){return TYPES[k].icon+' '+fireTypeLabel(k);}},
+    {id:'fFactory', all:L('全部廠別','All factories','រោងចក្រ'), key:factoryOf, label:factoryName},
+    {id:'fZone', all:L('全部區域','All zones','គ្រប់តំបន់'), key:function(e){return e.zone||'__unlisted';}, label:function(k){return k==='__unlisted'?L('未指定區域','Unassigned zone','មិនកំណត់តំបន់'):zoneName(k);}}
+  ].map(function(f){f.values=fireMv(f.id);return f;});
+}
+function fireVisibleList(facets, omit){
+  facets=facets||fireListFacets();
+  var inp=document.getElementById('q'), q=String(inp&&inp.value||'').trim().toLowerCase();
+  return DB.filter(function(e){
+    if(!e||e._deleted)return false;
+    if(!facets.every(function(f){return f.id===omit||!f.values.length||f.values.indexOf(f.key(e))>=0;}))return false;
+    return !q||[e.code,e.name,e.nameEn,e.loc,fireTypeLabel(e.type,'zh'),fireTypeLabel(e.type,'en'),fireTypeLabel(e.type,'km')].some(function(s){return String(s||'').toLowerCase().indexOf(q)>=0;});
+  });
+}
+function firePaintListFacets(facets){
+  facets.forEach(function(f){
+    var el=document.getElementById(f.id);if(!el)return;
+    var counts=new Map();
+    fireVisibleList(facets,f.id).forEach(function(e){var k=f.key(e);counts.set(k,(counts.get(k)||0)+1);});
+    f.values.forEach(function(k){if(!counts.has(k))counts.set(k,0);});
+    var html='<option value="">'+SEC.esc(f.all)+'</option>'+Array.from(counts.keys()).sort(function(a,b){return f.label(a).localeCompare(f.label(b));}).map(function(k){return '<option value="'+SEC.esc(k)+'">'+SEC.esc(f.label(k)+' ('+counts.get(k)+')')+'</option>';}).join('');
+    if(el._fireFacetHtml!==html){el.innerHTML=html;el._fireFacetHtml=html;fireSetMv(el,f.values);}
+  });
+}
+function fireResetListFilters(){
+  ['fFactory','fZone','fTypeList'].forEach(function(id){fireSetMv(document.getElementById(id),[]);});
+  document.getElementById('q').value='';
+  renderList();
 }
 function toggleFireSelectAll(value) {
   var head=document.getElementById('fireSelectAll'), want=typeof value==='boolean'?value:true;
@@ -1010,11 +1044,14 @@ function deleteFireSelected() {
   SEC.AssetChanges.capture(TOOL,ASSET_CHANGES,before,DB);save();renderAll();SEC.scheduleAutoCloudSync(TOOL, 'fire-equipment-bulk-delete', ids.length);SEC.toast('🗑 '+L('已刪除 '+ids.length+' 項設備','Deleted '+ids.length+' item(s)','បានលុប '+ids.length),'ok');
 }
 function renderList() {
-  var list=fireVisibleList(), l=SEC.lang(), map=firePeriodInspectionMap(), tb=document.getElementById('tbList'),
+  var facets=fireListFacets(), list=fireVisibleList(facets), l=SEC.lang(), map=firePeriodInspectionMap(), tb=document.getElementById('tbList'),
       labels=[L('選取','Select','ជ្រើស'),L('編號','Code','លេខ'),L('設備','Equipment','ឧបករណ៍'),L('廠別／區域','Factory / Zone','រោងចក្រ / តំបន់'),L('位置','Location','ទីតាំង'),L('上次檢查','Last check','ពិនិត្យចុងក្រោយ'),L('標準日期','Standard date','កាលបរិច្ឆេទស្តង់ដារ'),L('檢查人','Inspector','អ្នកត្រួតពិនិត្យ'),L('本期檢查','Period result','លទ្ធផលរយៈពេល'),L('異常原因','Issue / remark','បញ្ហា / កំណត់ចំណាំ'),L('主檔狀態','Master status','ស្ថានភាពមេ'),L('編輯','Edit','កែ')];
   tb.innerHTML=list.length?list.map(function(e){var T=TYPES[e.type]||TYPES.other,p=map[e.id]||map[e.code]||{},r=p.result||'',ds=dueDate(e),dates=[];if(e.type==='ext'&&e.expiryDate)dates.push(L('過期','Expiry','ផុតកំណត់')+': '+e.expiryDate);if(e.type==='light'&&e.replacementDate)dates.push(L('更換','Replace','ប្តូរ')+': '+e.replacementDate);if(e.serviceDate)dates.push(L('服務','Service','សេវាកម្ម')+': '+e.serviceDate);if(!dates.length&&ds)dates.push(fireEquipmentDateLabel(e.type,l)+': '+ds);var thumb=e.photos&&e.photos[0]?'<img class="fire-eq-thumb" src="'+SEC.esc(e.photos[0])+'" alt="">':'';var cells=[
     '<input class="fire-select" type="checkbox" value="'+SEC.esc(e.id)+'">',thumb+'<code>'+SEC.esc(e.code||'—')+'</code>',T.icon+' '+SEC.esc(fireTypeLabel(e.type)),'<span class="factory-pill">'+SEC.esc(factoryName(factoryOf(e)))+'</span><br><small>'+SEC.esc(zoneName(e.zone))+'</small>',SEC.esc(locT(e)||'—'),SEC.esc(e.last||'—'),dates.length?dates.map(function(x){return '<span class="fire-service-label">'+SEC.esc(x)+'</span>';}).join(''):'<span class="hint">—</span>',SEC.esc(p.by||e.inspector||'—'),fireInspectionResultTag(r,l),r==='fault'?SEC.esc(p.note||'—'):'<span class="hint">—</span>',stLabel(statusOf(e)),'<button class="btn sm gh" onclick="openEdit(\''+SEC.esc(e.id)+'\')">✏️ '+SEC.esc(L('編輯','Edit','កែ'))+'</button> <button class="btn sm qr-mini" title="QR" onclick="showFireQr(\''+SEC.esc(e.id)+'\',\''+SEC.esc(e.code||'')+'\')">🔳</button>'];return '<tr>'+cells.map(function(c,i){return '<td data-label="'+SEC.esc(labels[i])+'">'+c+'</td>';}).join('')+'</tr>';}).join(''):'<tr><td colspan="12" class="empty">'+SEC.esc(SEC.T().noData)+'</td></tr>';
-  var head=document.getElementById('fireSelectAll');if(head){head.checked=false;head.indeterminate=false;}renderFireListKpi();
+  var head=document.getElementById('fireSelectAll');if(head){head.checked=false;head.indeterminate=false;}
+  firePaintListFacets(facets);
+  document.getElementById('fireListMatch').textContent=L('符合','Showing','បង្ហាញ')+' '+list.length+' / '+DB.filter(function(e){return e&&!e._deleted;}).length;
+  renderFireListKpi(list); firePhotoPanel(list);
 }
 
 /* ═══════════ 編輯 ═══════════ */
