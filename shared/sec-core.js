@@ -652,8 +652,8 @@ var SYNC_TEXT = {
   syncing: ['☁ 同步中…', '☁ Syncing…', '☁ កំពុងធ្វើសមកាលកម្ម…'],
   synced:  ['✅ 已上雲', '✅ Saved to cloud', '✅ បានរក្សាទុកក្នុងពពក'],
   checked: ['✅ 雲端已檢查', '✅ Cloud checked', '✅ បានពិនិត្យពពក'],
-  offline: ['📴 離線／未上雲', '📴 Offline / not in cloud', '📴 គ្មានអ៊ីនធឺណិត / មិនទាន់ដាក់ពពក'],
-  retry:   ['📴 離線／未上雲', '📴 Offline / not in cloud', '📴 គ្មានអ៊ីនធឺណិត / មិនទាន់ដាក់ពពក'],
+  offline: ['📴 裝置離線', '📴 Device offline', '📴 ឧបករណ៍គ្មានអ៊ីនធឺណិត'],
+  retry:   ['⚠ 同步未完成／待重試', '⚠ Sync incomplete / retry needed', '⚠ សមកាលកម្មមិនទាន់រួច / សូមសាកម្តងទៀត'],
 };
 var SYNC_LAST = { tool:'', state:'idle', detail:'' };
 function autoSyncText(state, detail) {
