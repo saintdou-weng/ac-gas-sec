@@ -3,13 +3,15 @@
 'use strict';
 const D=document,H=D.documentElement;
 if(!H.hasAttribute('data-sec-layout-order')||new URLSearchParams(location.search).has('qr'))return;
+const compact=D.querySelector('[data-sec-order-dock]');
 const labels={
  filter:['篩選','Filters','តម្រង'],cards:['統計卡片','Summary cards','កាតសង្ខេប'],photos:['照片','Photos','រូបថត'],charts:['圖表','Charts','ក្រាប'],list:['列表','Lists','បញ្ជី'],
  menu:['選單順序','Menu order','លំដាប់ម៉ឺនុយ'],sections:['區塊順序','Section order','លំដាប់ផ្នែក'],
+ modules:['模組','Modules','មុខងារ'],tabs:['分頁','Tabs','ផ្ទាំង'],blocks:['區塊','Sections','ផ្នែក'],
  locked:['🔒 調整','🔒 Reorder','🔒 រៀបលំដាប់'],lock:['🔓 鎖定順序','🔓 Lock order','🔓 ចាក់សោលំដាប់'],
  reset:['還原預設','Restore default','ស្ដារលំនាំដើម'],up:['上移','Move earlier','ផ្លាស់ទៅមុន'],down:['下移','Move later','ផ្លាស់ទៅក្រោយ'],fixed:['固定最後','Fixed at end','នៅចុងក្រោយ']
 };
-const memory=new Map(), controllers=new WeakMap();
+const memory=new Map(), controllers=new WeakMap(), liveControls=new Set();
 let queued=false;
 const word=k=>labels[k]?.[/^en/i.test(H.lang)?1:/^(km|kh)/i.test(H.lang)?2:0]||k;
 const node=(tag,cls,value)=>{const e=D.createElement(tag);if(cls)e.className=cls;if(value)e.textContent=value;return e;};
@@ -45,11 +47,17 @@ function control(host,scope,base,fixed,kind,layout,mount){
  if(!c){
    const root=node('div','sec-order-ui');root.setAttribute('role','group');
    const panel=node('div','sec-order-panel');
-   const toggle=btn('',()=>{const s=read(scope);s.locked=!s.locked;save(s);refresh(c);toggle.focus();});
-   root.append(toggle,panel);c={root,panel,toggle,scope};controllers.set(host,c);
+   const toggle=btn('',()=>{
+     const s=read(scope);s.locked=!s.locked;
+     if(compact&&!s.locked)for(const other of liveControls)if(other!==c&&!read(other.scope).locked){
+       const previous=read(other.scope);previous.locked=true;save(previous);refresh(other);
+     }
+     save(s);refresh(c);toggle.focus();
+   });
+   root.append(toggle,panel);c={root,panel,toggle,scope};controllers.set(host,c);liveControls.add(c);
  }
  if(!c.root.isConnected)mount(c.root);
- Object.assign(c,{base,fixed,kind,layout});
+ Object.assign(c,{base,fixed,kind,layout,host});
  refresh(c);
 }
 function refresh(c,focus){
@@ -60,7 +68,9 @@ function refresh(c,focus){
  if(c.signature!==signature){
    c.signature=signature;
    c.root.setAttribute('aria-label',word(c.kind));
-   c.toggle.textContent=(s.locked?word(c.kind)+' '+word('locked'):word('lock'));
+   const short=c.scope==='menu:modules'?'modules':c.kind==='menu'?'tabs':'blocks';
+   c.toggle.textContent=compact?(s.locked?'↕ '+word(short):word('lock')):(s.locked?word(c.kind)+' '+word('locked'):word('lock'));
+   c.toggle.setAttribute('aria-label',word(short)+' '+(s.locked?word('locked'):word('lock')));
    c.toggle.setAttribute('aria-expanded',String(!s.locked));
    c.panel.hidden=s.locked;
    c.panel.replaceChildren();
@@ -106,7 +116,7 @@ function menu(host){
  control(host,'menu:'+host.dataset.secOrderNav,movable,fixed,'menu',ids=>{
    const current=[...host.children].filter(e=>visible.includes(e));
    moveNodes(host,[...ids.map(id=>byId.get(id)),...fixed.map(x=>x.el)],current);
- },el=>host.after(el));
+ },el=>compact?compact.append(el):host.after(el));
 }
 function sections(host){
  const bar=host.querySelector(':scope > .sec-local-foldbar');
@@ -122,20 +132,24 @@ function sections(host){
  control(host,'sections:'+host.id,movable,fixed,'sections',ids=>{
    const current=[...host.children].filter(e=>nodes.includes(e));
    moveNodes(host,[...ids.map(id=>byId.get(id)),...fixed.map(x=>x.el)],current);
- },el=>bar.append(el));
+ },el=>compact?compact.append(el):bar.append(el));
 }
 function scan(){
  queued=false;
  D.querySelectorAll('[data-sec-order-nav]').forEach(menu);
  D.querySelectorAll('[data-sec-order-sections]').forEach(sections);
+ if(compact){
+   const fx=D.getElementById('sv-settings');if(fx&&fx.parentElement!==compact)compact.prepend(fx);
+   for(const c of liveControls)c.root.hidden=!c.host.getClientRects().length;
+ }
 }
 function queue(){if(queued)return;queued=true;requestAnimationFrame(scan);}
 function boot(){
- const css=node('style','','.sec-order-ui{margin:0 0 8px;min-width:0;color:var(--ink,#183446)}.sec-local-foldbar>.sec-order-ui{margin:0}.sec-order-ui .sec-order-panel[hidden]{display:none!important}.sec-order-panel{box-sizing:border-box;display:grid;gap:4px;width:min(100%,490px);margin-top:5px;padding:6px;border:1px solid #658197;border-radius:8px;background:var(--bg2,#edf5ff);color:var(--ink,#173044)}.sec-order-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:center;padding:1px 3px}.sec-order-item>span{overflow-wrap:anywhere}.sec-order-fixed{grid-template-columns:minmax(0,1fr) auto}.sec-order-ui .sec-order-btn{font:700 12px system-ui;padding:4px 8px;min-width:36px;min-height:36px;max-width:100%;color:#173044;background:#eaf0f7;border:1px solid #839aae;border-radius:7px;cursor:pointer}.sec-order-btn:disabled{opacity:.42;cursor:default}.sec-order-btn:focus-visible{outline:2px solid #58b2f1;outline-offset:1px}@media print{.sec-order-ui{display:none!important}}');
+ const css=node('style','','.sec-order-ui{margin:0 0 8px;min-width:0;color:var(--ink,#183446)}.sec-local-foldbar>.sec-order-ui{margin:0}.sec-order-ui .sec-order-panel[hidden]{display:none!important}.sec-order-panel{box-sizing:border-box;display:grid;gap:4px;width:min(100%,490px);margin-top:5px;padding:6px;border:1px solid #658197;border-radius:8px;background:var(--bg2,#edf5ff);color:var(--ink,#173044)}.sec-order-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:center;padding:1px 3px}.sec-order-item>span{overflow-wrap:anywhere}.sec-order-fixed{grid-template-columns:minmax(0,1fr) auto}.sec-order-ui .sec-order-btn{font:700 12px system-ui;padding:4px 8px;min-width:36px;min-height:36px;max-width:100%;color:#173044;background:#eaf0f7;border:1px solid #839aae;border-radius:7px;cursor:pointer}.sec-order-btn:disabled{opacity:.42;cursor:default}.sec-order-btn:focus-visible{outline:2px solid #58b2f1;outline-offset:1px}[data-sec-order-dock]{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-height:35px;margin:0 0 7px;position:relative;flex-wrap:wrap}[data-sec-order-dock]>#sv-settings{margin:0 auto 0 0;min-height:34px}[data-sec-order-dock]>.sec-order-ui{margin:0}[data-sec-order-dock]>.sec-order-ui[hidden]{display:none!important}[data-sec-order-dock] .sec-order-btn{font-size:11px;padding:3px 6px}[data-sec-order-dock] .sec-order-panel{position:absolute;z-index:25;top:100%;right:0;min-width:min(290px,100%);max-width:100%;box-shadow:0 8px 20px #12283844}[data-sec-order-dock] .sec-order-panel[hidden]{display:none!important}@media print{.sec-order-ui,[data-sec-order-dock]{display:none!important}}');
  D.head.append(css);
  new MutationObserver(ms=>{
-   if(ms.some(x=>!x.target.closest?.('.sec-order-ui')&&(x.type==='attributes'||[...x.addedNodes,...x.removedNodes].some(n=>n.nodeType===1&&!n.matches('.sec-order-ui')))))queue();
- }).observe(H,{subtree:true,childList:true,attributes:true,attributeFilter:['lang','hidden']});
+   if(ms.some(x=>!x.target.closest?.('.sec-order-ui')&&(x.type==='attributes'?(x.attributeName!=='style'||x.target.matches('.page,[id^="mod-"]')):[...x.addedNodes,...x.removedNodes].some(n=>n.nodeType===1&&!n.matches('.sec-order-ui')))))queue();
+ }).observe(H,{subtree:true,childList:true,attributes:true,attributeFilter:['lang','hidden','style']});
  queue();
 }
 if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
