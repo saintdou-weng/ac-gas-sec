@@ -63,11 +63,13 @@ function scan(){
    if(old.tabIndex!==-1)old.tabIndex=-1;
    if(old.getAttribute('aria-hidden')!=='true')old.setAttribute('aria-hidden','true');
  }
- hide(palette,!old);put(palette,'🎨 '+label('palette'));
+ /* 12/20 驗收：同一列已有共用「頁面工具」的調色盤時，不再多一顆「🎨 調色盤」 */
+ const shared=D.querySelector('.psj-shared-tools>button[data-psj-compact-tool="pal"]:not([hidden])');
+ hide(palette,!old||!!shared);put(palette,'🎨 '+label('palette'));
 }
 function queue(){if(!queued){queued=true;requestAnimationFrame(scan);}}
 new MutationObserver(events=>{
- if(events.some(e=>e.attributeName==='lang'||(!e.target.closest?.('.sec-module-order-dialog,[data-sec-module-toolbar]')&&
+ if(events.some(e=>e.attributeName==='lang'||[...e.addedNodes].some(n=>n.nodeType===1&&n.classList?.contains('psj-shared-tools'))||(!e.target.closest?.('.sec-module-order-dialog,[data-sec-module-toolbar]')&&
    [...e.addedNodes,...e.removedNodes].some(n=>n.nodeType===1))))queue();
 }).observe(H,{subtree:true,childList:true,attributes:true,attributeFilter:['lang']});
 queue();
