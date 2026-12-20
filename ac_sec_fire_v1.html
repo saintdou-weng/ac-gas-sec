@@ -2379,7 +2379,7 @@ function firePhotoChart(){SEC.PhotoChart.open({L:L,title:L('消防設備照片�
   apply:function(e,d,x){x=x||{};var ok=window.VRTPhotoStd?VRTPhotoStd.add(e,d,{max:4,stage:x.stage,old:x.old}):(function(){var ph=Array.isArray(e.photos)?e.photos:[];if(ph[0]===d)return false;e.photos=[d].concat(ph.filter(function(p){return p!==d;})).slice(0,4);return true;})();if(!ok)return false;e.updatedAt=new Date().toISOString();if(SEC.clearDeleted)SEC.clearDeleted(TOOL,e);return true;},
   done:async function(n){if(!n)return;ensureFireSyncKeys();await save();renderAll();SEC.scheduleAutoCloudSync(TOOL,'fire-photo-chart',n+' photos');}});}
 </script>
-<script src="./shared/sec-smart-equipment-photo.js?v=20261207.2"></script>
+<script src="./shared/sec-smart-equipment-photo.js?v=20261220.1"></script>
 <script>(function(){const ids=["cDate","e_assetDate","e_last","qrFireDate"];function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}function cap(){for(const id of ids){const e=document.getElementById(id);if(e&&e.max!==today())e.max=today();}}window.SECRecordDateOK=function(ids){for(const id of ids){const e=document.getElementById(id);if(e&&e.value&&e.value>today()){SEC.toast(SEC.L?SEC.L('實際紀錄不可超過今天','Actual record date cannot be in the future','កាលបរិច្ឆេទមិនអាចលើសថ្ងៃនេះ'):'Actual record date cannot be in the future','warn');e.focus();return false;}}return true;};cap();new MutationObserver(cap).observe(document.body,{childList:true,subtree:true});document.addEventListener('focusin',cap);})();</script><script src="https://saintdou-weng.github.io/ac-ga-exp/shared/vrt-multi-filter.js?v=20261215.fire"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
