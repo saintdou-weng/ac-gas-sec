@@ -4,7 +4,7 @@
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>保安巡邏 Patrol v2 | AC Security</title>
+<title>保安巡邏 Patrol v2 | PSJ Security</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+Khmer:wght@400;600&display=swap" rel="stylesheet">
@@ -518,7 +518,7 @@ function patrolDedupe(){
 }
 
 /* ═══════════ 初始化 ═══════════ */
-document.getElementById('hdr').innerHTML = SEC.headerHtml('🚨', '保安巡邏', 'AC SECURITY · PATROL v2');
+document.getElementById('hdr').innerHTML = SEC.headerHtml('🚨', '保安巡邏', 'PSJ SECURITY · PATROL v2');
 document.getElementById('pnavHost').innerHTML = SEC.periodNavHtml('pnav');
 SEC.bindHeader(TOOL, { onUpload: function () { return guardClick('up', doUpload); }, onDownload: function () { return guardClick('down', doDownload); }, onTelegram: function () { return guardClick('tg', openPatrolTelegram); }, onSmartImport: impWand });
 paintPatrolPeriod = SEC.bindPeriodNav('pnav', PER, function () { renderAll(); });
@@ -556,7 +556,7 @@ document.getElementById('patrolConfirmCard').addEventListener('change', function
 function applyPatrolLang() {
   var l = SEC.lang(), h = document.querySelector('.hdr-t1');
   if (h) h.textContent = t('保安巡邏', 'Security Patrol', 'ការល្បាតសន្តិសុខ');
-  document.title = t('保安巡邏', 'Security Patrol', 'ការល្បាតសន្តិសុខ') + ' | AC Security';
+  document.title = t('保安巡邏', 'Security Patrol', 'ការល្បាតសន្តិសុខ') + ' | PSJ Security';
   document.querySelectorAll('[data-ph-zh]').forEach(function (el) {
     el.placeholder = el.getAttribute('data-ph-' + l) || el.getAttribute('data-ph-en') || el.getAttribute('data-ph-zh');
   });

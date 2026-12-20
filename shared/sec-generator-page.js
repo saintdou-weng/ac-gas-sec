@@ -2,14 +2,14 @@
 'use strict';
 const S=window.SEC,L=(...v)=>S.L(...v),title=()=>L('發電機供電紀錄','Generator power log','កំណត់ត្រាម៉ាស៊ីនភ្លើង');
 let page;
-document.getElementById('hdr').innerHTML=S.headerHtml('⚡',title(),'AC SECURITY');
+document.getElementById('hdr').innerHTML=S.headerHtml('⚡',title(),'PSJ SECURITY');
 S.bindHeader('passes',{onUpload:()=>page?.upload(),onDownload:()=>page?.download()});
 for(const id of ['btnHub','btnReport']){
   const b=document.getElementById(id);if(b)b.style.display='none';
   document.querySelectorAll('[data-proxy="'+id+'"]').forEach(e=>{e.style.display='none';});
 }
 window.onLangChange=()=>{
-  document.title=title()+' | AC Security';
+  document.title=title()+' | PSJ Security';
   const heading=document.querySelector('.hdr-t1');if(heading)heading.textContent=title();
   window.dispatchEvent(new Event('sec-access-language'));page?.render();
 };

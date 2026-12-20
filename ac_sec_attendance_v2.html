@@ -4,7 +4,7 @@
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>保安出勤 Attendance | AC Security</title>
+<title>保安出勤 Attendance | PSJ Security</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+Khmer:wght@400;600&display=swap" rel="stylesheet">
@@ -384,7 +384,7 @@ function daysInMonth() {
 }
 function hrDay() { return Number(document.getElementById('hrDay').value) || 12; }
 
-document.getElementById('hdr').innerHTML = SEC.headerHtml('🕐', '保安出勤', 'AC SECURITY · ATTENDANCE');
+document.getElementById('hdr').innerHTML = SEC.headerHtml('🕐', '保安出勤', 'PSJ SECURITY · ATTENDANCE');
 document.getElementById('pnavHost').innerHTML = SEC.periodNavHtml('pnav');
 SEC.bindHeader(TOOL, { onUpload: function () { return guardClick('up', doUpload); }, onDownload: function () { return guardClick('down', doDownload); }, onTelegram: function () { return guardClick('tg', openAttendanceTelegram); }, onSmartImport: impExcel });
 PER.setMode('month');
@@ -403,7 +403,7 @@ window.onmouseup = function () { DRAGGING = false; };
 function applyAttLang() {
   var h = document.querySelector('.hdr-t1');
   if (h) h.textContent = t('保安出勤', 'Security Attendance', 'វត្តមានសន្តិសុខ');
-  document.title = t('保安出勤', 'Security Attendance', 'វត្តមានសន្តិសុខ') + ' | AC Security';
+  document.title = t('保安出勤', 'Security Attendance', 'វត្តមានសន្តិសុខ') + ' | PSJ Security';
   document.getElementById('importHelp').innerHTML = t(
     '<b>匯入格式</b>：第一欄姓名（或工號），其後每欄一天（1、2、3… 或日期），格內填 W/O/R/L/A/H 或上下班時間。也接受「姓名 / 日期 / 狀態」三欄的長格式，會自動判斷。<br><b>人員來源</b>：出勤表的人員直接讀「保安人員」模組的名冊；在人員模組新增或離職，這裡按「⋯ 更多 → 🔄 同步人員名冊」就會更新。',
     '<b>Import format</b>: first column is the name (or ID), then one column per day (1, 2, 3… or dates) containing W/O/R/L/A/H or clock times. A long "name / date / status" layout is also detected automatically.<br><b>People</b>: the roster comes from the Security Personnel module; after adding or removing someone there, use "⋯ More → 🔄 Sync roster" here.',

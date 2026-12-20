@@ -4,7 +4,7 @@
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>消防設備 | AC Security</title>
+<title>消防設備 | PSJ Security</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+Khmer:wght@400;600&display=swap" rel="stylesheet">
@@ -721,7 +721,7 @@ function fireNavigatePeriod(){var d=SEC.ymd(PER.at),today=fireTodayDate();if(d>t
  return fireSelectInspectionDay(d,PER.mode);}
 
 /* ═══════════ 初始化 ═══════════ */
-document.getElementById('hdr').innerHTML = SEC.headerHtml('🧯', '消防設備', 'AC SECURITY · FIRE');
+document.getElementById('hdr').innerHTML = SEC.headerHtml('🧯', '消防設備', 'PSJ SECURITY · FIRE');
 document.getElementById('pnavHost').innerHTML = SEC.periodNavHtml('pnav');
 SEC.bindHeader(TOOL, { onUpload: doUpload, onDownload: doDownload, onTelegram: openFireTelegram, onSmartImport: impExcel });
 var firePaintPeriod = SEC.bindPeriodNav('pnav', PER, fireNavigatePeriod);
@@ -2170,7 +2170,7 @@ function applyFireLanguage() {
   SEC.applyI18n(document); paintPnavLang(); renderFireImpLog(); fillZoneSelects(); syncFireServiceLabel(); paintFireEditBanner(); paintFireInspCount();
   var title=L('消防設備','Fire Equipment','ឧបករណ៍ពន្លត់អគ្គិភ័យ');
   var t1=document.querySelector('.hdr-t1');if(t1)t1.textContent=title;
-  document.title=(QR_FIRE_INFO.mode?L('消防 QR 巡檢','Fire QR inspection','ត្រួតពិនិត្យអគ្គិភ័យតាម QR'):title)+' | AC Security';
+  document.title=(QR_FIRE_INFO.mode?L('消防 QR 巡檢','Fire QR inspection','ត្រួតពិនិត្យអគ្គិភ័យតាម QR'):title)+' | PSJ Security';
   var mt=document.getElementById('mTitle');if(mt){var e=EDIT_ID?DB.filter(function(x){return x.id===EDIT_ID;})[0]:null;mt.textContent=e?L('編輯設備','Edit equipment','កែឧបករណ៍')+' · '+(e.code||''):L('新增設備','New equipment','ឧបករណ៍ថ្មី');}
   if (QR_FIRE_INFO.mode) qrFireLangRefresh();
 }
@@ -2355,7 +2355,7 @@ async function fireQrStart(){
   var root=document.createElement('div');root.id='qrFireRoot';document.body.appendChild(root);
   root.innerHTML=qrFireLangBar()+'<div id="qrFireMsg"></div><div id="qrFireBody"></div>';
   root.querySelectorAll('.qr-lang .lb').forEach(function(b){b.onclick=function(){SEC.setLang(b.dataset.l);};});
-  document.title=L('消防 QR 巡檢','Fire QR inspection','ត្រួតពិនិត្យអគ្គិភ័យតាម QR')+' | AC Security';
+  document.title=L('消防 QR 巡檢','Fire QR inspection','ត្រួតពិនិត្យអគ្គិភ័យតាម QR')+' | PSJ Security';
   if(!QR_FIRE_INFO.token){document.getElementById('qrFireBody').innerHTML='<div class="qr-card"><b>❌ '+t3('舊 QR 或 QR 不完整','Old or incomplete QR','QR ចាស់ ឬមិនពេញលេញ')+'</b><p>'+t3('請回完整平台重新產生 QR。','Generate a new QR from the full platform.','សូមបង្កើត QR ថ្មីពីវេទិកាពេញលេញ។')+'</p></div>';return;}
   await qrFireLoad();
 }

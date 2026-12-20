@@ -2100,7 +2100,7 @@ function headerHtml(icon, title, sub) {
   return '<div class="hdr">' +
     '<div class="hdr-top">' +
       '<div class="hdr-ic">' + icon + '</div>' +
-      '<div class="hdr-title">' + i18nText(title, 'hdr-t1') + i18nText(sub || 'AC SECURITY PLATFORM', 'hdr-t2') + '</div>' +
+      '<div class="hdr-title">' + i18nText(title, 'hdr-t1') + i18nText(sub || 'PSJ SECURITY PLATFORM', 'hdr-t2') + '</div>' +
       '<div class="hdr-right">' +
         '<div class="lang-sw" role="group" aria-label="Language">' +
           /* en/km 模式畫面不可出現中文：中文鈕在 en/km 顯示「ZH」。 */

@@ -5,7 +5,7 @@
 <script src="./shared/sec-local-layout-order-v1.js?v=20261219.3" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>貨櫃出入 | AC Security</title>
+<title>貨櫃出入 | PSJ Security</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+Khmer:wght@400;600&display=swap" rel="stylesheet">
@@ -519,7 +519,7 @@ function containerDedupe(){
 }
 
 /* ═══════════ 初始化 ═══════════ */
-document.getElementById('hdr').innerHTML = SEC.headerHtml('🚛', '貨櫃出入', 'AC SECURITY · CONTAINER · 20260929');
+document.getElementById('hdr').innerHTML = SEC.headerHtml('🚛', '貨櫃出入', 'PSJ SECURITY · CONTAINER · 20260929');
 document.getElementById('pnavHost').innerHTML = SEC.periodNavHtml('pnav');
 SEC.bindHeader(TOOL, { onUpload: doUpload, onDownload: doDownload, onTelegram: openContainerTelegram, onSmartImport: tkImp });
 SEC.bindPeriodNav('pnav', PER, function () { renderAll(); });
@@ -628,7 +628,7 @@ function containerLangRefresh() {
   paintPnavLang(); renderTkLog();
   var title = L('貨櫃出入', 'Container In/Out', 'ចេញចូលកុងតឺន័រ');
   var t1 = document.querySelector('.hdr-t1'); if (t1) t1.textContent = title;
-  document.title = title + ' | AC Security';
+  document.title = title + ' | PSJ Security';
   updateCiStat(); paintEditBanners();
   var tt = document.getElementById('tkTitle'); if (tt) tt.textContent = TK_EDIT ? L('編輯貨櫃車紀錄', 'Edit truck record', 'កែកំណត់ត្រារថយន្ត') : L('新增貨櫃車紀錄', 'New truck record', 'កំណត់ត្រារថយន្តថ្មី');
   if (QR_CONT_INFO.mode) qrContainerLangRefresh();
@@ -1762,7 +1762,7 @@ function qrContainerLangRefresh(){
   root.querySelectorAll('.qr-lang .lb').forEach(function(b){b.classList.toggle('on',b.dataset.l===SEC.lang());});
   var h=document.getElementById('qrContTitle');if(h)h.textContent=containerQrTitle(qrContMode());
   var ed=document.getElementById('qrContExp');if(ed&&QR_CONT_DATA)ed.textContent=qrContainerScopeText(QR_CONT_DATA);
-  document.title=L('貨櫃 QR 更新','Container QR update','ធ្វើបច្ចុប្បន្នភាពកុងតឺន័រតាម QR')+' | AC Security';
+  document.title=L('貨櫃 QR 更新','Container QR update','ធ្វើបច្ចុប្បន្នភាពកុងតឺន័រតាម QR')+' | PSJ Security';
   qrContainerPaintPhotos();
 }
 function qrContainerScopeText(d){
@@ -1920,7 +1920,7 @@ async function containerQrStart(){
   document.getElementById('hdr').style.display='none';document.querySelector('.wrap').style.display='none';document.body.classList.add('qr-only');
   var root=document.createElement('div');root.id='qrContainerRoot';document.body.appendChild(root);
   root.innerHTML=qrContainerLangBar()+'<div id="qrContMsg"></div><div id="qrContBody"></div>';qrContainerBindLang(root);
-  document.title=L('貨櫃 QR 更新','Container QR update','ធ្វើបច្ចុប្បន្នភាពកុងតឺន័រតាម QR')+' | AC Security';
+  document.title=L('貨櫃 QR 更新','Container QR update','ធ្វើបច្ចុប្បន្នភាពកុងតឺន័រតាម QR')+' | PSJ Security';
   if(!QR_CONT_INFO.token){document.getElementById('qrContBody').innerHTML='<div class="qr-card"><b>❌ '+t3('舊 QR 或 QR 不完整','Old or incomplete QR','QR ចាស់ ឬមិនពេញលេញ')+'</b><p>'+t3('請回完整平台重新產生 QR。','Generate a new QR from the full platform.','សូមបង្កើត QR ថ្មីពីវេទិកាពេញលេញ។')+'</p></div>';return;}
   await qrContainerLoad();
 }

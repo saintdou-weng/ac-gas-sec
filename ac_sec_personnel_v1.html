@@ -4,7 +4,7 @@
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Security Personnel | AC Security</title>
+<title>Security Personnel | PSJ Security</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+Khmer:wght@400;600&display=swap" rel="stylesheet">
@@ -244,7 +244,7 @@ function trData(s, lang) {
 function applyPageLang() {
   var t = L('保安人員', 'Security Personnel', 'បុគ្គលិកសន្តិសុខ');
   var h = document.querySelector('.hdr-t1'); if (h) h.textContent = t;
-  document.title = t + ' | AC Security';
+  document.title = t + ' | PSJ Security';
   var k = document.getElementById('cKind'), cur = k.value || 'join';
   k.innerHTML = ['join','resign','remove','transfer','shift','promote','update'].map(function (x) { return '<option value="' + x + '">' + KIND[x].icon + ' ' + SEC.esc(kindName(x)) + '</option>'; }).join('');
   k.value = cur;
@@ -286,7 +286,7 @@ var KIND = {
   update : { icon:'✏️', zh:'資料更新', en:'Update',         km:'ធ្វើបច្ចុប្បន្នភាព' },
 };
 
-document.getElementById('hdr').innerHTML = SEC.headerHtml('👮', L('保安人員', 'Security Personnel', 'បុគ្គលិកសន្តិសុខ'), 'AC SECURITY · PERSONNEL');
+document.getElementById('hdr').innerHTML = SEC.headerHtml('👮', L('保安人員', 'Security Personnel', 'បុគ្គលិកសន្តិសុខ'), 'PSJ SECURITY · PERSONNEL');
 SEC.bindHeader(TOOL, { onUpload: doUpload, onDownload: doDownload, onTelegram: openPersonnelTelegram, onSmartImport: impExcel });
 /* 期間導覽由 sec-core 以當時語言產生；切換語言時重畫。 */
 function paintLangWidgets() {

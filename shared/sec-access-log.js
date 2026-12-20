@@ -307,7 +307,7 @@ function filterForm(){
 }
 function render(){
   if(!ready)return;
-  document.title=accessTitle()+' | AC Security';
+  document.title=accessTitle()+' | PSJ Security';
   const heading=document.querySelector('.hdr-t1');
   if(heading)heading.textContent=accessTitle();
   paintNav();setHeaderTools();
@@ -739,7 +739,7 @@ async function readSummary(){
     if(page==='summary')renderList();
   }catch(err){summarySynced=false;S.bootError(err);}
 }
-$('hdr').innerHTML=S.headerHtml('🚪',accessTitle(),'AC SECURITY');
+$('hdr').innerHTML=S.headerHtml('🚪',accessTitle(),'PSJ SECURITY');
 S.bindHeader(TOOL,{onUpload:upload,onDownload:download,onSmartImport:()=>scan(false)});
 S.registerAutoUploader(TOOL,upload);
 S.registerAutoDownloader(TOOL,download);

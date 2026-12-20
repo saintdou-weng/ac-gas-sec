@@ -4,7 +4,7 @@
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Security Expense | AC Security</title>
+<title>Security Expense | PSJ Security</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+Khmer:wght@400;600&display=swap" rel="stylesheet">
@@ -256,7 +256,7 @@ function statusText(r, lang) {
 function applyPageLang() {
   var t = L('保安費用', 'Security Expense', 'ចំណាយសន្តិសុខ');
   var h = document.querySelector('.hdr-t1'); if (h) h.textContent = t;
-  document.title = t + ' | AC Security';
+  document.title = t + ' | PSJ Security';
   var cat = document.getElementById('nCat'), cur = cat.value;
   cat.innerHTML = CATS.map(function (c) { return '<option value="' + SEC.esc(c[0]) + '">' + SEC.esc(L(c[1], c[2], c[3])) + '</option>'; }).join('');
   if (cur) cat.value = cur;
@@ -285,7 +285,7 @@ function expenseDedupe(){
 }
 function live() { return DB.filter(function (r) { return r && !r._deleted; }); }
 
-document.getElementById('hdr').innerHTML = SEC.headerHtml('💰', L('保安費用', 'Security Expense', 'ចំណាយសន្តិសុខ'), 'AC SECURITY · EXPENSE');
+document.getElementById('hdr').innerHTML = SEC.headerHtml('💰', L('保安費用', 'Security Expense', 'ចំណាយសន្តិសុខ'), 'PSJ SECURITY · EXPENSE');
 SEC.bindHeader(TOOL, { onUpload: doUpload, onDownload: doDownload, onTelegram: openExpenseTelegram, onSmartImport: impFee });
 /* 期間導覽與核可路徑由 sec-core 以當時語言產生；切換語言時重畫。 */
 function paintLangWidgets() {

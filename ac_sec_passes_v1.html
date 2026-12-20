@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Passes & Equipment Use | AC Security</title>
+<title>Passes & Equipment Use | PSJ Security</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+Khmer:wght@400;600&display=swap" rel="stylesheet">
@@ -48,7 +48,7 @@ if (typeof SEC === 'undefined') {
 var TOOL = 'passes', INST = null;
 function L(zh, en, km) { return SEC.L(zh, en, km); }
 function pageTitle() { return L('證件・設備使用', 'Passes & Equipment Use', 'ប័ណ្ណ និងការប្រើឧបករណ៍'); }
-document.getElementById('hdr').innerHTML = SEC.headerHtml('🪪', pageTitle(), 'AC SECURITY · PASSES / FORKLIFT / GENERATOR / DIESEL');
+document.getElementById('hdr').innerHTML = SEC.headerHtml('🪪', pageTitle(), 'PSJ SECURITY · PASSES / FORKLIFT / GENERATOR / DIESEL');
 SEC.bindHeader(TOOL, {
   onUpload: function () { return INST ? INST.upload() : null; },
   onDownload: function () { return INST ? INST.download() : null; }
@@ -60,7 +60,7 @@ SEC.bindHeader(TOOL, {
 });
 function applyPageLang() {
   var h = document.querySelector('.hdr-t1'); if (h) h.textContent = pageTitle();
-  document.title = pageTitle() + ' | AC Security';
+  document.title = pageTitle() + ' | PSJ Security';
   if (INST) INST.render();
 }
 window.onLangChange = applyPageLang;

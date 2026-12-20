@@ -4,7 +4,7 @@
 <script src="./shared/sec-section-fold-v2.js?v=20261219.4" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CCTV 監控 | AC Security</title>
+<title>CCTV 監控 | PSJ Security</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Sans+Khmer:wght@400;600&display=swap" rel="stylesheet">
@@ -462,7 +462,7 @@ function paintCctvSyncStatus() {
   el.style.color = st.kind === 'err' ? 'var(--err)' : st.kind === 'warn' ? 'var(--warn)' : 'var(--ink2)';
 }
 
-document.getElementById('hdr').innerHTML = SEC.headerHtml('📷', 'CCTV 監控', 'AC SECURITY · CCTV');
+document.getElementById('hdr').innerHTML = SEC.headerHtml('📷', 'CCTV 監控', 'PSJ SECURITY · CCTV');
 document.getElementById('pnavHost').innerHTML = SEC.periodNavHtml('pnav');
 SEC.bindHeader(TOOL, { onUpload: function () { return guardClick('up', doUpload); }, onDownload: function () { return guardClick('down', doDownload); }, onTelegram: function(){return guardClick('tg', function(){return document.querySelector('#tabs .tab.on[data-p="list"]')?openCctvChangesTelegram():openCctvTelegram();});}, onSmartImport: impExcel });
 paintCctvPeriod = SEC.bindPeriodNav('pnav', PER, cctvNavigatePeriod);
@@ -705,7 +705,7 @@ function fillZones() {
 function applyCctvPageLanguage() {
   var h = document.querySelector('.hdr-t1');
   if (h) h.textContent = t('CCTV 監控', 'CCTV Monitoring', 'ការត្រួតពិនិត្យ CCTV');
-  document.title = t('CCTV 監控', 'CCTV Monitoring', 'ការត្រួតពិនិត្យ CCTV') + ' | AC Security';
+  document.title = t('CCTV 監控', 'CCTV Monitoring', 'ការត្រួតពិនិត្យ CCTV') + ' | PSJ Security';
   paintCctvSyncStatus();
 }
 /* ═══ 2026-11-26：舊巡檢紀錄對回重建的攝影機（刪掉又重新加回的同編號攝影機 id 會變，舊紀錄才會變「待確認」） ═══ */
