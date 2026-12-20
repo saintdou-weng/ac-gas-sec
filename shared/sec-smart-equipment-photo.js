@@ -43,6 +43,48 @@ function inspectionPlan(current,photos,result,note){
  return {...current,r:result,n:String(note||''),photos:all};
 }
 const issues=[['標籤破損／模糊','Label damaged / unclear','ស្លាកខូច'],['壓力異常','Pressure issue','សម្ពាធមិនប្រក្រតី'],['插銷／封條問題','Pin / seal issue','បញ្ហាសោសុវត្ថិភាព'],['瓶身損傷／鏽蝕','Damage / corrosion','ខូច / ច្រេះ'],['有效日期問題','Expiry / service date','កាលបរិច្ឆេទផុតកំណត់'],['阻礙物／通道不清','Obstruction','មានឧបសគ្គ'],['設備缺失／故障','Missing / malfunction','បាត់ / ខូច'],['其他','Other','ផ្សេងៗ']];
+/* AI code reading (fire only): the shared Gemini Smart Scan backend used by the other platforms' photo imports.
+   Only an exact inventory code counts as a match; when the photo shows no code the row stays blank for a person to choose. */
+const SMART_URL='https://script.google.com/macros/s/AKfycbwlalSt7n7SD7g5YlZB8MNZ7G3jr_hqC9NVrFxtIde7YW7o1Sr_opopXcHDZRNZrDrZ/exec';
+const smartUrl=()=>{try{return g.VRT_SMART_SCAN_URL||g.localStorage?.getItem('vrt_smart_scan_url')||SMART_URL;}catch(e){return SMART_URL;}};
+const within=(p,ms,msg)=>new Promise((res,rej)=>{const t=setTimeout(()=>rej(Error(msg)),ms);p.then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function aiPost(body,ms){const url=smartUrl();if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url))return Promise.reject(Error('not_configured'));
+ return within(g.fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),redirect:'follow'}).then(r=>r.json()),ms,'AI timeout');}
+let aiHealth=null;
+function aiReady(){return aiHealth||(aiHealth=aiPost({action:'health'},12000).then(h=>h&&h.ok&&h.ready&&h.mode!=='mock'?h:null).catch(()=>{aiHealth=null;return null;}));}
+const KINDS=[['ext','fire extinguisher'],['hose','fire hose reel cabinet'],['alarm','fire alarm bell or call point'],['light','emergency or exit light'],['smoke','smoke detector'],['other','other']];
+const WHERE=[['box','box or stand under the item'],['floor','floor marking'],['wall','wall label or sign'],['cabinet','cabinet frame or door'],['tag','hanging inspection tag or sticker'],['none','no code visible']];
+function codeRanges(items){const by=new Map();for(const x of items){const m=norm(codeOf(x)).match(/^([A-Z]+)(\d+)$/);if(!m)continue;const o=by.get(m[1])||{n:[],w:m[2].length,t:x.type||''};o.n.push(+m[2]);by.set(m[1],o);}
+ const kind=t=>(KINDS.find(k=>k[0]===t)||[0,t])[1];
+ return [...by].map(([p,o])=>p+String(Math.min(...o.n)).padStart(o.w,'0')+'-'+p+String(Math.max(...o.n)).padStart(o.w,'0')+(o.t?' '+kind(o.t):'')).join('; ');}
+async function aiImage(blob){const u=URL.createObjectURL(blob);try{const im=await new Promise((res,rej)=>{const x=new Image();x.onload=()=>res(x);x.onerror=()=>rej(Error('Photo unreadable'));x.src=u;});
+ const w=im.naturalWidth,h=im.naturalHeight,k=Math.min(1,1800/Math.max(w,h)),c=el('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+ const d=c.toDataURL('image/jpeg',.86).split(',')[1];c.width=c.height=1;return d;}finally{URL.revokeObjectURL(u);}}
+function aiRequest(items,data){return {action:'extract',module:'generic',mime:'image/jpeg',data,
+ title:'Photo of one piece of fire safety equipment (not a form). Return exactly one row for the main item.',
+ hint:('Codes in use: '+codeRanges(items)+'. Read the code exactly as written, e.g. FE03 or HR02, from the box, stand, floor, wall, cabinet or the hanging tag. Stencils may be worn: if any digit is not certain, leave code empty. If no code is visible, code empty and where=none. Never guess a code from the location or the look of the item.').slice(0,600),
+ fields:[{key:'code',label:'Equipment code visible in the photo',type:'text'},{key:'kind',label:'What the main item is',type:'option',options:KINDS},{key:'where',label:'Where the code is written',type:'option',options:WHERE}]};}
+/* Returns null when AI is not available (caller falls back to on-device OCR). */
+async function aiCode(blob,items){
+ if(!await aiReady())return null;const body=aiRequest(items,await aiImage(blob));
+ let rep=await aiPost(body,120000);
+ if(rep&&!rep.ok&&rep.code==='minute_limit'){await sleep(61000-Date.now()%60000);rep=await aiPost(body,120000);}
+ if(!rep||!rep.ok||rep.mock)return null;
+ const row=(rep.rows||[])[0]||{values:{},uncertain:['code']},v=row.values||{},unsure=(row.uncertain||[]).includes('code');
+ const code=norm(v.code),kind=KINDS.some(k=>k[0]===v.kind)?v.kind:'',where=WHERE.some(k=>k[0]===v.where)?v.where:'';
+ const hits=code?items.filter(x=>norm(codeOf(x))===code):[];
+ const typeOk=x=>!kind||kind==='other'||!x.type||x.type===kind;
+ return {raw:String(v.code||'').trim(),code,kind,where,unsure,hits,typeOk:hits.length===1&&typeOk(hits[0])};
+}
+/* What the row says, and which device (if any) is preselected. */
+function aiDecision(ai,tr){
+ const whereTxt={box:tr('箱子／架子','box / stand','ប្រអប់'),floor:tr('地上','floor','ដី'),wall:tr('牆上','wall','ជញ្ជាំង'),cabinet:tr('箱框／門','cabinet','ទូ'),tag:tr('吊牌','tag','ស្លាក')}[ai.where]||'';
+ if(ai.hits.length===1&&ai.typeOk)return {pick:ai.hits,msg:tr('AI 辨識：','AI read: ','AI អាន៖ ')+codeOf(ai.hits[0])+(whereTxt?'（'+whereTxt+'）':'')+(ai.unsure?tr('，不太確定，請核對',' — not sure, please check',' សូមពិនិត្យ'):'')};
+ if(ai.hits.length===1)return {pick:[],msg:tr('AI 讀到 ','AI read ','AI អាន ')+codeOf(ai.hits[0])+tr('，但照片看起來不是這類設備，請手選',' but the photo looks like another kind of item; choose manually',' សូមជ្រើស')};
+ if(ai.raw)return {pick:[],msg:tr('AI 讀到「','AI read "','AI អាន "')+ai.raw+tr('」，清單沒有這個編號，請手選','", which is not in the list; choose manually','" មិនមានក្នុងបញ្ជី')};
+ return {pick:[],msg:tr('照片裡看不到編號，請手選（下次把箱子／地上編號或吊牌一起拍進去）','No code visible in the photo; choose manually (next time include the box, floor code or tag)','មិនឃើញលេខ សូមជ្រើស')};
+}
 let worker=null,loading=null,dlg=null;
 function loadScript(url){return new Promise((res,rej)=>{const s=el('script');s.src=url;s.onload=res;s.onerror=()=>{s.remove();rej(Error('Recognition component unavailable'));};document.head.append(s);});}
 async function recognize(blob){
@@ -83,7 +125,7 @@ function open(mode,initialId){
  const list=el('div');list.className='ssp-list';body.append(list);
  function row(rec,preId,matched){
   const url=URL.createObjectURL(rec.blob);urls.push(url);const card=el('section');card.className='ssp-row';const image=el('img');image.src=url;image.loading='lazy';image.alt='Equipment photo';const link=el('a');link.href=url;link.target='_blank';link.rel='noopener';link.append(image);card.append(link);const details=el('div');details.className='ssp-details';card.append(details);details.append(el('strong',rec.src||'Photo'));const select=selector(rec.fullPage?'':preId||(matched.length===1?String(matched[0].id):''));
-  details.append(el('small',rec.fullPage?tr('整頁影像，請人工確認後選擇','Full page image; manually verify and select','ផ្ទៀងផ្ទាត់ដោយដៃ'):preId?tr('已指定設備，請確認','Selected device; verify','ផ្ទៀងផ្ទាត់'):matched.length===1?tr('辨識候選：','Detected candidate: ','លេខ៖ ')+codeOf(matched[0]):matched.length>1?tr('多個候選，須手選','Multiple candidates; select manually','ជ្រើសដោយដៃ'):tr('未辨識，請手選設備','Not recognized; select manually','ជ្រើសដោយដៃ')));
+  details.append(el('small',rec.msg&&!preId?rec.msg:rec.fullPage?tr('整頁影像，請人工確認後選擇','Full page image; manually verify and select','ផ្ទៀងផ្ទាត់ដោយដៃ'):preId?tr('已指定設備，請確認','Selected device; verify','ផ្ទៀងផ្ទាត់'):matched.length===1?tr('辨識候選：','Detected candidate: ','លេខ៖ ')+codeOf(matched[0]):matched.length>1?tr('多個候選，須手選','Multiple candidates; select manually','ជ្រើសដោយដៃ'):tr('未辨識，請手選設備','Not recognized; select manually','ជ្រើសដោយដៃ')));
   const filter=el('input');filter.placeholder=tr('搜尋編號／類別／位置','Search code / type / location','ស្វែងរកលេខ');filter.addEventListener('input',()=>{const v=filter.value.trim().toLowerCase(),selected=select.value;for(const opt of select.options){const x=active().find(z=>String(z.id)===opt.value);opt.hidden=!!v&&!!opt.value&&opt.value!==selected&&!((opt.textContent+' '+(x?.type||'')).toLowerCase().includes(v));}});details.append(filter,select);const go=btn(tr('開啟所屬設備卡','Open equipment card','បើកកាតឧបករណ៍'),()=>{if(!select.value||busy)return;if(confirm(tr('離開會取消尚未確認的照片。繼續？','Leave and discard unconfirmed photos?','បោះបង់រូបមិនទាន់បញ្ជាក់?'))){const id=select.value;close();openDevice(id,false);}});details.append(go);
   const checked=el('input');checked.type='checkbox';checked.checked=!!select.value;const yes=el('label',tr('確認使用此照片','Confirm this photo','បញ្ជាក់រូបថត'));yes.prepend(checked);details.append(yes);select.onchange=()=>{checked.checked=!!select.value;};
   let result=null,note=null,why=[];
@@ -101,7 +143,11 @@ function open(mode,initialId){
     if(!rs.length)errors.push(nm+': no photos');
     for(const r of rs){log(tr('辨識照片 ','Matching photo ','កំពុងអាន ')+(count+1));let candidates=match(active(),(r.texts||[]).concat((r.cells||[]).map(c=>c.text)),isFire);
      const fileSelection=/\.(xlsx|xlsm|pdf)$/i.test(nm)?'':preId;
-     if(!fileSelection&&candidates.length!==1){try{const words=await recognize(r.blob);candidates=candidateMatch(active(),(r.texts||[]).concat((r.cells||[]).map(c=>c.text),words),isFire);}catch(e){errors.push(r.src+': OCR unavailable; select manually');}}
+     let ai=null;if(!fileSelection&&candidates.length!==1&&isFire&&!r.fullPage){log(tr('AI 讀編號 ','AI reading code ','AI កំពុងអាន ')+(count+1));try{ai=await aiCode(r.blob,active());}catch(e){ai=null;}}
+     if(ai){const d=aiDecision(ai,tr);candidates=d.pick;r.msg=d.msg;
+      // AI saw a code it could not pin down: accept on-device OCR only on an exact code of the same kind.
+      if(!candidates.length&&ai.where!=='none'){try{const words=await recognize(r.blob);const c=match(active(),words,true).filter(x=>!ai.kind||ai.kind==='other'||!x.type||x.type===ai.kind);if(c.length===1){candidates=c;r.msg=tr('本機辨識候選：','On-device candidate: ','លេខ៖ ')+codeOf(c[0])+tr('，請核對',' — please check',' សូមពិនិត្យ');}}catch(e){}}}
+     else if(!fileSelection&&candidates.length!==1){try{const words=await recognize(r.blob);candidates=candidateMatch(active(),(r.texts||[]).concat((r.cells||[]).map(c=>c.text),words),isFire);}catch(e){errors.push(r.src+': OCR unavailable; select manually');}}
      const conflict=fileSelection&&candidates.length&&(!candidates.some(x=>String(x.id)===fileSelection)||candidates.length>1);row(r,conflict?'':fileSelection,conflict?[]:candidates);count++;}
    }catch(e){errors.push((f.name||'file')+': '+e.message);}}
   }finally{busy=false;setBusy(false);progress.textContent=tr('新增待確認 ','Photos ready ','រូបថត ')+count+(errors.length?' · '+errors.join(' / '):'')+(messages.some(m=>/first 30 pages/.test(m))?' · Scanned PDF first 30 pages only':'');}
@@ -126,5 +172,5 @@ function open(mode,initialId){
 const css=el('style');css.textContent='.sec-smart-photo{position:fixed;inset:0;margin:auto;width:min(96vw,820px);max-height:92dvh;border:1px solid #64748b;border-radius:15px;padding:0;background:#f8fafc;color:#0f172a;overflow:auto;z-index:20000}.sec-smart-photo::backdrop{background:#0f172a99}.ssp-head,.ssp-foot{position:sticky;display:flex;justify-content:space-between;gap:8px;align-items:center;background:#f8fafc;padding:12px;z-index:2}.ssp-head{top:0;border-bottom:1px solid #94a3b8}.ssp-foot{bottom:0;border-top:1px solid #94a3b8}.ssp-body{padding:12px;display:grid;gap:10px}.ssp-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.ssp-controls label{flex:1 1 100%}.ssp-btn,.sec-smart-photo select,.sec-smart-photo input:not([type=checkbox]),.sec-smart-photo textarea{border:1px solid #64748b;border-radius:8px;background:#fff;color:#0f172a;padding:9px;max-width:100%;box-sizing:border-box}.ssp-btn{font-weight:700;cursor:pointer;min-height:40px}.ssp-btn:disabled{opacity:.5}.ssp-list{display:grid;gap:10px}.ssp-row{display:grid;grid-template-columns:minmax(75px,112px) minmax(0,1fr);gap:10px;padding:10px;border:1px solid #94a3b8;border-radius:10px}.ssp-row img{width:100%;max-height:160px;object-fit:contain;border-radius:6px}.ssp-details{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}.ssp-details select,.ssp-details input:not([type=checkbox]),.ssp-details textarea,.ssp-controls select{width:100%}.ssp-reasons{display:grid;gap:5px}.ssp-reasons label,.ssp-details label{display:flex;gap:6px;align-items:center}.ssp-details small{color:#475569}.sec-smart-launch{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.sec-smart-photo p{overflow-wrap:anywhere}';document.head.append(css);
 function mount(id,mode){const page=document.getElementById(id);if(!page||page.querySelector('.sec-smart-launch'))return;const row=el('div');row.className='sec-smart-launch';const b=el('button','📷 '+(mode==='inspection'?Lx('智慧巡檢拍照','Smart inspection photo','ថតត្រួតពិនិត្យ'):Lx('智慧拍照／批量匯入','Smart photo / batch import','ថតរូប / នាំចូល')));b.className='btn';b.type='button';b.setAttribute('data-zh',mode==='inspection'?'📷 智慧巡檢拍照':'📷 智慧拍照／批量匯入');b.setAttribute('data-en',mode==='inspection'?'📷 Smart inspection photo':'📷 Smart photo / batch import');b.setAttribute('data-km',mode==='inspection'?'📷 ថតត្រួតពិនិត្យ':'📷 ថតរូប / នាំចូល');b.onclick=()=>open(mode);row.append(b);page.prepend(row);}
 mount('p-list','standard');if(isFire)mount('p-insp','inspection');
-g.SECSmartEquipmentPhoto={open,match,candidateMatch,inspectionPlan,planStandard,version:'20261207.2'};
+g.SECSmartEquipmentPhoto={open,match,candidateMatch,inspectionPlan,planStandard,aiCode,aiDecision,aiRequest,codeRanges,version:'20261220.1'};
 })(window);
