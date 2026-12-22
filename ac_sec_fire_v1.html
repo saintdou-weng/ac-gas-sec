@@ -241,6 +241,7 @@
           <button class="btn sm" onclick="impExcel()">📥 <span data-zh="智慧匯入 Excel" data-en="Smart import Excel" data-km="នាំចូល Excel ឆ្លាតវៃ">智慧匯入 Excel</span></button>
           <button class="btn sm gh" onclick="applyFireSeed(true)">🔄 <span data-zh="以附件重建總表" data-en="Rebuild master from Excel" data-km="កសាងបញ្ជីមេពី Excel ឡើងវិញ">以附件重建總表</span></button>
           <button class="btn sm gh" onclick="openFireQrManager()">🔳 <span data-zh="QR 管理" data-en="QR manager" data-km="គ្រប់គ្រង QR">QR 管理</span></button>
+          <button type="button" class="btn sm gh" onclick="window.SECFireQrLabels&&SECFireQrLabels.open?SECFireQrLabels.open():SEC.toast('QR loading','warn')">🖨 <span data-zh="QR 批次列印" data-en="Batch QR" data-km="បោះពុម្ព QR ច្រើន">QR 批次列印</span></button>
           <button class="btn sm gh" onclick="expExcel()">📊 Excel</button>
         </span></h3>
       <div class="fire-master-tools"><button class="btn sm" onclick="openFireChangesTelegram()">✈️ <span data-zh="設備異動摘要" data-en="Equipment changes" data-km="សង្ខេបការផ្លាស់ប្តូរឧបករណ៍">設備異動摘要</span></button>
@@ -2379,7 +2380,7 @@ function firePhotoChart(){SEC.PhotoChart.open({L:L,title:L('消防設備照片�
   apply:function(e,d,x){x=x||{};var ok=window.VRTPhotoStd?VRTPhotoStd.add(e,d,{max:4,stage:x.stage,old:x.old}):(function(){var ph=Array.isArray(e.photos)?e.photos:[];if(ph[0]===d)return false;e.photos=[d].concat(ph.filter(function(p){return p!==d;})).slice(0,4);return true;})();if(!ok)return false;e.updatedAt=new Date().toISOString();if(SEC.clearDeleted)SEC.clearDeleted(TOOL,e);return true;},
   done:async function(n){if(!n)return;ensureFireSyncKeys();await save();renderAll();SEC.scheduleAutoCloudSync(TOOL,'fire-photo-chart',n+' photos');}});}
 </script>
-<script src="./shared/sec-smart-equipment-photo.js?v=20261220.1"></script><script src="./shared/sec-fire-qr-labels.js?v=20261220.1"></script>
+<script src="./shared/sec-smart-equipment-photo.js?v=20261220.1"></script><script src="./shared/sec-fire-qr-labels.js?v=20261222.1"></script>
 <script>(function(){const ids=["cDate","e_assetDate","e_last","qrFireDate"];function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}function cap(){for(const id of ids){const e=document.getElementById(id);if(e&&e.max!==today())e.max=today();}}window.SECRecordDateOK=function(ids){for(const id of ids){const e=document.getElementById(id);if(e&&e.value&&e.value>today()){SEC.toast(SEC.L?SEC.L('實際紀錄不可超過今天','Actual record date cannot be in the future','កាលបរិច្ឆេទមិនអាចលើសថ្ងៃនេះ'):'Actual record date cannot be in the future','warn');e.focus();return false;}}return true;};cap();new MutationObserver(cap).observe(document.body,{childList:true,subtree:true});document.addEventListener('focusin',cap);})();</script><script src="https://saintdou-weng.github.io/ac-ga-exp/shared/vrt-multi-filter.js?v=20261215.fire"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
