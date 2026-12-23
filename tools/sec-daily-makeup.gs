@@ -5,6 +5,7 @@
  * 12/13 Paul：昨日有人發過就不補；沒人發也沒有紀錄時，依前幾天的實際紀錄「系統自填」後照常發摘要，
  *   摘要和存檔都標「系統自填 / Auto-filled by system（未實際檢查 / not physically checked）」，存檔另放，不混入實際巡檢紀錄。
  * 開關：Script Property SEC_DAILY_MAKEUP_ENABLED=yes 才會真的發送；secDailyMakeupPreview() 只預覽不發送。
+ * 12/23：每日補發與週一 CCTV 週摘要分開；SEC_DAILY_MAKEUP_ENABLED 只管每日兩類，週摘要只看 SEC_WEEKLY_ENABLED。
  */
 var SEC_MK_TZ='Asia/Phnom_Penh', SEC_MK_TOOLS=['cctv','patrol'], SEC_MK_CCTV_BASE=35;
 function secMkDay_(now){
@@ -203,9 +204,21 @@ function secWeeklyPreview(){var n=new Date(),d=Number(Utilities.formatDate(n,SEC
 function secDailyMakeupPreview(){var r=secMkRun_(new Date(),true);Logger.log(JSON.stringify(r,null,1));return r;}
 function secDailyMakeupJob(){
   if(Number(Utilities.formatDate(new Date(),SEC_MK_TZ,'H'))!==11)return;
-  if(PropertiesService.getScriptProperties().getProperty('SEC_DAILY_MAKEUP_ENABLED')!=='yes')return;
-  var r=secMkRun_(new Date(),false);console.log(JSON.stringify(r));
-  if(PropertiesService.getScriptProperties().getProperty('SEC_WEEKLY_ENABLED')==='yes'){var w=secWeeklyRun_(new Date(),false);console.log(JSON.stringify(w));}
+  // 12/23 Paul：只停每日兩類（CCTV 巡檢、巡邏）自動補發；週一 CCTV 週摘要照發，只看 SEC_WEEKLY_ENABLED。
+  var p=PropertiesService.getScriptProperties();
+  if(p.getProperty('SEC_DAILY_MAKEUP_ENABLED')==='yes'){var r=secMkRun_(new Date(),false);console.log(JSON.stringify(r));}
+  if(p.getProperty('SEC_WEEKLY_ENABLED')==='yes'){var w=secWeeklyRun_(new Date(),false);console.log(JSON.stringify(w));}
+}
+/** 12/23 Paul：停每日兩類自動補發（只改 SEC_DAILY_MAKEUP_ENABLED=no，不動觸發器、不動週摘要、不發訊息），並讀回。 */
+function secDailyMakeupPause(){
+  PropertiesService.getScriptProperties().setProperty('SEC_DAILY_MAKEUP_ENABLED','no');
+  return secMakeupStatus();
+}
+/** 只讀：兩個開關與觸發器數量 */
+function secMakeupStatus(){
+  var p=PropertiesService.getScriptProperties(),t=ScriptApp.getProjectTriggers().filter(function(x){return x.getHandlerFunction()==='secDailyMakeupJob';}).length;
+  var s='SEC_DAILY_MAKEUP_ENABLED='+p.getProperty('SEC_DAILY_MAKEUP_ENABLED')+', SEC_WEEKLY_ENABLED='+p.getProperty('SEC_WEEKLY_ENABLED')+', secDailyMakeupJob triggers='+t;
+  Logger.log(s);return s;
 }
 /** 安裝：每 15 分鐘檢查一次，只有 11 點時段會動作（11:00–11:59 內可重試明確失敗）。不動其他觸發器。 */
 function secDailyMakeupInstall(){
