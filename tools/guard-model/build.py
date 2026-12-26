@@ -101,6 +101,8 @@ def build(male):
     for _ in range(120 if male else 130):PS=PS*(1-tw)+(L@PS)*tw
     if not male:
         PS=PS+tw*np.array([0,0,1.])*.07
+    if male: # flatten pectoral relief under the shirt  (male_flat)
+        g=np.exp(-((np.abs(P[:,0])-.62)/.62)**2-((P[:,1]-(j['sh'][1]+1.0))/.62)**2)*(P[:,2]>0)*(1-arm);PS[:,2]-=.10*g
     NS=-normals(PS,T);NS=NS if (NS*N).sum(1).mean()>0 else -NS
     # ---- cloth helper
     def cloth(off,it,extra=None,keep=.0):
@@ -111,6 +113,11 @@ def build(male):
             d=((Q-P)*N).sum(1)[:,None];Q=Q+N*np.maximum(off-d,0)
         for i in range(3):Q=Q*.4+(L@Q)*.6
         return Q
+    # chest cloth follows the ribcage, not the arms: no bulge when reaching forward
+    WS=W.copy();fr=smooth01((P[:,2]+.1)/.45)*(1-smooth01((np.abs(P[:,0])-(.95 if male else .80))/.55))*smooth01((P[:,1]-j['neck'][1]-.55)/.5)
+    ids=[BI[x+q] for x in['clav','ua1','ua2'] for q in 'LR'];mv_=WS[:,ids]*fr[:,None]*.9;WS[:,ids]-=mv_;WS[:,BI['chest']]+=mv_.sum(1)
+    for _ in range(6):WS=np.where((arm<.6)[:,None],WS*.5+(L@WS)*.5,WS)
+    WS/=WS.sum(1,keepdims=True)
     Q=cloth(.055 if male else .06,26,True)
     # sleeve ease
     ax=np.clip(ta,0,1.2);C=j['sh']+ax[:,None]*(j['el']-j['sh']);C=C*np.stack([side,1+0*side,1+0*side],1)
@@ -120,6 +127,7 @@ def build(male):
     y=P[:,1];cx=smooth01((y-3.2)/1.2)*(1-smooth01((y-(waist-.35))/.45))*(1-np.clip(arm,0,1));
     rad=Q*[1,0,1];Q=Q+rad/np.maximum(np.linalg.norm(rad,axis=1,keepdims=True),1e-6)*(cx*.09)[:,None]
     M=dict(full);M['P']=Q;M['B']=M['S']=M['O']=zero
+    M['W']=WS
     # neck opening: tilted plane, lower at front
     nk=y-(j['neck'][1]+.10+.10*P[:,2])
     sh=np.where(isarm,slv-tt,np.minimum(np.where(np.abs(P[:,0])<1.3,nk,1.),(waist+.05)-y))

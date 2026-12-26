@@ -153,7 +153,7 @@ function loadGuard(male){
  const k=male?'m':'f';
  return guardMesh[k]??=new Promise((ok,bad)=>{
   if(window.SECGuardMesh?.[k])return ok(window.SECGuardMesh[k]);
-  const s=document.createElement('script');s.src=guardBase+'sec-guard-'+k+'.js?v=20261226.1';
+  const s=document.createElement('script');s.src=guardBase+'sec-guard-'+k+'.js?v=20261226.2';
   s.onload=()=>window.SECGuardMesh?.[k]?ok(window.SECGuardMesh[k]):bad(Error('guard mesh'));
   s.onerror=()=>{delete guardMesh[k];s.remove();bad(Error('guard mesh'))};document.head.append(s)
  })
