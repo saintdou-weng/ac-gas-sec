@@ -691,14 +691,14 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
  let active=false,app,loading,seq=0,layout;
  function refresh(){
   toggle.setAttribute('aria-expanded',String(active));
-  toggle.querySelector('span').textContent=t('3D 保安選單','3D Security guide','ម៉ឺនុយសន្តិសុខ 3D');
+  toggle.querySelector('span').textContent=t('3D 四季保安選單','3D Seasonal security','ម៉ឺនុយសន្តិសុខ 3D បួនរដូវ');
   toggle.querySelector('small').textContent=active?t('收起','Collapse','បិទ'):t('展開','Open','បើក');
   app?.refresh()
  }
  function load(){
   if(!loading)loading=new Promise((resolve,reject)=>{
    const s=document.createElement('script');
-   s.src='./shared/sec-character.js?v=20261226.2';
+   s.src='./shared/sec-seasons.js?v=20261229.1';
    s.onload=()=>window.SECGuide?resolve():reject();s.onerror=reject;
    document.head.append(s)
   });
@@ -708,14 +708,14 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
   if(active===open)return;
   let id=++seq;active=open;app?.dispose();app=null;body.replaceChildren();refresh();
   if(!open)return;
-  const info=document.createElement('div');info.id='notice';info.setAttribute('role','status');info.textContent=t('正在載入角色…','Loading guide…','កំពុងផ្ទុក…');body.append(info);
+  const info=document.createElement('div');info.id='notice';info.setAttribute('role','status');info.textContent=t('正在載入四季星球…','Loading seasonal planet…','កំពុងផ្ទុក…');body.append(info);
   try{
    await load();if(id!==seq)return;
    app=window.SECGuide({body,t,grid,layout});layout=undefined;
    if(scroll)requestAnimationFrame(()=>{if(id===seq)host.scrollIntoView({block:'start'})})
   }catch(e){
    loading=null;if(id!==seq)return;
-   info.textContent=t('角色載入失敗。請收起再試，或使用原選單。','Close and retry, or use the regular menu.','សូមបិទហើយបើកម្ដងទៀត ឬប្រើម៉ឺនុយដើម។');body.replaceChildren(info)
+   info.textContent=t('四季星球載入失敗。請收起再試，或使用原選單。','Close and retry, or use the regular menu.','សូមបិទហើយបើកម្ដងទៀត ឬប្រើម៉ឺនុយដើម។');body.replaceChildren(info)
   }
  }
  toggle.onclick=()=>show(!active,true);
