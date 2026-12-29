@@ -698,7 +698,7 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
  function load(){
   if(!loading)loading=new Promise((resolve,reject)=>{
    const s=document.createElement('script');
-   s.src='./shared/sec-seasons.js?v=20261229.2';
+   s.src='./shared/sec-seasons.js?v=20261229.3';
    s.onload=()=>window.SECGuide?resolve():reject();s.onerror=reject;
    document.head.append(s)
   });
