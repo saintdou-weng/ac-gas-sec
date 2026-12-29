@@ -248,7 +248,7 @@ body::before{
 
 <div id="toastwrap"></div>
 <script src="./shared/sec-core.js?v=20261219.cloudstatus"></script>
-<script src="./shared/vrt-fiber-home.js?v=20261206.23" defer></script>
+<!-- SEC planet replaces Fiber flow here; other platforms unchanged. -->
 <script src="./shared/sec-visual-v1.js?v=20261209.4" defer></script>
 <script src="./shared/ac-holidays.js?v=20261117m"></script>
 <script src="./shared/ac-tg-chart.js?v=20261106d"></script>
@@ -580,9 +580,9 @@ add(t('雙欄功能選單','Two-column modules','ម៉ឺនុយមុខង�
 if(imports.length)add(t('智慧匯入','Smart import','នាំចូលឆ្លាតវៃ'),imports,imports[0],false);
 if(status.length){let local=status.filter(x=>x.isConnected);let start=local.reduce((a,b)=>a.compareDocumentPosition(b)&2?b:a);add(t('同步更新・狀態・設定','Sync · status · settings','សមកាលកម្ម និងការកំណត់'),local,start)}
 const sel=el('select');sel.setAttribute('aria-label','Auto collapse');[0,30,35,40,60].forEach(v=>{let o=el('option','',v?v+t('秒收起','s collapse','s'):t('永遠顯示','Always visible','បង្ហាញជានិច្ច'));o.value=v;sel.append(o)});sel.value=delay;
-const fbox=()=>d.querySelector('.vfh'),fs=()=>fbox()?.querySelector('.vfh-curtain-select'),fb=()=>fbox()?.querySelector('button[aria-controls="vfh-curtain-body"]');function fiber(open){let b=fb();if(b&&b.getAttribute('aria-expanded')!==String(open))b.click()}function syncDelay(){const x=fs();if(x&&x.value!==String(delay)){x.value=String(delay);x.dispatchEvent(new Event('change',{bubbles:true}))}}
+const fbox=()=>d.querySelector('#sec-planet'),fs=()=>fbox()?.querySelector('.vfh-curtain-select'),fb=()=>fbox()?.querySelector('button[aria-controls="vfh-curtain-body"]');function fiber(open){if(window.SECPlanetPanel){window.SECPlanetPanel.show(open);return}let b=fb();if(b&&b.getAttribute('aria-expanded')!==String(open))b.click()}function syncDelay(){const x=fs();if(x&&x.value!==String(delay)){x.value=String(delay);x.dispatchEvent(new Event('change',{bubbles:true}))}}
 const open=el('button','',t('全部展開','Expand all','បើកទាំងអស់')),close=el('button','',t('全部收起','Collapse all','បិទទាំងអស់'));open.type=close.type='button';open.onclick=()=>{sections.forEach(s=>set(s,true,true));fiber(true);arm()};close.onclick=()=>{sections.forEach(s=>set(s,false,true));fiber(false);clearTimeout(timer)};
-let timer=0;function arm(){clearTimeout(timer);if(!delay||d.hidden||d.documentElement.dataset.vrtMenuFull==='1')return;timer=setTimeout(()=>{if(d.documentElement.dataset.vrtMenuFull==='1'||d.querySelector('dialog[open]')||d.activeElement?.matches('input,textarea,select')||d.querySelector('.si-hero.drag')){arm();return}sections.forEach(s=>set(s,false))},delay*1000)}
+let timer=0;function arm(){clearTimeout(timer);if(!delay||d.hidden||d.documentElement.dataset.vrtMenuFull==='1')return;timer=setTimeout(()=>{if(d.documentElement.dataset.vrtMenuFull==='1'||d.querySelector('dialog[open]')||d.activeElement?.matches('input,textarea,select')||d.querySelector('.si-hero.drag')){arm();return}sections.forEach(s=>set(s,false));fiber(false)},delay*1000)}
 sel.onchange=()=>{delay=+sel.value;try{localStorage.setItem(key,String(delay))}catch(e){}syncDelay();arm()};bar.append(open,close,sel);
 for(const evt of ['pointerdown','keydown','scroll','touchstart','wheel'])d.addEventListener(evt,arm,{capture:true,passive:true});d.addEventListener('visibilitychange',arm);
 function orderFiber(){const f=fbox();if(!f)return;const head=sections.find(s=>s.items.includes(grids[0])||s.items.includes(d.getElementById('hub8')?.parentElement))?.h;if(head&&f.parentElement===head.parentElement&&f.nextElementSibling!==head)head.before(f)}
@@ -691,14 +691,14 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
  let active=false,app,loading,seq=0,layout;
  function refresh(){
   toggle.setAttribute('aria-expanded',String(active));
-  toggle.querySelector('span').textContent=t('3D 四季保安選單','3D Seasonal security','ម៉ឺនុយសន្តិសុខ 3D បួនរដូវ');
+  toggle.querySelector('span').textContent=t('3D 保安選單','3D Security guide','ម៉ឺនុយសន្តិសុខ 3D');
   toggle.querySelector('small').textContent=active?t('收起','Collapse','បិទ'):t('展開','Open','បើក');
   app?.refresh()
  }
  function load(){
   if(!loading)loading=new Promise((resolve,reject)=>{
    const s=document.createElement('script');
-   s.src='./shared/sec-seasons.js?v=20261229.3';
+   s.src='./shared/sec-character.js?v=20261226.2';
    s.onload=()=>window.SECGuide?resolve():reject();s.onerror=reject;
    document.head.append(s)
   });
@@ -708,14 +708,14 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
   if(active===open)return;
   let id=++seq;active=open;app?.dispose();app=null;body.replaceChildren();refresh();
   if(!open)return;
-  const info=document.createElement('div');info.id='notice';info.setAttribute('role','status');info.textContent=t('正在載入四季星球…','Loading seasonal planet…','កំពុងផ្ទុក…');body.append(info);
+  const info=document.createElement('div');info.id='notice';info.setAttribute('role','status');info.textContent=t('正在載入角色…','Loading guide…','កំពុងផ្ទុក…');body.append(info);
   try{
    await load();if(id!==seq)return;
    app=window.SECGuide({body,t,grid,layout});layout=undefined;
    if(scroll)requestAnimationFrame(()=>{if(id===seq)host.scrollIntoView({block:'start'})})
   }catch(e){
    loading=null;if(id!==seq)return;
-   info.textContent=t('四季星球載入失敗。請收起再試，或使用原選單。','Close and retry, or use the regular menu.','សូមបិទហើយបើកម្ដងទៀត ឬប្រើម៉ឺនុយដើម។');body.replaceChildren(info)
+   info.textContent=t('角色載入失敗。請收起再試，或使用原選單。','Close and retry, or use the regular menu.','សូមបិទហើយបើកម្ដងទៀត ឬប្រើម៉ឺនុយដើម។');body.replaceChildren(info)
   }
  }
  toggle.onclick=()=>show(!active,true);
@@ -730,6 +730,70 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
   layout=url.searchParams.get('dock');url.searchParams.delete('dock');url.searchParams.delete('guide');history.replaceState(history.state,'',url);
   show(true,true)
  }
+})();
+</script>
+<script id="sec-planet-entry">
+(()=>{
+ 'use strict';
+ const grid=document.querySelector('#grid'),bar=document.querySelector('#vhs-bar');
+ if(!grid||document.getElementById('sec-planet'))return;
+ const host=document.createElement('section');
+ host.id='sec-planet';host.dataset.noswipe='1';host.dataset.fx=host.dataset.vt='off';
+ const before=grid.previousElementSibling; if(before?.classList.contains('vhs-head'))before.before(host);else grid.before(host);
+ const root=host.attachShadow({mode:'open'});
+ root.innerHTML=`<style>
+ :host{display:block;min-width:0;scroll-margin-top:6px;isolation:isolate;font:14px/1.35 system-ui,sans-serif;color:#102e51;color-scheme:light}
+ *{box-sizing:border-box}
+ #toggle{width:100%;display:flex;align-items:center;gap:9px;cursor:pointer;color:#fff;background:linear-gradient(113deg,#0d2544,#214b7e);font:bold 14px/1.45 system-ui,sans-serif;padding:10px 12px;border:1px solid #42618a;border-radius:13px;box-shadow:inset 0 1px #ffffff1a,0 3px 7px #1225481f;text-align:left;touch-action:manipulation}
+ #toggle[aria-expanded=true]{border-radius:13px 13px 0 0}
+ #toggle svg{width:24px;flex:none;color:#97e9ff}
+ #toggle small{font-size:12px;color:#deeeff;margin-left:auto}
+ #toggle i{width:8px;height:8px;border:solid #bde6fa;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 0;flex:none}
+ #toggle[aria-expanded=true] i{transform:rotate(225deg);margin-top:4px}
+ #panel{background:#edf4fc;border-radius:0 0 14px 14px;box-shadow:0 5px 15px #17345324}
+ #panel:empty{display:none}#notice{padding:16px}
+ </style><button id="toggle" type="button" aria-controls="panel" aria-expanded="false"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Z"/><circle cx="12" cy="9" r="3"/><path d="M6.8 16.7q5.2-7 10.4 0"/></svg><span></span><small></small><i></i></button><div id="panel"></div>`;
+ const toggle=root.querySelector('#toggle'),body=root.querySelector('#panel');
+ const t=(zh,en,km)=>({zh,en,km}[window.SEC?.lang?.()]||zh);
+ let active=false,app,loading,seq=0,layout;
+ function refresh(){
+  toggle.setAttribute('aria-expanded',String(active));
+  toggle.querySelector('span').textContent=t('3D 四季生態選單','3D Seasonal planet','ម៉ឺនុយសន្តិសុខ 3D បួនរដូវ');
+  toggle.querySelector('small').textContent=active?t('收起','Collapse','បិទ'):t('展開','Open','បើក');
+  app?.refresh()
+ }
+ function load(){
+  if(!loading)loading=new Promise((resolve,reject)=>{
+   const s=document.createElement('script');
+   s.src='./shared/sec-planet-ecosystem.js?v=20261229.4';
+   s.onload=()=>window.SECPlanetGuide?resolve():reject();s.onerror=reject;
+   document.head.append(s)
+  });
+  return loading
+ }
+ async function show(open,scroll=false){
+  if(active===open)return;
+  let id=++seq;active=open;try{localStorage.setItem('vrt.sec.planet.open',open?'1':'0')}catch(_){}app?.dispose();app=null;body.replaceChildren();refresh();
+  if(!open)return;
+  const info=document.createElement('div');info.id='notice';info.setAttribute('role','status');info.textContent=t('正在載入四季星球…','Loading seasonal planet…','កំពុងផ្ទុក…');body.append(info);
+  try{
+   await load();if(id!==seq)return;
+   app=window.SECPlanetGuide({body,t,grid,layout});layout=undefined;
+   if(scroll)requestAnimationFrame(()=>{if(id===seq)host.scrollIntoView({block:'start'})})
+  }catch(e){
+   loading=null;if(id!==seq)return;
+   info.textContent=t('四季星球載入失敗。請收起再試，或使用原選單。','Close and retry, or use the regular menu.','សូមបិទហើយបើកម្ដងទៀត ឬប្រើម៉ឺនុយដើម។');body.replaceChildren(info)
+  }
+ }
+ toggle.onclick=()=>show(!active,true);
+ window.SECPlanetPanel={show:(open)=>show(open),get active(){return active}};
+ new MutationObserver(refresh).observe(grid,{childList:true});
+ window.addEventListener('pagehide',()=>{app?.dispose();app=null;active=false;body.replaceChildren()});
+ refresh();
+ const url=new URL(location.href);
+ if(url.searchParams.get('planet')==='1'){
+  url.searchParams.delete('planet');history.replaceState(history.state,'',url);show(true,true)
+ }else{try{const stored=localStorage.getItem('vrt.sec.planet.open');if(stored==='1'||(stored===null&&localStorage.getItem('vrt_fiber_home_v2_sec_curtain_closed')==='0'))show(true)}catch(_){}}
 })();
 </script>
 <script src="https://saintdou-weng.github.io/ac-admin/app/vrt-app-install.js?v=20261219.5" defer></script>
