@@ -169,10 +169,64 @@ function swing(R,u,v){
 const spin=(R,a,t)=>R.map(p=>{const q=cross(a,p),d=det(a,p);return p.map((x,i)=>x*cos(t)+q[i]*sin(t)+a[i]*d*(1-cos(t)))});
 const angleAbout=(a,u,v)=>{const p=sub(u,mul(a,det(a,u))),q=sub(v,mul(a,det(a,v)));return hypot(...p)<.05||hypot(...q)<.05?0:Math.atan2(det(a,cross(p,q)),det(p,q))};
 const flip=p=>[-p[0],p[1],p[2]];
+// SEC 2026-12-29: fit only the waist and restore the earlier original facial proportions.
+// The current skinned body, head envelope, hair, hat, pants and animation rig stay intact.
+function refineGuard(P,T,N,I,W,data,male){
+ const J=data.j,waist=data.waist,[ex,ey,ez]=J.eye,my=J.mouth[1];
+ const smooth=(a,b,x)=>{const t=limit((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+ const bump=(v,c,r)=>Math.exp(-(((v-c)/r)**2));
+ const parts=new Uint8Array(data.n);
+ for(const [name,start,count] of data.g){
+  const k=name==='skin'?1:name==='shirt'||name==='buttons'?2:0;
+  if(k)for(let i=start;i<start+count;i++)parts[T[i]]=k;
+ }
+ const waistFit=(x,y,z)=>{
+  const blend=smooth(waist-1.85,waist-.50,y);
+  // Match the unchanged cuff of the pants and belt in both width and front/back depth.
+  return [x*(1+(male?.28:.40)*blend),y,z*(1+(male?.17:.22)*blend)];
+ };
+ // Earlier SEC faces: straighter male jaw, soft female cheeks and narrower tapered chin.
+ // Local deformation, rather than replacing the skull, keeps the new haircut fitted.
+ const faceFit=(x,y,z)=>{
+  const ax=abs(x),v=(y-ey)/(my-ey),front=smooth(ez-.48,ez-.05,z);
+  const edge=1-smooth(.52,.72,ax),top=smooth(-.46,-.08,v),bottom=1-smooth(1.72,2.13,v);
+  const f=front*edge*top*bottom;
+  const jaw=bump(v,1.50,.48),cheek=bump(v,.70,.46),chin=bump(v,1.83,.28);
+  const socket=bump(ax,ex,.18)*bump(v,0,.22);
+  const x2=x*(1+f*(male?.015*jaw-.11*cheek-.18*chin:-.19*jaw-.07*cheek-.24*chin));
+  const nose=bump(x,0,.125)*bump(v,.49,.34);
+  const bridge=bump(x,0,.095)*bump(v,.22,.32);
+  const cheekbone=bump(ax,.39,.18)*bump(v,.57,.34);
+  const jawDepth=bump(ax,.30,.22)*jaw;
+  const z2=z+f*(1-.9*socket)*((male?.085:.05)*bridge+(male?.045:.018)*nose-(male?.055:.025)*cheekbone+(male?.012:-.028)*jawDepth);
+  const eyeZone=bump(ax,ex,.16)*bump(v,0,.24)*front;
+  const y2=y+(y-ey)*eyeZone*(male?.09:.28);
+  return [x2,y2,z2];
+ };
+ const point=(i)=>[P[i*3]/2000,P[i*3+1]/2000,P[i*3+2]/2000];
+ for(let i=0;i<data.n;i++){
+  const k=parts[i];if(!k)continue;
+  const [x,y,z]=point(i);
+  let fit=null;
+  if(y>waist-1.85&&y<waist+.56&&abs(x)<1.65){
+   let torso=0;for(let a=0;a<4;a++)if(I[i*4+a]<3)torso+=W[i*4+a]/255;
+   if(k===2||torso>.8)fit=waistFit;
+  }
+  if(k===1&&y>ey-.28&&y<my+.60&&z>ez-.48&&abs(x)<.72)fit=faceFit;
+  if(!fit)continue;
+  const p=fit(x,y,z);
+  // Transform the original smooth normal by the local deformation Jacobian.
+  const h=.002,dx=mul(sub(fit(x+h,y,z),p),1/h),dy=mul(sub(fit(x,y+h,z),p),1/h),dz=mul(sub(fit(x,y,z+h),p),1/h);
+  const j=i*3,n=unit(add(add(mul(cross(dy,dz),N[j]),cross(dz,dx),N[j+1]),cross(dx,dy),N[j+2]));
+  for(let a=0;a<3;a++){P[j+a]=Math.round(p[a]*2000);N[j+a]=Math.round(n[a]*127)}
+ }
+}
+
 function figure(gl,data,look,male){
  const raw=Uint8Array.from(atob(data.d),c=>c.charCodeAt(0)),n=data.n,ns=data.s,view=raw.buffer;
  let o=0;const take=(T,c)=>{const a=new T(view.slice(o,o+c*T.BYTES_PER_ELEMENT));o+=c*T.BYTES_PER_ELEMENT;return a};
  const P=take(Int16Array,n*3),T=take(Uint16Array,data.t*3),N=take(Int8Array,n*3),A=take(Uint8Array,n),I=take(Uint8Array,n*4),W=take(Uint8Array,n*4),M=take(Int8Array,ns*9);
+ refineGuard(P,T,N,I,W,data,male);
  const vs=`
  attribute vec3 p,nrm,m0,m1,m2;attribute vec4 bi,bw;attribute float ao;
  uniform vec4 bones[99];uniform vec3 camera,morph;uniform float ms;
@@ -245,15 +299,15 @@ function figure(gl,data,look,male){
   for(const k of [-1,1]){
    soft(k*.36,ey+.33,.24,.17,0xc25f48,male?.13:.20);soft(k*ex,ey-.03,.20,.13,0x7a4a36,male?.20:.24);
    // Brow: many fine tapered strokes
-   for(let i=0;i<70;i++){const t=i/69,x=k*(ex-.135+.29*t),y=ey-(male?.150:.165)-.045*sin(t*2.2)+.03*t*t,s=(male?.030:.018)*(1-.72*t*t);
-    g.strokeStyle=css(hair,.5);g.lineWidth=.008;g.beginPath();g.moveTo(x,y+s*(.6+.4*sin(i*7)));g.lineTo(x+k*.028,y-s*.9+.01*t);g.stroke()}
+   for(let i=0;i<70;i++){const t=i/69,x=k*(ex-.135+.29*t),y=ey-(male?.135:.150)-.045*sin(t*2.2)+.03*t*t,s=(male?.025:.018)*(1-.72*t*t);
+    g.strokeStyle=css(hair,.42);g.lineWidth=.006;g.beginPath();g.moveTo(x,y+s*(.6+.4*sin(i*7)));g.lineTo(x+k*.028,y-s*.9+.01*t);g.stroke()}
    // Lash line follows the lid opening
    g.strokeStyle=css(0x231815,male?.55:.85);g.lineWidth=male?.010:.016;g.beginPath();g.moveTo(k*(ex-.115),ey+.012);g.quadraticCurveTo(k*ex,ey-.078,k*(ex+.125),ey-.006);g.stroke();
   }
   soft(0,ey+.30,.13,.07,0xb25c45,.16);
-  const lp=male?0x9c5546:0xb84a4a;
+  const lp=male?0xa56857:0xb36e61;
   const ly=my+.115,lq=(pts)=>{g.beginPath();g.moveTo(...pts[0]);for(let i=1;i<pts.length;i+=2)g.quadraticCurveTo(...pts[i],...pts[i+1]);g.fill()};
-  g.save();g.filter='blur(4px)';g.fillStyle=css(lp,male?.40:.62);
+  g.save();g.filter='blur(4px)';g.fillStyle=css(lp,male?.43:.64);
   lq([[-.20,ly],[-.11,ly-.045],[-.04,ly-.066],[0,ly-.052],[.04,ly-.066],[.11,ly-.045],[.20,ly],[.11,ly+.088],[0,ly+.092],[-.11,ly+.088],[-.20,ly]]);g.restore();
   if(male){soft(0,my+.32,.40,.20,0x5a4a44,.17);soft(0,my-.02,.24,.05,0x5a4a44,.13)}
  });
@@ -400,7 +454,7 @@ function wardrobe(gpu,male,look){
  // Eyeballs only: the figure itself is the skinned mesh.
  const e=.128;
  ball(O,e,e,e,0xeee8e0,26);model.eye=batch();
- ball([0,0,e*.86],.060,.060,.030,male?0x3f2a1d:0x4a3020,22);ball([0,0,e*.98],.029,.029,.020,0x0d0a09,16);ball([-.020,-.022,e*1.12],.010,.010,.006,0xffffff,8);model.iris=batch();
+ ball([0,0,e*.86],.057,.057,.029,0x5f4433,22);ball([0,0,e*.98],.029,.029,.020,0x0d0a09,16);ball([-.020,-.022,e*1.12],.010,.010,.006,0xffffff,8);model.iris=batch();
  // Folding seat with a curved upholstered back, and floor mat.
  for(let k of [-1,1]){
   for(let l of [-1,1])line([k*.98,10.91,l*.916],[k*1.193,14.02,l*1.12],.083,.064,0x513c2f);
@@ -616,7 +670,7 @@ function render(gpu,M,s,w,h,canvas,G){
  let head=join(join(body,pose(nk,limit(delta,-1.16,1.16)*focus+.284*scan*(1-focus),tilt*(1-focus)-.39*look[1],-.065*look[0])),pose(mul(nk,-1)));
  const eye=pt(head,[0,J.eye[1],J.eye[2]]);
  s.eyeOrigin=[.5+eye[0]/(ratio*size),(eye[1]-top)/size];
- const smile=(idle||dance||sing||s.gazeActive)&&sin(clock*.71)>-.2?1:.12;
+ const smile=(idle||dance||sing||s.gazeActive)&&sin(clock*.71)>-.2?.38:.10;
  const speaking=sing||eat&&up>.83;
  const mouth=speaking?.28+.55*abs(sin(t*6.2)):0;
  let prop,grips={};
