@@ -41,10 +41,169 @@ function makeTexture(season){
 const trees=[],flowers=[],schools=[];
 for(let i=0;i<480;i++){
  const lon=TAU*hash(i*7+1)-PI,lat=Math.asin(2*hash(i*7+2)-1),v=sphere(lon,lat),h=terrain(...v);
- if(h>.035&&trees.length<115&&hash(i*7+3)>.35&&trees.every(a=>dot(a.v,v)<.9955))trees.push({v,h:.085+hash(i*7+5)*.07,w:.026+hash(i*7+6)*.017,k:i});
+ if(h>.075&&trees.length<84&&hash(i*7+3)>.35&&trees.every(a=>dot(a.v,v)<.994))trees.push({v,h:.085+hash(i*7+5)*.07,w:.026+hash(i*7+6)*.017,k:i});
  if(h>.015&&flowers.length<100)flowers.push({v,k:i});
  if(h<-.12&&schools.length<30&&hash(i*7+4)>.5)schools.push({lon,lat,k:i});
 }
+// Real depth-tested 3D geometry. Terrain, trunks and crowns share the same world coordinates.
+function createPlanet(canvas){
+ const gl=canvas.getContext('webgl',{alpha:true,antialias:true,depth:true,premultipliedAlpha:false,preserveDrawingBuffer:true});
+ if(!gl)return null;
+ const vert=`
+ attribute vec3 aPos,aNormal,aColor;
+ attribute float aKind;
+ uniform mat3 uRot;uniform vec2 uScale;
+ varying vec3 vPos,vNormal,vColor,vView;varying float vKind;
+ void main(){vec3 v=uRot*aPos;vView=v;vPos=aPos;vNormal=uRot*aNormal;vColor=aColor;vKind=aKind;gl_Position=vec4(v.xy*uScale,-v.z*.52,1.0);}
+ `;
+ const frag=`
+ precision highp float;
+ uniform mat3 uRot;uniform float uTime,uSeason;
+ varying vec3 vPos,vNormal,vColor,vView;varying float vKind;
+ float rnd(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+ float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+ return mix(mix(mix(rnd(i),rnd(i+vec3(1,0,0)),f.x),mix(rnd(i+vec3(0,1,0)),rnd(i+vec3(1,1,0)),f.x),f.y),mix(mix(rnd(i+vec3(0,0,1)),rnd(i+vec3(1,0,1)),f.x),mix(rnd(i+vec3(0,1,1)),rnd(i+vec3(1,1,1)),f.x),f.y),f.z);}
+ float fbm(vec3 p){return .55*noise(p)+.27*noise(p*2.09)+.12*noise(p*4.17)+.06*noise(p*8.23);}
+ float height(vec3 p){return .53*p.x+.29*p.y-.31*p.z+.16*sin(9.0*p.x+3.0*p.z)*cos(7.0*p.y-2.0*p.z)+.095*sin(17.0*p.z+6.0*p.y)*sin(12.0*p.x)+.035*sin(43.0*p.x+15.0*p.z)*cos(31.0*p.y);}
+ void main(){
+ vec3 p=normalize(vPos),n=normalize(vNormal),L=normalize(vec3(-.55,.70,.92)),V=vec3(0,0,1),H=normalize(L+V);
+ float diffuse=max(dot(n,L),0.0),facing=max(dot(n,V),0.0);
+ vec3 c=vColor;
+ if(vKind<.5){
+  float h=height(p),grain=fbm(p*33.0),broad=fbm(p*8.0);
+  if(h<0.0){
+   float depth=1.0-smoothstep(-.40,-.025,h);
+   vec3 sea=mix(vec3(.035,.37,.38),vec3(.009,.10,.19),depth);
+   sea=mix(sea,vec3(.04,.59,.55),(1.0-depth)*smoothstep(.29,.73,broad)*.63);
+   float reef=(1.0-depth)*smoothstep(.47,.75,grain);
+   sea=mix(sea,vec3(.23,.65,.53),reef*.23);
+   // Multiple small flowing wave normals plus sky reflection and a broad sun glitter path.
+   vec3 wave=vec3(sin(dot(p,vec3(78,19,39))+uTime*.83+noise(p*15.0)*6.0),
+   sin(dot(p,vec3(-43,91,28))-uTime*.65+noise(p*18.0)*5.0),
+   sin(dot(p,vec3(35,-51,83))+uTime*.53));
+   vec3 tang=wave-p*dot(wave,p);vec3 wn=normalize(n+uRot*tang*.024);
+   float fresnel=pow(1.0-max(dot(wn,V),0.0),3.0);
+   float glint=pow(max(dot(wn,H),0.0),115.0)*.50+pow(max(dot(wn,H),0.0),18.0)*.095;
+   float rip=sin(dot(p,vec3(112,47,63))+uTime*.75+5.0*fbm(p*21.0));
+   float wav=pow(max(0.,rip),14.0)*smoothstep(.48,.76,noise(p*51.0));
+   float foam=(1.0-smoothstep(0.001,.014+grain*.006,abs(h)))*(.7+grain*.3);
+   c=sea*(.54+.49*diffuse)+vec3(.14,.36,.49)*fresnel*.78+vec3(.83,.94,.94)*glint+vec3(.54,.78,.79)*wav*.11;
+   c=mix(c,vec3(.74,.91,.83),foam*.78);
+   if(uSeason>2.5){
+    float ice=smoothstep(.44,.85,abs(p.y)+(.12+grain*.10))*.88+(1.0-depth)*.21;
+    float cracks=pow(1.0-abs(sin(dot(p,vec3(25,18,12))+noise(p*10.)*4.0)),20.)*smoothstep(.35,.75,grain);
+    c=mix(c,vec3(.46,.71,.82)*(.58+.42*diffuse)+cracks*.13,clamp(ice,0.,.95));
+   }
+  }else{
+   vec3 lo,hi;
+   if(uSeason<.5){lo=vec3(.20,.40,.13);hi=vec3(.64,.77,.28);}
+   else if(uSeason<1.5){lo=vec3(.10,.29,.075);hi=vec3(.49,.65,.20);}
+   else if(uSeason<2.5){lo=vec3(.33,.19,.067);hi=vec3(.78,.51,.20);}
+   else{lo=vec3(.40,.54,.58);hi=vec3(.91,.94,.93);}
+   c=mix(lo,hi,smoothstep(.20,.83,broad*.78+grain*.22+h*.12));
+   float mountain=smoothstep(.39,.76,h)*smoothstep(.36,.70,broad);
+   c=mix(c,vec3(.39,.38,.30),mountain*.70);
+   if(uSeason>2.5)c=mix(c,vec3(.92,.95,.94),mountain*.85);
+   float sand=1.0-smoothstep(.006,.040,h);
+   c=mix(c,uSeason>2.5?vec3(.83,.88,.86):vec3(.72,.62,.39),sand);
+   c*=.48+.64*diffuse;c*=.94+.11*grain;c*=vColor;
+  }
+  c+=vec3(.12,.26,.31)*pow(1.0-facing,5.0)*.35;
+ }else{
+  float grain=fbm(vPos*340.0),f=fbm(vPos*100.0);
+  c*=.38+.78*diffuse;c*=.82+.35*grain;
+  if(vKind>1.5)c+=vec3(.16,.23,.12)*pow(max(dot(n,H),0.0),18.0)*.20+vColor*(f-.5)*.19;
+  if(vKind>2.5)c+=vec3(.10,.14,.16)*pow(max(dot(n,H),0.0),35.0);
+ }
+ gl_FragColor=vec4(pow(max(c,vec3(0.0)),vec3(.91)),1.0);
+ }`;
+ function shader(type,source){const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}
+ const program=gl.createProgram(),vs=shader(gl.VERTEX_SHADER,vert),fs=shader(gl.FRAGMENT_SHADER,frag);gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
+ const attrs=['aPos','aNormal','aColor','aKind'].map(s=>gl.getAttribLocation(program,s));
+ const un={};for(const a of ['uRot','uScale','uTime','uSeason'])un[a]=gl.getUniformLocation(program,a);
+ const radial=v=>{let h=terrain(...v);return 1+Math.max(0,h)*.085+Math.max(0,h-.30)*.055};
+ const point=v=>mul(v,radial(v));
+ const surfaceNormal=v=>{const u=norm(cross(Math.abs(v[1])>.90?[1,0,0]:[0,1,0],v)),w=cross(v,u),e=.0015;
+  return norm(cross(add(point(norm(add(v,mul(u,e)))),mul(point(norm(add(v,mul(u,-e)))),-1)),add(point(norm(add(v,mul(w,e)))),mul(point(norm(add(v,mul(w,-e)))),-1))))};
+ let verts=[];
+ const vertex=(p,n,c,k)=>verts.push(...p,...n,...c,k);
+ const tri=(a,b,c,col,k)=>{vertex(a[0],a[1],a[2]||col,k);vertex(b[0],b[1],b[2]||col,k);vertex(c[0],c[1],c[2]||col,k)};
+ function buffer(){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);let result={b,count:verts.length/10};verts=[];return result}
+ function mesh(rows,cols,fn,col,k){const g=[];for(let j=0;j<=rows;j++){let row=[];for(let i=0;i<=cols;i++)row.push(fn(i/cols,j/rows));g.push(row)}for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){tri(g[j][i],g[j+1][i],g[j][i+1],col,k);tri(g[j][i+1],g[j+1][i],g[j+1][i+1],col,k)}}
+ mesh(110,200,(u,v)=>{const s=sphere(TAU*u-PI,PI*(v-.5));let ao=1;
+  if(terrain(...s)>0)for(const o of trees){const d=1-dot(s,o.v);if(d<.004)ao=Math.min(ao,1-.34*Math.exp(-d*1500))}
+  return [point(s),surfaceNormal(s),[ao,ao,ao]]},[1,1,1],0);
+ const earth=buffer();
+ const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+ const basis=n=>{const x=norm(cross(Math.abs(n[1])>.9?[1,0,0]:[0,1,0],n));return [x,cross(n,x)]};
+ function tube(a,b,r1,r2,c,k=1){const n=norm(add(b,mul(a,-1))),[x,z]=basis(n);mesh(1,7,(u,v)=>{let f=TAU*u,rr=add(mul(x,Math.cos(f)),mul(z,Math.sin(f)));return [add(add(mul(a,1-v),mul(b,v)),mul(rr,mix(r1,r2,v))),rr]},c,k)}
+ function crown(center,n,rx,ry,rz,col,seed,kind=2){
+  const [x,z]=basis(n);
+  mesh(5,9,(u,v)=>{const a=TAU*u,b=PI*(v-.5),s=[Math.cos(b)*Math.cos(a),Math.sin(b),Math.cos(b)*Math.sin(a)];const f=1+.12*Math.sin(a*5+seed)*Math.cos(b*4)+.07*Math.sin(a*8+b*9+seed);
+   const delta=add(add(mul(x,s[0]*rx*f),mul(n,s[1]*ry*f)),mul(z,s[2]*rz*f));
+   const normal=norm(add(add(mul(x,s[0]/rx),mul(n,s[1]/ry)),mul(z,s[2]/rz)));
+   return [add(center,delta),normal]},col,kind)
+ }
+ function buildTrees(season){
+  const leaf=season===0?['#b4ce5a','#e1a6ad','#edc2c8','#90b453','#d2d99b']:season===1?['#456d2c','#7c9c3e','#a0b957','#557c37','#6f9234']:season===2?['#ca6d27','#dba044','#9e3f25','#e2b84c','#a66a30']:['#344e4c','#4b6f70','#607e7d','#45636a','#77999b'];
+  for(const o of trees){
+   const n=o.v,h=terrain(...n);if(h<.075)continue;
+   const [x,z]=basis(n),base=point(n),size=(.77+hash(o.k*31)*.48),height=o.h*size*1.15,w=o.w*size*1.43;
+   const loc=(a,b,c)=>add(base,add(add(mul(x,a),mul(n,b)),mul(z,c)));
+   const bark=season===3?[.34,.35,.31]:[.37,.24,.13],c=rgb(leaf[o.k%leaf.length]);
+   const top=loc(w*.10,height,0);
+   tube(loc(0,-.004,0),top,w*.14,w*.045,bark);
+   if(season===3){
+    for(let j=0;j<5;j++){
+     const y=height*(.37+j*.145),r=w*(1.22-j*.17),center=loc(0,y,0);
+     crown(center,n,r,height*.175,r,c,o.k+j,2);
+     crown(loc(0,y+height*.065,0),n,r*.90,height*.138,r*.90,[.85,.93,.94],o.k+j,2);
+    }
+   }else{
+    for(let j=0;j<9;j++){
+     const a=j*2.39996+o.k,r=w*(.35+hash(o.k*19+j)*.43),y=height*(.48+hash(o.k*29+j)*.49);
+     const end=loc(Math.cos(a)*r,y,Math.sin(a)*r),start=loc(0,height*(.35+j*.035),0);
+     tube(start,end,w*.065,w*.021,bark);
+     const shade=.80+hash(o.k*13+j)*.28;
+     crown(end,n,w*(.66+hash(j+o.k)*.19),height*.245,w*.73,c.map(v=>v*shade),o.k+j,2);
+    }
+    crown(top,n,w*.76,height*.235,w*.74,c.map(v=>v*1.08),o.k,2);
+   }
+  }
+  return buffer()
+ }
+ // Subtle aquatic silhouettes follow the ocean, never crossing the shoreline.
+ let seaBuffer=null,seaTick=-1,treeBuffer=null,treeSeason=-1;
+ function buildSea(time){
+  function fish(v,angle,size,c,whale=false){
+   if(terrain(...v)>-.12)return;
+   const [x,z]=basis(v),d=add(mul(x,Math.cos(angle)),mul(z,Math.sin(angle))),side=cross(v,d),base=mul(v,1.003);
+   const loc=(a,b,h=.001)=>add(base,add(add(mul(d,a*size),mul(side,b*size)),mul(v,h)));
+   const P=(p)=>[p,v];
+   const pts=[loc(1,0),loc(.30,.29),loc(-.38,.24),loc(-.70,0),loc(-.38,-.24),loc(.30,-.29)];
+   for(let i=1;i+1<pts.length;i++)tri(P(pts[0]),P(pts[i]),P(pts[i+1]),c,3);
+   tri(P(loc(-.62,0)),P(loc(-1.16,.36)),P(loc(-1.04,0)),c,3);tri(P(loc(-.62,0)),P(loc(-1.04,0)),P(loc(-1.16,-.36)),c,3);
+   if(whale)tri(P(loc(.24,.10)),P(loc(-.26,.62)),P(loc(-.32,.12)),c,3);
+  }
+  const lon=-.7+.22*Math.sin(time*.22),lat=.12+.05*Math.sin(time*.18),v=sphere(lon,lat);
+  fish(v,.2,.046,[.13,.37,.44],true);
+  for(const s of schools.slice(0,10)){const l=s.lon+.07*Math.sin(time*.37+s.k),a=s.lat+.022*Math.cos(time*.27+s.k);
+   for(let j=0;j<4;j++)fish(sphere(l+.021*j,a+.012*Math.sin(j*2+s.k)),.4*Math.sin(s.k),.009,[.38,.63,.63])
+  }
+  return buffer()
+ }
+ function draw(b){gl.bindBuffer(gl.ARRAY_BUFFER,b.b);attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,i===3?1:3,gl.FLOAT,false,40,i===3?36:i*12)});gl.drawArrays(gl.TRIANGLES,0,b.count)}
+ gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(0,0,0,0);
+ return {render(W,H,yaw,pitch,zoom,season,time){
+  if(treeSeason!==season){if(treeBuffer)gl.deleteBuffer(treeBuffer.b);treeBuffer=buildTrees(season);treeSeason=season}
+  const c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),R=Math.min(W*.35,H*.30)*zoom;
+  const rot=new Float32Array([c,sp*s,-cp*s,0,cp,sp,s,-sp*c,cp*c]);
+  gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
+  gl.uniformMatrix3fv(un.uRot,false,rot);gl.uniform2f(un.uScale,2*R/W,2*R/H);gl.uniform1f(un.uSeason,season);gl.uniform1f(un.uTime,time);draw(earth);draw(treeBuffer);if(season!==3){let tick=Math.floor(time*8);if(tick!==seaTick){if(seaBuffer)gl.deleteBuffer(seaBuffer.b);seaBuffer=buildSea(time);seaTick=tick}if(seaBuffer)draw(seaBuffer)}
+ },dispose(){gl.deleteBuffer(earth.b);if(treeBuffer)gl.deleteBuffer(treeBuffer.b);if(seaBuffer)gl.deleteBuffer(seaBuffer.b);gl.deleteProgram(program);gl.getExtension('WEBGL_lose_context')?.loseContext()}}
+}
+
 window.SECGuide=({body,t,grid,layout})=>{
  const root=document.createElement('div');root.className='sec-season-root';body.replaceChildren(root);
  const st=document.createElement('style');
@@ -58,7 +217,7 @@ window.SECGuide=({body,t,grid,layout})=>{
  .ss-stage{position:relative;overflow:hidden;isolation:isolate;height:clamp(420px,128vw,590px);background:radial-gradient(ellipse at 50% 46%,var(--sky,#294c47),#10242e 56%,#071018 90%);transition:background .4s}
  .ss-stage:fullscreen{width:100%;height:100%;max-height:none;background-color:#081923}
  .ss-stage.ss-full{position:fixed;inset:0;height:100dvh;z-index:2147483000}
- .ss-stars{position:absolute;inset:0;pointer-events:none;opacity:.6;background-image:radial-gradient(circle,#b9eaf7 0 1px,transparent 1.6px),radial-gradient(circle,#9fd9ce 0 .7px,transparent 1.4px);background-size:63px 69px,97px 103px;background-position:4px 17px,36px 49px}
+ .ss-stars{position:absolute;inset:0;pointer-events:none;opacity:.22;background-image:radial-gradient(circle,#b9eaf7 0 1px,transparent 1.6px),radial-gradient(circle,#9fd9ce 0 .7px,transparent 1.4px);background-size:63px 69px,97px 103px;background-position:4px 17px,36px 49px}
  .ss-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
  .ss-canvas:active{cursor:grabbing}
  .ss-orbit{position:absolute;inset:0;pointer-events:none}
@@ -73,7 +232,7 @@ window.SECGuide=({body,t,grid,layout})=>{
  const top=document.createElement('div');top.className='ss-top';
  const stage=document.createElement('div');stage.className='ss-stage';stage.dataset.noswipe='1';
  const stars=document.createElement('div');stars.className='ss-stars';
- const canvas=document.createElement('canvas');canvas.className='ss-canvas';canvas.setAttribute('tabindex','0');canvas.setAttribute('role','img');
+ let canvas=document.createElement('canvas');canvas.className='ss-canvas';canvas.setAttribute('tabindex','0');canvas.setAttribute('role','img');
  const orbit=document.createElement('nav');orbit.className='ss-orbit';
  const exit=document.createElement('button');exit.className='ss-close';exit.type='button';exit.textContent='×';
  const controls=document.createElement('div');controls.className='ss-controls';
@@ -85,19 +244,20 @@ window.SECGuide=({body,t,grid,layout})=>{
  let disposed=false,visible=true,raf=0,last=0,dirty=true,lastInput=0,hadCanvas=true,links=[],sig='';
  const persist=()=>{try{localStorage.setItem('vrt.sec.seasons.1',JSON.stringify({season,spin,ring}))}catch{}};
  const button=(parent,fn)=>{const b=document.createElement('button');b.type='button';b.onclick=fn;parent.append(b);return b};
- const sButtons=palettes.map((p,i)=>button(top,()=>{season=i;texture=textures[i]||(textures[i]=makeTexture(i));persist();refreshControls();dirty=true;render();kick()}));
+ const sButtons=palettes.map((p,i)=>button(top,()=>{season=i;if(!renderer)texture=textures[i]||(textures[i]=makeTexture(i));persist();refreshControls();dirty=true;render();kick()}));
  const play=button(controls,()=>{spin=!spin;persist();refreshControls();kick()});
  const ringBtn=button(controls,()=>{ring=!ring;persist();refreshControls();position();kick()});
  const reset=button(controls,()=>{yaw=-.25;pitch=.12;zoom=1;phase=0;dirty=true;render();position();kick()});
  const full=button(controls,()=>{if(document.fullscreenElement===stage||stage.classList.contains('ss-full'))hideFull();else if(stage.requestFullscreen)stage.requestFullscreen().catch(()=>stage.classList.add('ss-full'));else stage.classList.add('ss-full')});
  function hideFull(){if(document.fullscreenElement===stage)document.exitFullscreen().catch(()=>{});stage.classList.remove('ss-full')}
  exit.onclick=hideFull;
- const textures=[];let texture=textures[season]=makeTexture(season);
+ let renderer=null;try{renderer=createPlanet(canvas)}catch(e){console.warn('SEC 3D renderer:',e);const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement}
+ const textures=[];let texture=renderer?null:(textures[season]=makeTexture(season));
  const off=document.createElement('canvas');off.width=off.height=N;
- const oc=off.getContext('2d'),ctx=canvas.getContext('2d');
- hadCanvas=!!(oc&&ctx);
- const im=hadCanvas?oc.createImageData(N,N):null, pixels=[];
- if(hadCanvas){for(let y=0;y<N;y++)for(let x=0;x<N;x++){let nx=(x+.5-N/2)/(N/2),ny=(N/2-y-.5)/(N/2),r=nx*nx+ny*ny;if(r<1)pixels.push([4*(y*N+x),nx,ny,Math.sqrt(1-r)])}}
+ const oc=off.getContext('2d'),ctx=renderer?null:canvas.getContext('2d');
+ hadCanvas=!!(renderer||(oc&&ctx));
+ const im=!renderer&&hadCanvas?oc.createImageData(N,N):null, pixels=[];
+ if(!renderer&&hadCanvas){for(let y=0;y<N;y++)for(let x=0;x<N;x++){let nx=(x+.5-N/2)/(N/2),ny=(N/2-y-.5)/(N/2),r=nx*nx+ny*ny;if(r<1)pixels.push([4*(y*N+x),nx,ny,Math.sqrt(1-r)])}}
  let W=0,H=0,R=0,cx=0,cy=0;
  function resize(){
   W=stage.clientWidth;H=stage.clientHeight;if(!W||!H)return;
@@ -131,6 +291,7 @@ window.SECGuide=({body,t,grid,layout})=>{
  }
  function render(){
   if(disposed||!hadCanvas||!W||!H)return;
+  if(renderer){renderer.render(W,H,yaw,pitch,zoom,season,motionTime);dirty=false;return}
   const p=palettes[season],cos=Math.cos(yaw),sin=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
   const world=v=>{let x=cos*v[0]+sin*v[2],z=-sin*v[0]+cos*v[2];return [x,cp*v[1]-sp*z,sp*v[1]+cp*z]};
   R=Math.min(W*.34,H*.29)*zoom;
@@ -210,6 +371,6 @@ window.SECGuide=({body,t,grid,layout})=>{
  const vis=()=>{if(document.hidden){cancelAnimationFrame(raf);raf=0}else{dirty=true;kick()}};
  document.addEventListener('visibilitychange',vis);
  refresh();resize();kick();
- return {refresh,dispose(){disposed=true;cancelAnimationFrame(raf);io.disconnect();ro.disconnect();document.removeEventListener('visibilitychange',vis);hideFull();canvas.width=canvas.height=1;off.width=off.height=1;root.remove()}}
+ return {refresh,dispose(){disposed=true;cancelAnimationFrame(raf);io.disconnect();ro.disconnect();document.removeEventListener('visibilitychange',vis);hideFull();renderer?.dispose();canvas.width=canvas.height=1;off.width=off.height=1;root.remove()}}
 };
 })();
