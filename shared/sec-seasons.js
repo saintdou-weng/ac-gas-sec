@@ -87,7 +87,7 @@ function createPlanet(canvas){
    float rip=sin(dot(p,vec3(112,47,63))+uTime*.75+5.0*fbm(p*21.0));
    float wav=pow(max(0.,rip),14.0)*smoothstep(.48,.76,noise(p*51.0));
    float foam=(1.0-smoothstep(0.001,.014+grain*.006,abs(h)))*(.7+grain*.3);
-   c=sea*(.54+.49*diffuse)+vec3(.14,.36,.49)*fresnel*.78+vec3(.83,.94,.94)*glint+vec3(.54,.78,.79)*wav*.11;
+   c=sea*(.54+.49*diffuse)+vec3(.14,.36,.49)*fresnel*.78+vec3(.83,.94,.94)*glint+vec3(.54,.78,.79)*wav*.065;
    c=mix(c,vec3(.74,.91,.83),foam*.78);
    if(uSeason>2.5){
     float ice=smoothstep(.44,.85,abs(p.y)+(.12+grain*.10))*.88+(1.0-depth)*.21;
@@ -156,9 +156,19 @@ function createPlanet(canvas){
    tube(loc(0,-.004,0),top,w*.14,w*.045,bark);
    if(season===3){
     for(let j=0;j<5;j++){
-     const y=height*(.37+j*.145),r=w*(1.22-j*.17),center=loc(0,y,0);
-     crown(center,n,r,height*.175,r,c,o.k+j,2);
-     crown(loc(0,y+height*.065,0),n,r*.90,height*.138,r*.90,[.85,.93,.94],o.k+j,2);
+     const y=height*(.23+j*.151),r=w*(1.05-j*.181),tierH=height*(.24-j*.009);
+     mesh(5,14,(u,v)=>{
+      const a=TAU*u,rad=add(mul(x,Math.cos(a)),mul(z,Math.sin(a)));
+      const irregular=1+.13*Math.sin(a*7+o.k+j)+.08*Math.cos(a*11+j);
+      const rr=r*Math.pow(1-v,.50)*irregular;
+      const p=add(loc(0,y+tierH*v-.032*height*(1-v)*Math.sin(a*7+o.k+j),0),mul(rad,rr));
+      const normal=norm(add(rad,mul(n,r/tierH*.85)));
+      const snow=clamp(.34+v*.69+.17*Math.sin(a*5+o.k+j)+.13*Math.sin(a*9-j),0,1);
+      return [p,normal,c.map((v,k)=>mix(v,[.88,.94,.95][k],snow))]
+     },c,2);
+     if(j<4)for(let k=0;k<4;k++){const a=k*PI/2+o.k+j*.7;
+      crown(loc(Math.cos(a)*r*.62,y+tierH*.37,Math.sin(a)*r*.62),n,r*.34,tierH*.23,r*.33,[.79,.88,.90],o.k+k+j,2);
+     }
     }
    }else{
     for(let j=0;j<9;j++){
@@ -261,7 +271,7 @@ window.SECGuide=({body,t,grid,layout})=>{
  let W=0,H=0,R=0,cx=0,cy=0;
  function resize(){
   W=stage.clientWidth;H=stage.clientHeight;if(!W||!H)return;
-  let d=Math.min(devicePixelRatio||1,1.5);canvas.width=Math.round(W*d);canvas.height=Math.round(H*d);if(ctx)ctx.setTransform(d,0,0,d,0,0);
+  let d=Math.min(devicePixelRatio||1,renderer&&W<600?1.25:1.5);canvas.width=Math.round(W*d);canvas.height=Math.round(H*d);if(ctx)ctx.setTransform(d,0,0,d,0,0);
   cx=W/2;cy=H/2;dirty=true;position();render();kick()
  }
  function refreshControls(){
