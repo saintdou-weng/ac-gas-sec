@@ -259,7 +259,7 @@ function createPlanet(canvas){
  }
  function draw(b){gl.bindBuffer(gl.ARRAY_BUFFER,b.b);attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,i===3?1:3,gl.FLOAT,false,40,i===3?36:i*12)});gl.drawArrays(gl.TRIANGLES,0,b.count)}
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(0,0,0,0);
- return {render(W,H,yaw,pitch,zoom,season,time,opacity,life){
+ return {healthy(){return !gl.isContextLost()},render(W,H,yaw,pitch,zoom,season,time,opacity,life){
   if(treeSeason!==season){if(treeBuffer)gl.deleteBuffer(treeBuffer.b);treeBuffer=buildTrees(season);treeSeason=season}
   const c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),R=Math.min(W*.35,H*.30)*zoom;
   const rot=new Float32Array([c,sp*s,-cp*s,0,cp,sp,s,-sp*c,cp*c]);
@@ -267,7 +267,7 @@ function createPlanet(canvas){
   gl.uniformMatrix3fv(un.uRot,false,rot);gl.uniform2f(un.uScale,2*R/W,2*R/H);gl.uniform1f(un.uSeason,season);gl.uniform1f(un.uTime,time);gl.uniform1f(un.uOpacity,opacity);
   gl.disable(gl.BLEND);gl.depthMask(true);gl.uniform1f(un.uPass,0);draw(earth);gl.uniform1f(un.uPass,1);draw(earth);draw(treeBuffer);
   if(life){let tick=Math.floor(time*7)+season*10000000;if(tick!==seaTick){if(seaBuffer)gl.deleteBuffer(seaBuffer.b);seaBuffer=buildLife(time,season);seaTick=tick}if(seaBuffer)draw(seaBuffer)}
-  gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(un.uPass,2);draw(earth);gl.depthMask(true);gl.disable(gl.BLEND);
+  gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(un.uPass,2);draw(earth);gl.depthMask(true);gl.disable(gl.BLEND);if(gl.isContextLost())throw Error('WebGL context lost');const err=gl.getError();if(err!==gl.NO_ERROR)throw Error('WebGL error '+err);
  },dispose(){gl.deleteBuffer(earth.b);if(treeBuffer)gl.deleteBuffer(treeBuffer.b);if(seaBuffer)gl.deleteBuffer(seaBuffer.b);gl.deleteProgram(program);gl.getExtension('WEBGL_lose_context')?.loseContext()}}
 }
 
@@ -277,7 +277,7 @@ window.SECPlanetGuide=({body,t,grid,layout})=>{
  st.textContent=`
  .sec-season-root{color:#eaf4fa;background:#081923;border-radius:0 0 14px 14px;overflow:hidden}
  .sec-season-root *{box-sizing:border-box}
- .ss-top,.ss-controls{display:flex;gap:5px;align-items:center;padding:8px;background:#102c3c}
+ .ss-layoutbar{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#102c3c;color:#eaf4fa;font-weight:700;font-size:12px}.ss-layoutbar select{flex:1;min-width:0;background:#1b3949;color:#fff;border:1px solid #79afb4;border-radius:7px;min-height:38px;padding:5px 8px;font:600 13px system-ui}.ss-orbit[hidden]{display:none!important}.sec-season-root:fullscreen,.sec-season-root.ss-fullroot{background:#081923;overflow:auto;height:100dvh;max-height:100dvh}.sec-season-root.ss-fullroot{position:fixed;inset:0;z-index:2147483000}.sec-season-root:fullscreen .ss-stage,.sec-season-root.ss-fullroot .ss-stage{height:clamp(300px,65dvh,640px)}.sec-season-root:fullscreen .ss-close,.sec-season-root.ss-fullroot .ss-close{display:block}.ss-top,.ss-controls{display:flex;gap:5px;align-items:center;padding:8px;background:#102c3c}
  .ss-top button,.ss-controls button{flex:1;min-height:38px;border:1px solid #496571;border-radius:9px;color:#e1eff5;background:#1b3949;font:600 13px/1.2 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;padding:5px 3px}
  .ss-top button[aria-pressed=true]{color:#112c38;background:var(--active,#bde2ad);border-color:var(--active,#bde2ad)}
  .ss-controls button[aria-pressed=true]{background:#367080;border-color:#79afb4}
@@ -297,20 +297,20 @@ window.SECPlanetGuide=({body,t,grid,layout})=>{
  `;
  root.append(st);
  const top=document.createElement('div');top.className='ss-top';
- const stage=document.createElement('div');stage.className='ss-stage';stage.dataset.noswipe='1';
+ const layoutBar=document.createElement('div');layoutBar.className='ss-layoutbar';const stage=document.createElement('div');stage.className='ss-stage';stage.dataset.noswipe='1';
  const stars=document.createElement('div');stars.className='ss-stars';
  let canvas=document.createElement('canvas');canvas.className='ss-canvas';canvas.setAttribute('tabindex','0');canvas.setAttribute('role','img');
  const orbit=document.createElement('nav');orbit.className='ss-orbit';
  const exit=document.createElement('button');exit.className='ss-close';exit.type='button';exit.textContent='×';
  const controls=document.createElement('div');controls.className='ss-controls';
  const note=document.createElement('div');note.className='ss-note';const eco=document.createElement('div');eco.className='ss-eco';
- stage.append(stars,canvas,orbit,exit);root.append(top,stage,eco,controls,note);
+ stage.append(stars,canvas,orbit,exit);root.append(top,layoutBar,stage,eco,controls,note);
  let saved={};try{saved=JSON.parse(localStorage.getItem('vrt.sec.seasons.1')||'{}')||{}}catch{}
  let season=clamp(Number.isInteger(saved.season)?saved.season:1,0,3),spin=saved.spin!==false,ring=saved.ring!==false,zoom=1,yaw=-.25,pitch=.12,phase=0;
- let auto=saved.auto!==false,period=[15,30,60,120].includes(saved.period)?saved.period:30,menu=['orbit','fixed','sides','grid'].includes(saved.menu)?saved.menu:'orbit',look=['card','glass','round'].includes(saved.look)?saved.look:'glass',opacity=Number.isFinite(saved.opacity)?clamp(saved.opacity,.20,.80):.40,life=saved.life!==false,seasonElapsed=0;
+ let auto=saved.auto!==false,period=[15,30,60,120].includes(saved.period)?saved.period:30,menu=['orbit','fixed','sides','grid','above','scene'].includes(saved.menu)?saved.menu:'orbit',look=['card','glass','round'].includes(saved.look)?saved.look:'glass',opacity=Number.isFinite(saved.opacity)?clamp(saved.opacity,.20,.80):.40,life=saved.life!==false,graphics=saved.graphics==='simple'?'simple':'auto',seasonElapsed=0;
  if(layout==='both'){menu='sides';ring=false} else ring=menu==='orbit';
  let disposed=false,visible=true,raf=0,last=0,dirty=true,lastInput=0,hadCanvas=true,links=[],sig='';
- const persist=()=>{try{localStorage.setItem('vrt.sec.seasons.1',JSON.stringify({season,spin,ring,auto,period,menu,look,opacity,life}))}catch{}};
+ const persist=()=>{try{localStorage.setItem('vrt.sec.seasons.1',JSON.stringify({season,spin,ring,auto,period,menu,look,opacity,life,graphics}))}catch{}};
  const button=(parent,fn)=>{const b=document.createElement('button');b.type='button';b.onclick=fn;parent.append(b);return b};
  function changeSeason(i,manual=false){season=i;seasonElapsed=0;if(manual)auto=false;if(!renderer)texture=textures[i]||(textures[i]=makeTexture(i));persist();refreshControls();dirty=true;render();kick()}
  const sButtons=palettes.map((p,i)=>button(top,()=>changeSeason(i,true)));
@@ -318,25 +318,35 @@ window.SECPlanetGuide=({body,t,grid,layout})=>{
  const play=button(controls,()=>{spin=!spin;persist();refreshControls();kick()});
  const ringBtn=button(controls,()=>{menu=menu==='orbit'?'fixed':'orbit';ring=menu==='orbit';persist();refreshControls();position();kick()});
  const reset=button(controls,()=>{yaw=-.25;pitch=.12;zoom=1;phase=0;dirty=true;render();position();kick()});
- const full=button(controls,()=>{if(document.fullscreenElement===stage||stage.classList.contains('ss-full'))hideFull();else {if(menu==='grid'){menu='fixed';ring=false;refreshControls();position()}if(stage.requestFullscreen)stage.requestFullscreen().catch(()=>stage.classList.add('ss-full'));else stage.classList.add('ss-full')}});
- function hideFull(){if(document.fullscreenElement===stage)document.exitFullscreen().catch(()=>{});stage.classList.remove('ss-full')}
+ const full=button(controls,()=>{if(document.fullscreenElement===root||root.classList.contains('ss-fullroot'))hideFull();else{if(root.requestFullscreen)root.requestFullscreen().catch(()=>root.classList.add('ss-fullroot'));else root.classList.add('ss-fullroot')}});
+ function hideFull(){if(document.fullscreenElement===root)document.exitFullscreen().catch(()=>{});root.classList.remove('ss-fullroot')}
  exit.onclick=hideFull;
  const settings=document.createElement('details');settings.className='ss-settings';const summary=document.createElement('summary');summary.textContent=t('⚙ 星球設定','⚙ Planet settings','⚙ ការកំណត់');const opts=document.createElement('div');opts.className='ss-options';settings.append(summary,opts);root.append(settings);
- const option=(label,choices,value,change)=>{const l=document.createElement('label'),span=document.createElement('span'),select=document.createElement('select');span.textContent=label;for(let [v,n] of choices)select.add(new Option(n,v));select.value=value;select.onchange=()=>{change(select.value);persist();refreshControls();dirty=true;render();kick()};l.append(span,select);opts.append(l);return select};
- const menuOpt=option(t('選單排列','Menu layout','ម៉ឺនុយ'),[['orbit',t('環繞旋轉','Orbit','វិលជុំ')],['fixed',t('四周固定','Fixed ring','ថេរ')],['sides',t('左右兩側','Both sides','សងខាង')],['grid',t('下方雙欄','Grid below','ខាងក្រោម')]],menu,v=>{menu=v;ring=v==='orbit';phase=0;position()});
+ const option=(label,choices,value,change,parent=opts)=>{const l=document.createElement('label'),span=document.createElement('span'),select=document.createElement('select');span.textContent=label;for(let [v,n] of choices)select.add(new Option(n,v));select.value=value;select.onchange=()=>{change(select.value);persist();refreshControls();dirty=true;render();kick()};l.append(span,select);parent.append(l);return select};
+ const menuOpt=option(t('選單排列','Menu layout','ម៉ឺនុយ'),[['orbit',t('環繞旋轉','Orbit','វិលជុំ')],['fixed',t('四周固定','Fixed ring','ថេរ')],['sides',t('左右兩側','Both sides','សងខាង')],['grid',t('下方雙欄','Grid below','ខាងក្រោម')],['above',t('上方雙欄','Grid above','ខាងលើ')],['scene',t('純星球（原功能卡片仍在下方）','Planet only','ភពតែប៉ុណ្ណោះ')]],menu,v=>{menu=v;ring=v==='orbit';phase=0;position()},layoutBar);menuOpt.parentElement.style.cssText='display:flex;align-items:center;gap:7px;width:100%';
  const lookOpt=option(t('選單樣式','Menu style','រចនាប័ទ្ម'),[['glass',t('透明玻璃','Glass','កញ្ចក់')],['card',t('白色卡片','Light cards','កាត')],['round',t('圓形徽章','Round badges','រង្វង់')]],look,v=>{look=v;position()});
  const periodOpt=option(t('自動換季間隔','Season interval','ប្តូររដូវ'),[15,30,60,120].map(v=>[v,v+' '+t('秒','sec','វិ')]),period,v=>{period=+v;seasonElapsed=0});
+ const graphicsOpt=option(t('顯示畫質','Graphics','គុណភាព'),[['auto',t('自動 3D','Auto 3D','3D')],['simple',t('相容模式','Compatibility','សមស្រប')]],graphics,v=>{graphics=v;switchGraphics()});
  const lifeOpt=option(t('生物活動','Wildlife','សត្វ'),[['on',t('開啟','On','បើក')],['off',t('關閉','Off','បិទ')]],life?'on':'off',v=>{life=v==='on'});
  const opLabel=document.createElement('label'),opText=document.createElement('span'),opRange=document.createElement('input');opText.textContent=t('海水透明度','Ocean transparency','ភាពថ្លា');opRange.type='range';opRange.min='20';opRange.max='80';opRange.value=Math.round((1-opacity)*100);opRange.oninput=()=>{opacity=1-Number(opRange.value)/100;persist();dirty=true;render();kick()};opLabel.append(opText,opRange);opts.append(opLabel);
  const install=button(opts,()=>{if(window.VRTAppInstall?.install)window.VRTAppInstall.install();else alert(t('請用 Chrome 瀏覽器選單 → 安裝應用程式／加到主畫面。','Open Chrome menu → Install app / Add to Home screen.','បើក Chrome ហើយដំឡើង App'))});install.className='ss-install';install.textContent=t('📲 安裝 SEC App','📲 Install SEC App','📲 ដំឡើង SEC App');
 
- let renderer=null;try{renderer=createPlanet(canvas)}catch(e){console.warn('SEC 3D renderer:',e);const replacement=canvas.cloneNode(false);canvas.replaceWith(replacement);canvas=replacement}
- const textures=[];let texture=renderer?null:(textures[season]=makeTexture(season));
+ let renderer=null,ctx=null,im=null;
+ const textures=[];let texture=null;
  const off=document.createElement('canvas');off.width=off.height=N;
- const oc=off.getContext('2d'),ctx=renderer?null:canvas.getContext('2d');
- hadCanvas=!!(renderer||(oc&&ctx));
- const im=!renderer&&hadCanvas?oc.createImageData(N,N):null, pixels=[];
- if(!renderer&&hadCanvas){for(let y=0;y<N;y++)for(let x=0;x<N;x++){let nx=(x+.5-N/2)/(N/2),ny=(N/2-y-.5)/(N/2),r=nx*nx+ny*ny;if(r<1)pixels.push([4*(y*N+x),nx,ny,Math.sqrt(1-r)])}}
+ const oc=off.getContext('2d'),pixels=[];
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){let nx=(x+.5-N/2)/(N/2),ny=(N/2-y-.5)/(N/2),r=nx*nx+ny*ny;if(r<1)pixels.push([4*(y*N+x),nx,ny,Math.sqrt(1-r)])}
+ function replaceCanvas(){const next=canvas.cloneNode(false);canvas.replaceWith(next);canvas=next;return next}
+ function simpleRenderer(replace=true){
+  const old=renderer;renderer=null;if(old){try{old.dispose()}catch{}}if(replace)replaceCanvas();
+  ctx=canvas.getContext('2d');hadCanvas=!!(ctx&&oc);texture=textures[season]||(textures[season]=makeTexture(season));im=hadCanvas?oc.createImageData(N,N):null;
+ }
+ function setupRenderer(){
+  if(graphics==='simple'){simpleRenderer(false);return}
+  try{renderer=createPlanet(canvas);if(!renderer)throw Error('WebGL unavailable');ctx=null;hadCanvas=true}
+  catch(e){console.warn('SEC 3D fallback:',e);simpleRenderer(true)}
+ }
+ setupRenderer();
  let W=0,H=0,R=0,cx=0,cy=0;
  function resize(){
   W=stage.clientWidth;H=stage.clientHeight;if(!W||!H)return;
@@ -348,7 +358,7 @@ window.SECPlanetGuide=({body,t,grid,layout})=>{
   sButtons.forEach((b,i)=>{b.textContent=['🌸','☀','🍂','❄'][i]+' '+names[i];b.setAttribute('aria-pressed',String(season===i));b.style.setProperty('--active',['#eac8d6','#c0e2a8','#edbc80','#c7e1f4'][i])});
   stage.style.setProperty('--sky',palettes[season].sky);
   autoBtn.textContent=t('循環','Auto','ស្វ័យ');autoBtn.setAttribute('aria-pressed',String(auto));autoBtn.title=t('春夏秋冬自動輪流','Automatically cycle seasons','ប្តូររដូវស្វ័យប្រវត្តិ');
-  menuOpt.value=menu;lookOpt.value=look;periodOpt.value=period;lifeOpt.value=life?'on':'off';
+  menuOpt.value=menu;graphicsOpt.value=graphics;lookOpt.value=look;periodOpt.value=period;lifeOpt.value=life?'on':'off';
   eco.textContent=life?[t('海豚・海魚・春鳥・兔子','Dolphins · fish · birds · rabbits','ផ្សោត · ត្រី · បក្សី'),t('鯨魚・海龜・海鳥・狐狸','Whales · turtles · seabirds · foxes','ត្រីបាឡែន · អណ្តើក'),t('魟魚・魚群・候鳥・鹿','Rays · fish · migrating birds · deer','ត្រី · បក្សី · ក្តាន់'),t('海豹・冷水魚・冬鳥・企鵝','Seals · cold-water fish · birds · penguins','ត្រី · បក្សី')][season]:'';
 
   play.textContent=spin?t('⏸ 自旋','⏸ Spin','⏸ វិល'):t('▶ 自旋','▶ Spin','▶ វិល');play.setAttribute('aria-pressed',String(spin));
@@ -369,17 +379,17 @@ window.SECPlanetGuide=({body,t,grid,layout})=>{
   }
  }
  function position(){
-  const gridMode=menu==='grid';orbit.classList.toggle('ss-grid',gridMode);stage.classList.toggle('ss-grid-mode',gridMode);orbit.dataset.look=look;
-  if(gridMode&&orbit.parentElement===stage)stage.after(orbit);else if(!gridMode&&orbit.parentElement!==stage)stage.insertBefore(orbit,exit);
-  if(!W||!H||gridMode)return;const count=links.length;const rx=Math.max(65,W/2-Math.min(61,W*.135)),ry=Math.max(105,H/2-33);
+  const gridMode=menu==='grid'||menu==='above',sceneOnly=menu==='scene';orbit.hidden=sceneOnly;orbit.classList.toggle('ss-grid',gridMode);stage.classList.toggle('ss-grid-mode',gridMode||sceneOnly);orbit.dataset.look=look;
+  if(menu==='above'){if(stage.previousElementSibling!==orbit)stage.before(orbit)}else if(menu==='grid'){if(stage.nextElementSibling!==orbit)stage.after(orbit)}else if(orbit.parentElement!==stage)stage.insertBefore(orbit,exit);
+  if(!W||!H||gridMode||sceneOnly)return;const count=links.length;const rx=Math.max(65,W/2-Math.min(61,W*.135)),ry=Math.max(105,H/2-33);
   for(let i=0;i<count;i++){const a=-PI/2+TAU*i/count+(ring?phase:0),el=links[i],left=i<Math.ceil(count/2),n=left?Math.ceil(count/2):Math.floor(count/2),j=left?i:i-Math.ceil(count/2),x=menu==='sides'?(left?W*.12:W*.88):cx+rx*Math.cos(a),y=menu==='sides'?(38+(H-76)*(j+.5)/Math.max(n,1)):cy+ry*Math.sin(a);el.style.left=x+'px';el.style.top=y+'px'}
  }
  function render(){
   if(disposed||!hadCanvas||!W||!H)return;
-  if(renderer){renderer.render(W,H,yaw,pitch,zoom,season,motionTime,opacity,life);dirty=false;return}
+  if(renderer){try{if(!renderer.healthy())throw Error('Context lost');renderer.render(W,H,yaw,pitch,zoom,season,motionTime,opacity,life);dirty=false;return}catch(e){console.warn('SEC rendering switched to compatibility:',e);fallbackNow();return}}
   const p=palettes[season],cos=Math.cos(yaw),sin=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
   const world=v=>{let x=cos*v[0]+sin*v[2],z=-sin*v[0]+cos*v[2];return [x,cp*v[1]-sp*z,sp*v[1]+cp*z]};
-  R=Math.min(W*.34,H*.29)*zoom;
+  R=Math.min(W*((menu==='grid'||menu==='above'||menu==='scene')?.39:.34),H*.34)*zoom;
   const a=im.data,tex=texture;
   for(const [k,x,y,z] of pixels){
    const wy=cp*y+sp*z,wz=-sp*y+cp*z,wx=cos*x-sin*wz,zz=sin*x+cos*wz;
@@ -411,7 +421,7 @@ window.SECPlanetGuide=({body,t,grid,layout})=>{
   }
   items.filter(it=>it.q[2]<0).forEach(tree);
   ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,TAU);ctx.clip();ctx.drawImage(off,cx-R,cy-R,2*R,2*R);
-  if(season!==3){
+  if(life&&season!==3){
    let tm=motionTime;
    // A small whale follows the deep-water hemisphere, below the surface glints.
    const whaleLon=-.55+.30*Math.sin(tm*.18),whaleLat=.16+.06*Math.sin(tm*.22),wv=sphere(whaleLon,whaleLat),wq=proj(wv);
@@ -434,7 +444,7 @@ window.SECPlanetGuide=({body,t,grid,layout})=>{
  }
  let motionTime=0;
  function frame(now){raf=0;if(disposed||!visible||document.hidden)return;
-  if(now-last>=42){const elapsed=Math.min(1,(now-last)/1000||.035),dt=Math.min(.075,elapsed);last=now;
+  if(now-last>=(renderer?50:85)){const elapsed=Math.min(1,(now-last)/1000||.035),dt=Math.min(.075,elapsed);last=now;
    if(auto){seasonElapsed+=elapsed;if(seasonElapsed>=period)changeSeason((season+1)%4)}
    if(spin&&now-lastInput>1200){yaw+=dt*.22;dirty=true}
    if(spin||life){motionTime+=dt;dirty=true}
@@ -447,11 +457,15 @@ window.SECPlanetGuide=({body,t,grid,layout})=>{
  const pointers=new Map();let pinch=0;
  const distance=()=>{let [a,b]=pointers.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0};
  orbit.addEventListener('pointerdown',()=>{lastInput=performance.now()});
- canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});pinch=distance();lastInput=performance.now()});
+ function bindCanvas(){canvas.addEventListener('pointerdown',e=>{try{canvas.setPointerCapture(e.pointerId)}catch{};pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});pinch=distance();lastInput=performance.now()});
  canvas.addEventListener('pointermove',e=>{let old=pointers.get(e.pointerId);if(!old)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size>1){const d=distance();if(pinch>0)zoom=clamp(zoom*d/pinch,.72,1.35);pinch=d}else{yaw+= (e.clientX-old.x)*.009;pitch=clamp(pitch+(e.clientY-old.y)*.009,-1.35,1.35);if(ring)phase+=(e.clientX-old.x)*.002}lastInput=performance.now();dirty=true;position();render();kick()});
  const up=e=>{pointers.delete(e.pointerId);pinch=distance();lastInput=performance.now();kick()};
  canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);canvas.addEventListener('lostpointercapture',up);
  canvas.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();yaw+=(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0)*.15;pitch=clamp(pitch+(e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0)*.15,-1.35,1.35);lastInput=performance.now();dirty=true;render();kick()});
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(!disposed&&renderer)fallbackNow()});}
+ function fallbackNow(){if(disposed||!renderer)return;simpleRenderer(true);pointers.clear();bindCanvas();refreshControls();resize();kick()}
+ function switchGraphics(){if(disposed)return;if(graphics==='simple'){if(renderer)fallbackNow();return}if(renderer)return;replaceCanvas();setupRenderer();pointers.clear();bindCanvas();refreshControls();resize();kick()}
+ bindCanvas();
  const ro=new ResizeObserver(resize);ro.observe(stage);
  const io=new IntersectionObserver(es=>{visible=es[0].isIntersecting;if(visible){last=0;dirty=true;kick()}else if(raf){cancelAnimationFrame(raf);raf=0}},{threshold:.01});io.observe(stage);
  const vis=()=>{if(document.hidden){cancelAnimationFrame(raf);raf=0}else{dirty=true;kick()}};
@@ -460,3 +474,4 @@ window.SECPlanetGuide=({body,t,grid,layout})=>{
  return {refresh,dispose(){disposed=true;cancelAnimationFrame(raf);io.disconnect();ro.disconnect();document.removeEventListener('visibilitychange',vis);hideFull();renderer?.dispose();canvas.width=canvas.height=1;off.width=off.height=1;root.remove()}}
 };
 })();
+

@@ -765,7 +765,7 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
  function load(){
   if(!loading)loading=new Promise((resolve,reject)=>{
    const s=document.createElement('script');
-   s.src='./shared/sec-planet-ecosystem.js?v=20261229.4';
+   s.src='./shared/sec-planet-ecosystem.js?v=20270101.planetfix';
    s.onload=()=>window.SECPlanetGuide?resolve():reject();s.onerror=reject;
    document.head.append(s)
   });
@@ -788,7 +788,7 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
  toggle.onclick=()=>show(!active,true);
  window.SECPlanetPanel={show:(open)=>show(open),get active(){return active}};
  new MutationObserver(refresh).observe(grid,{childList:true});
- window.addEventListener('pagehide',()=>{app?.dispose();app=null;active=false;body.replaceChildren()});
+ let restorePlanet=false;window.addEventListener('pagehide',()=>{restorePlanet=active;app?.dispose();app=null;active=false;body.replaceChildren();refresh()});window.addEventListener('pageshow',e=>{if(e.persisted&&restorePlanet&&!active)show(true)});
  refresh();
  const url=new URL(location.href);
  if(url.searchParams.get('planet')==='1'){
@@ -801,3 +801,4 @@ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=
 <script src="https://saintdou-weng.github.io/ac-admin/shared/psj-compact-tools-v1.js?v=20261220.allrow1" defer></script>
 </body>
 </html>
+
